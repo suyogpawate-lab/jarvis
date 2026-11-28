@@ -58,18 +58,13 @@ def _provider():
 
 
 def _call_provider():
-    """Prefer the preinstalled lightweight Piper voice for Telecom calls only."""
+    """Use the user's selected TTS engine for calls unless explicitly overridden.
+
+    Silently forcing Piper here made call audio differ from the configured
+    JARVIS voice and bypassed the provider the user had already validated.
+    """
     configured = os.environ.get("JARVIS_CALL_TTS_PROVIDER", "").strip().lower()
-    if configured:
-        return configured
-    try:
-        from voice.piper_tts import _settings
-        cfg = _settings()
-        if all(cfg[key].is_file() for key in ("library", "model", "config")) and cfg["espeak"].is_dir():
-            return "piper"
-    except Exception:
-        pass
-    return _provider()
+    return configured or _provider()
 
 
 class TTSManager:
