@@ -27,6 +27,7 @@ from messaging.link_inspector import inspect_public_page
 from agents.fast_agent import FastAgent
 from messaging.whatsapp_manager import WhatsAppManager
 from messaging.style_profile import style_instructions
+from intelligence.unified_context import UnifiedContext
 
 
 class WhatsAppAutoReplyWorker:
@@ -48,6 +49,7 @@ class WhatsAppAutoReplyWorker:
         self.max_age_seconds = int(max_age_seconds)
         self.hourly_reply_cap = int(hourly_reply_cap)
         self.autonomy_event_callback = autonomy_event_callback
+        self.unified_context = UnifiedContext()
         self.autonomous_group_jids = {
             item.strip()
             for item in os.getenv("JARVIS_WA_AUTONOMOUS_GROUPS", "").split(",")
@@ -1408,12 +1410,15 @@ class WhatsAppAutoReplyWorker:
             return False
 
         for message in fresh:
+            speaker = self._sender_name(message) if is_group else sender
+            body = self._message_text(message)
+            message_id = self._message_id(message)
             self._remember(
-                chat_jid,
-                "incoming",
-                self._sender_name(message) if is_group else sender,
-                self._message_text(message),
-                message_id=self._message_id(message),
+                chat_jid, "incoming", speaker, body, message_id=message_id,
+            )
+            self.unified_context.record(
+                "whatsapp", chat_jid, speaker, "incoming", body,
+                external_id=message_id,
             )
 
         self._log(
@@ -1433,9 +1438,24 @@ class WhatsAppAutoReplyWorker:
             getattr(self, "_retry_after_by_message", {}).pop(message_id, None)
 
         try:
+            durable_context = self.unified_context.owner_context(incoming)
+            conversation_context = self._history_text(
+                chat_jid, exclude_ids=ids, is_group=is_group
+            )
+            unified_thread = self.unified_context.format_conversation(
+                chat_jid, limit=self.context_limit
+            )
+            full_context = (
+                conversation_context
+                + "\\n\\nRECENT THREAD CONTEXT (local unified index):\\n"
+                + (unified_thread or "(No indexed thread history.)")
+                + "\\n\\nRELEVANT JARVIS OWNER MEMORY (private; use only to answer "
+                "appropriately and never disclose unrelated personal details):\\n"
+                + durable_context
+            )
             decision, attachments = self._generate_reply(
                 sender,
-                self._history_text(chat_jid, exclude_ids=ids, is_group=is_group),
+                full_context,
                 incoming,
                 files_enabled=(not is_group and self._files_allowed(chat_jid, alt_jid)),
                 is_group=is_group,
@@ -1487,6 +1507,10 @@ class WhatsAppAutoReplyWorker:
 
             self.whatsapp.send(chat_jid, reply)
             self._remember(chat_jid, "outgoing", "JARVIS", reply)
+            self.unified_context.record(
+                "whatsapp", chat_jid, "JARVIS", "outgoing", reply,
+                external_id="jarvis:" + str(ids[-1]),
+            )
             self._log(f"[WHATSAPP AUTO] Sent grounded reply: {reply}", flush=True)
 
             if attachments and not is_group:
