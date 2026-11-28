@@ -295,6 +295,9 @@ class TTSManager:
         fallback = _provider()
         if fallback in ("edge", "say"):
             fallback = "sherpa"
+        if fallback == provider and provider != "sherpa":
+            fallback = "sherpa"
+        print(f"[JARVIS CALL TTS] Selected local provider={provider}.", flush=True)
         try:
             with self._call_synth_lock:
                 path = self._synth(provider, spoken, speed)
@@ -303,13 +306,18 @@ class TTSManager:
                 raise RuntimeError(f"{provider} call synthesizer did not create a WAV file.")
             return path
         except Exception as exc:
-            # A missing optional Piper asset must never make a live call unusable.
-            if provider == "piper" and fallback != "piper":
-                print(f"[TTS WARN] Call Piper unavailable; using {fallback}: {exc}", flush=True)
+            # A local call must remain usable if the selected voice worker is
+            # unavailable; use the lightweight local Sherpa voice as fallback.
+            if fallback != provider:
+                print(
+                    f"[TTS WARN] Call provider {provider} unavailable; using {fallback}: {exc}",
+                    flush=True,
+                )
                 with self._call_synth_lock:
                     path = self._synth(fallback, spoken, speed)
                 path = Path(path)
                 if path.is_file():
+                    print(f"[JARVIS CALL TTS] Fallback provider={fallback}.", flush=True)
                     return path
             raise
 
