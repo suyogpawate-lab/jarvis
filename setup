@@ -1452,8 +1452,17 @@ def step_wake(env):
 # ───────────────────────── message style profile ─────────────────────────
 
 def step_message_style(env):
-    heading("Message style and language")
+    heading("Message identity, style and language")
     info("Applies to WhatsApp drafts and auto-replies. Context can override the saved default.")
+    owner_name = ask(
+        "Your name (the name JARVIS should use when speaking on your behalf)",
+        default=env.get("JARVIS_OWNER_NAME", ""),
+    ).strip()
+    if owner_name:
+        env.set("JARVIS_OWNER_NAME", owner_name[:80])
+        ok(f"WhatsApp identity name saved: {owner_name[:80]}.")
+    else:
+        info("No name entered; JARVIS will use neutral wording and avoid 'account owner'.")
     current_style = (env.get("JARVIS_MESSAGE_STYLE", "mirror") or "mirror").strip().lower()
     if current_style not in {"mirror", "casual", "genz", "friendly", "formal"}:
         current_style = "mirror"
@@ -1558,6 +1567,7 @@ def show_status():
 
     style = (env.get("JARVIS_MESSAGE_STYLE", "mirror") or "mirror").strip().lower()
     language = (env.get("JARVIS_MESSAGE_LANGUAGE", "match") or "match").strip()
+    info(f"WhatsApp identity name: {env.get('JARVIS_OWNER_NAME', '(not set)')}")
     info(f"WhatsApp message style: {style}; language: {language}")
 
     heading("Tools")
