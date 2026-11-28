@@ -113,6 +113,15 @@ class WhatsAppAutoReplyWorker:
             self.review_file,
             {},
         )
+        # Older versions stored the private owner note in suggested_reply.
+        # Migrate it so the CLI can never accidentally send an internal note
+        # to the contact when the owner chooses draft 1.
+        for pending in self.pending_reply_reviews.values():
+            if pending.get("suggested_reply") and not pending.get("owner_note"):
+                pending["owner_note"] = pending["suggested_reply"]
+                pending["suggested_reply"] = ""
+        if self.pending_reply_reviews:
+            self._save_json(self.review_file, self.pending_reply_reviews)
 
         # Background worker events are consumed by the main JARVIS
         # thread. The worker must never print while input() is active.
@@ -1202,10 +1211,13 @@ class WhatsAppAutoReplyWorker:
         if not pending:
             return "No pending WhatsApp reply review found for that ID."
         choice = str(choice or "").strip().lower()
-        drafts = []
-        if pending.get("suggested_reply"):
-            drafts.append(pending["suggested_reply"])
-        drafts.extend(pending.get("alternatives", []))
+        # Only alternatives are contact-facing drafts. The model's reply
+        # for ask_owner is a private note and must never be sent externally.
+        drafts = [
+            str(item).strip()
+            for item in pending.get("alternatives", [])
+            if str(item).strip()
+        ]
         if choice in {"skip", "none", "no", "0"}:
             self.pending_reply_reviews.pop(review_id, None)
             self._save_state()
@@ -1408,7 +1420,8 @@ class WhatsAppAutoReplyWorker:
                     "chat_jid": chat_jid,
                     "sender": sender,
                     "incoming": incoming,
-                    "suggested_reply": decision.get("reply", ""),
+                    "suggested_reply": "",
+                    "owner_note": decision.get("reply", ""),
                     "alternatives": decision.get("alternatives", []),
                     "reason": decision.get("reason", "Insufficient reliable context."),
                     "evidence": decision.get("evidence", ""),
