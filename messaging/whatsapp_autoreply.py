@@ -269,7 +269,7 @@ class WhatsAppAutoReplyWorker:
             text = str(item.get("text") or "").strip()
             if not text:
                 continue
-            label = "JARVIS" if item.get("role") == "outgoing" else item.get("sender", "Unknown")
+            label = (os.getenv("JARVIS_OWNER_NAME", "").strip() or "JARVIS") if item.get("role") == "outgoing" else item.get("sender", "Unknown")
             lines.append(f"{label}: {text}")
         return "\n".join(lines) if lines else "(No previous conversation context.)"
 
@@ -1411,7 +1411,7 @@ class WhatsAppAutoReplyWorker:
             self._remember(
                 chat_jid,
                 "incoming",
-                sender,
+                self._sender_name(message) if is_group else sender,
                 self._message_text(message),
                 message_id=self._message_id(message),
             )
