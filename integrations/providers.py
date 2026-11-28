@@ -96,10 +96,18 @@ class ProviderRegistry:
             raise RuntimeError("Set " + p.client_id_env + " before connecting " + key + ".")
         raw_scopes = os.getenv(p.scopes_env, "").strip()
         scopes = tuple(raw_scopes.split()) if raw_scopes else p.default_scopes
+        authorize_params = {}
+        token_auth = "body"
+        if key in {"google", "youtube"}:
+            authorize_params = {"access_type": "offline", "prompt": "consent"}
+        elif key == "reddit":
+            authorize_params = {"duration": "permanent"}
+            token_auth = "basic"
         return OAuthPKCE(
             key, p.authorize_url, p.token_url, client_id, self.redirect_uri,
             scopes, client_secret=os.getenv(p.client_secret_env, ""),
-            token_store=self.token_store,
+            token_store=self.token_store, authorize_params=authorize_params,
+            token_auth=token_auth,
         )
 
 
