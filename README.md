@@ -217,7 +217,7 @@ Configure tokens in the private `.env` file; see [social/README.md](social/READM
 
 JARVIS connects to providers directly using their official APIs, OAuth authorization, local token storage, and provider webhooks where available. No paid integration broker or hosted Composio session is required. Each connector is implemented and maintained inside JARVIS. Provider permissions still apply: an API cannot expose actions or private data that the provider does not grant to the account. For apps without a suitable API, JARVIS can use the Android companion's visible Accessibility/UI automation after the user enables it; this is not a security bypass and may require the device to be unlocked and the app to be foregrounded.
 
-The native connector framework is being built in stages. Existing direct REST connectors remain provider-specific; the shared identity/context layer does not imply that every app has already been authorized or that every action is supported.
+The native connector framework is being built in stages. The new `integrations/oauth.py` provides provider-neutral OAuth 2.0 Authorization Code + PKCE, one-time state validation, token refresh support, and restrictive local token-file permissions. Existing direct REST connectors remain provider-specific; the OAuth core is not yet wired to a user-facing callback/login screen, and the shared identity/context layer does not imply that every app has already been authorized or that every action is supported.
 
 
 ## Gmail
