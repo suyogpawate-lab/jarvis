@@ -174,9 +174,9 @@ class OwnerAudioBridge:
                 preroll = deque(maxlen=8)
                 speech_frames = 0
                 silence_frames = 0
-                base_threshold = float(os.environ.get("JARVIS_CALL_VAD_RMS", "110"))
-                noise_floor = 35.0
-                min_speech_frames = max(3, int(os.environ.get("JARVIS_CALL_MIN_SPEECH_FRAMES", "6")))
+                base_threshold = float(os.environ.get("JARVIS_CALL_VAD_RMS", "260"))
+                noise_floor = 80.0
+                min_speech_frames = max(12, int(os.environ.get("JARVIS_CALL_MIN_SPEECH_FRAMES", "12")))
                 silence_limit = max(12, int(os.environ.get("JARVIS_CALL_VAD_SILENCE_FRAMES", "24")))
                 max_frames = int(15 * RATE * 2 / FRAME_BYTES)
                 frame_count = 0
@@ -199,7 +199,7 @@ class OwnerAudioBridge:
                         import numpy as np
                         pcm = np.frombuffer(frame, dtype="<i2")
                         rms = float(np.sqrt(np.mean(pcm.astype(np.float32) ** 2))) if pcm.size else 0.0
-                        threshold = max(base_threshold, min(180.0, noise_floor * 1.5))
+                        threshold = max(base_threshold, min(600.0, noise_floor * 2.0))
                         frame_count += 1
                         peak_rms = max(peak_rms, rms)
                         if not speech_frames and rms < threshold:
