@@ -112,12 +112,18 @@ class OwnerCallAudioService : Service() {
             socket = connection
             connection.tcpNoDelay = true
             connection.connect(InetSocketAddress("127.0.0.1", 21344), 7000)
-            val socketInput = BufferedInputStream(connection.getInputStream())
+            connection.soTimeout = 8000
             val socketOutput = connection.getOutputStream()
             val hello = JSONObject().put("token", token).put("protocol", 1).put("initial_message", greeting).toString() + "\n"
-            socketOutput.write(hello.toByteArray(Charsets.UTF_8))
+            val helloBytes = hello.toByteArray(Charsets.UTF_8)
+            android.util.Log.i("JARVIS-CALL", "Audio TCP connected; sending ${helloBytes.size}-byte protocol hello")
+            socketOutput.write(helloBytes)
             socketOutput.flush()
-            val response = JSONObject(readLine(socketInput))
+            android.util.Log.i("JARVIS-CALL", "Protocol hello flushed; waiting for bridge acknowledgement")
+            val socketInput = BufferedInputStream(connection.getInputStream())
+            val ackLine = readLine(socketInput)
+            android.util.Log.i("JARVIS-CALL", "Bridge acknowledgement received (${ackLine.length} chars)")
+            val response = JSONObject(ackLine)
             if (!response.optBoolean("ok")) throw IllegalStateException(response.optString("error", "call bridge rejected connection"))
 
             val minIn = AudioRecord.getMinBufferSize(
