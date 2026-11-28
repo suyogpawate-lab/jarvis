@@ -224,10 +224,11 @@ The native connector foundation includes:
 - `integrations/tools.py`: read-only provider tools registered in the Groq tool loop when extensions are enabled.
 - `integrations/webhooks.py`: HMAC signature and replay verification primitives for webhook handlers.
 - `integrations/background.py`: durable SQLite queue with retry/backoff and persisted status.
+- `integrations/worker.py`: detached periodic read-only sync for connected providers into the local service-partitioned context store; controlled by JARVIS_NATIVE_INTEGRATIONS_WORKER and JARVIS_INTEGRATION_SYNC_INTERVAL.
 
 Configure provider developer-app credentials in the private `.env`, register the callback URI `http://127.0.0.1:8767/callback` with the provider, then run `python -m integrations list` and `python -m integrations connect github` (replace `github` with `google`, `reddit`, `youtube`, `meta`, or `linkedin`). Use `python -m integrations refresh PROVIDER` and `python -m integrations disconnect PROVIDER` for token maintenance. Google and YouTube require separate OAuth app configuration in this initial registry. Some providers require app review, special account types, or permission approval; the default scopes are deliberately conservative.
 
-This is not yet a universal full-access integration. The current webhook module verifies signatures but does not expose a public webhook receiver; the durable queue is not yet wired to scheduled provider sync or an always-on process supervisor. The OAuth token file is permission-restricted, not encrypted with Android Keystore. Android may stop background processes under battery/lifecycle constraints. Unsupported API capabilities remain unavailable rather than using screen interaction.
+This is not a universal full-access integration. The current webhook module verifies signatures but does not yet expose provider-specific receiver routes or automatically register webhook subscriptions. The detached worker performs periodic read-only sync for connected providers, but it is not an Android system service and Android may stop it under battery/lifecycle constraints; check data/native_integrations_worker.log and the PID file when troubleshooting. The OAuth token file is permission-restricted, not encrypted with Android Keystore. Unsupported API capabilities remain unavailable rather than using screen interaction.
 
 
 ## Gmail
