@@ -128,7 +128,9 @@ def _ensure_native_integrations_worker():
     try:
         pid = int(pid_file.read_text().strip())
         os.kill(pid, 0)
-        return _say("Native integration worker already running (pid %s)." % pid)
+        command = Path("/proc") / str(pid) / "cmdline"
+        if command.is_file() and b"integrations.worker" in command.read_bytes():
+            return _say("Native integration worker already running (pid %s)." % pid)
     except (OSError, ValueError):
         pass
     try:
