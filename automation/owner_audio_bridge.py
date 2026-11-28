@@ -154,7 +154,7 @@ class OwnerAudioBridge:
                 samples = []
                 speech_frames = 0
                 silence_frames = 0
-                threshold = float(os.environ.get("JARVIS_CALL_VAD_RMS", "330"))
+                threshold = float(os.environ.get("JARVIS_CALL_VAD_RMS", "110"))
                 max_frames = int(15 * RATE * 2 / FRAME_BYTES)
                 try:
                     while session_running.is_set():
@@ -171,8 +171,8 @@ class OwnerAudioBridge:
                         elif speech_frames:
                             samples.append(frame)
                             silence_frames += 1
-                        if speech_frames and (silence_frames >= 32 or len(samples) >= max_frames):
-                            if speech_frames >= 10:
+                        if speech_frames and (silence_frames >= max(12, int(os.environ.get("JARVIS_CALL_VAD_SILENCE_FRAMES", "24"))) or len(samples) >= max_frames):
+                            if speech_frames >= max(3, int(os.environ.get("JARVIS_CALL_MIN_SPEECH_FRAMES", "6"))):
                                 try:
                                     utterances.put_nowait(b"".join(samples))
                                 except queue.Full:
@@ -207,6 +207,7 @@ class OwnerAudioBridge:
                 try:
                     transcript = self._transcribe(utterance)
                     if not transcript:
+                        print("[JARVIS CALL STT] Needle returned no transcript for captured speech.", flush=True)
                         continue
                     print(f"[JARVIS CALL STT] {transcript}", flush=True)
                     with self._command_lock:
