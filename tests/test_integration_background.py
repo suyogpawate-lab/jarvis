@@ -1,4 +1,4 @@
-import json
+import pytest
 
 from integrations.background import BackgroundTaskQueue
 
@@ -32,13 +32,7 @@ def test_unknown_operation_fails_closed_and_is_retryable(tmp_path):
 
 def test_queue_rejects_missing_provider_or_operation(tmp_path):
     queue = BackgroundTaskQueue(tmp_path / "queue.db")
-    try:
+    with pytest.raises(ValueError):
         queue.enqueue("", "sync", {})
-        assert False, "expected ValueError"
-    except ValueError:
-        pass
-    try:
+    with pytest.raises(ValueError):
         queue.enqueue("example", "", {})
-        assert False, "expected ValueError"
-    except ValueError:
-        pass
