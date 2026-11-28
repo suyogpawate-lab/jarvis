@@ -143,7 +143,27 @@ class ProviderAPI:
         if response.status_code in (301, 302, 303, 307, 308):
             raise RuntimeError("Provider API redirects are not followed.")
         if response.status_code == 401:
-            raise PermissionError("Provider authorization expired; refresh or reconnect.")
+            try:
+                refresh = ProviderRegistry(token_store=self.token_store).oauth(
+                    self.provider.key
+                ).refresh()
+            except Exception as exc:
+                raise PermissionError(
+                    "Provider authorization expired; reconnect may be required."
+                ) from exc
+            if not refresh.get("refreshed"):
+                raise PermissionError(
+                    "Provider authorization expired; reconnect may be required."
+                )
+            headers["Authorization"] = "Bearer " + self.token_store.get(
+                self.provider.key
+            )["access_token"]
+            response = self.session.request(
+                method, url, params=params, json=json_body, data=data,
+                headers=headers, timeout=self.timeout, allow_redirects=False,
+            )
+            if response.status_code == 401:
+                raise PermissionError("Provider rejected refreshed authorization.")
         if response.status_code >= 400:
             raise RuntimeError("Provider API returned HTTP %s." % response.status_code)
         if response.status_code == 204 or not response.content:
