@@ -16,6 +16,7 @@ from .connectors import (
     YouTubeConnector, MetaPagesConnector, LinkedInProfileConnector,
 )
 from .providers import ProviderRegistry
+from .webhook_server import create_server
 
 
 STOP = threading.Event()
@@ -30,7 +31,8 @@ def _summary(provider, payload):
         if not isinstance(item, dict):
             continue
         external_id = str(item.get("id") or item.get("external_id") or
-                          item.get("url") or (provider + ":" + str(index)))
+                          item.get("delivery_id") or item.get("url") or
+                          (provider + ":" + str(index)))
         body = json.dumps(item, ensure_ascii=False, separators=(",", ":"))[:6000]
         if context.record(provider, "owner:" + provider, provider, "sync",
                           body, external_id=external_id):
@@ -73,11 +75,26 @@ def _sync(provider):
     raise LookupError("No native sync handler for " + str(provider))
 
 
+def _store_webhook(provider, payload):
+    event = payload.get("payload") if isinstance(payload, dict) else {}
+    if not isinstance(event, dict):
+        event = {"event": event}
+    event["delivery_id"] = payload.get("delivery_id")
+    return _summary(provider, [event])
+
+
 def main():
     queue = BackgroundTaskQueue()
     for provider in ("google", "github", "reddit", "youtube", "meta", "linkedin"):
         queue.register(provider, "sync", lambda _payload, p=provider: _sync(p))
+    queue.register("github", "webhook", lambda payload: _store_webhook("github", payload))
+    queue.register("meta", "webhook", lambda payload: _store_webhook("meta", payload))
     registry = ProviderRegistry()
+    server = create_server(queue)
+    server_thread = threading.Thread(
+        target=server.serve_forever, name="jarvis-provider-webhooks", daemon=True
+    )
+    server_thread.start()
     queue.start()
     try:
         while not STOP.is_set():
@@ -86,6 +103,8 @@ def main():
                     queue.enqueue(row["provider"], "sync", {})
             STOP.wait(INTERVAL)
     finally:
+        server.shutdown()
+        server.server_close()
         queue.stop()
 
 
