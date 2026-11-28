@@ -161,6 +161,8 @@ class OwnerAudioBridge:
                 min_speech_frames = max(3, int(os.environ.get("JARVIS_CALL_MIN_SPEECH_FRAMES", "6")))
                 silence_limit = max(12, int(os.environ.get("JARVIS_CALL_VAD_SILENCE_FRAMES", "24")))
                 max_frames = int(15 * RATE * 2 / FRAME_BYTES)
+                frame_count = 0
+                peak_rms = 0.0
                 try:
                     while session_running.is_set():
                         frame = self._read_exact(client, FRAME_BYTES)
@@ -170,6 +172,8 @@ class OwnerAudioBridge:
                         pcm = np.frombuffer(frame, dtype="<i2")
                         rms = float(np.sqrt(np.mean(pcm.astype(np.float32) ** 2))) if pcm.size else 0.0
                         threshold = max(base_threshold, min(500.0, noise_floor * 2.2))
+                        frame_count += 1
+                        peak_rms = max(peak_rms, rms)
                         if not speech_frames and rms < threshold:
                             noise_floor = noise_floor * 0.95 + rms * 0.05
                             preroll.append(frame)
@@ -183,16 +187,22 @@ class OwnerAudioBridge:
                         elif speech_frames:
                             samples.append(frame)
                             silence_frames += 1
+                        if frame_count >= 250:
+                            print(f"[JARVIS CALL MIC] Audio flowing; peak RMS={peak_rms:.0f}, adaptive threshold={threshold:.0f}.", flush=True)
+                            frame_count = 0
+                            peak_rms = 0.0
                         if speech_frames and (silence_frames >= silence_limit or len(samples) >= max_frames):
                             if speech_frames >= min_speech_frames:
                                 try:
                                     utterances.put_nowait(b"".join(samples))
+                                    print(f"[JARVIS CALL MIC] Captured {speech_frames * 20}ms speech; peak RMS={peak_rms:.0f}, threshold={threshold:.0f}.", flush=True)
                                 except queue.Full:
-                                    pass
+                                    print("[JARVIS CALL MIC] Utterance queue full; speech dropped.", flush=True)
                             samples, speech_frames, silence_frames = [], 0, 0
                             preroll.clear()
-                except (OSError, ValueError):
-                    pass
+                            peak_rms = 0.0
+                except Exception as exc:
+                    print(f"[JARVIS CALL MIC] Capture failed: {type(exc).__name__}: {exc}", flush=True)
                 finally:
                     if speech_frames >= 10:
                         try:
