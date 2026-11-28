@@ -160,32 +160,17 @@ class OwnerCallAudioService : Service() {
                 }
                 return peak
             }
-            var selectedSource = MediaRecorder.AudioSource.VOICE_RECOGNITION
+            // Android 10 vendor audio HALs on some tablets return a zero-filled
+            // VOICE_RECOGNITION stream during Telecom calls. Use the raw MIC source
+            // directly; the bridge performs its own speech VAD and Needle STT.
+            var selectedSource = MediaRecorder.AudioSource.MIC
             var record = createRecorder(selectedSource)
-            if (record.state != AudioRecord.STATE_INITIALIZED) {
-                record.release()
-                selectedSource = MediaRecorder.AudioSource.MIC
-                record = createRecorder(selectedSource)
-            }
             if (record.state != AudioRecord.STATE_INITIALIZED) {
                 record.release()
                 throw IllegalStateException("Microphone could not be initialized")
             }
             record.startRecording()
-            var inputPeak = probePeak(record)
-            if (inputPeak == 0 && selectedSource != MediaRecorder.AudioSource.MIC) {
-                android.util.Log.w("JARVIS-CALL", "VOICE_RECOGNITION returned zero PCM; retrying with MIC source")
-                try { record.stop() } catch (_: Exception) {}
-                record.release()
-                selectedSource = MediaRecorder.AudioSource.MIC
-                record = createRecorder(selectedSource)
-                if (record.state != AudioRecord.STATE_INITIALIZED) {
-                    record.release()
-                    throw IllegalStateException("Microphone fallback could not be initialized")
-                }
-                record.startRecording()
-                inputPeak = probePeak(record)
-            }
+            val inputPeak = probePeak(record)
             recorder = record
             android.util.Log.i(
                 "JARVIS-CALL",
@@ -221,27 +206,71 @@ class OwnerCallAudioService : Service() {
 
             val microphoneThread = thread(name = "JarvisCallMic", isDaemon = true) {
                 val frame = ByteArray(FRAME_BYTES)
+                var consecutiveReadErrors = 0
                 while (running.get()) {
-                    val count = try { record.read(frame, 0, frame.size, AudioRecord.READ_BLOCKING) }
-                    catch (_: Exception) { -1 }
-                    if (count <= 0) {
-                        if (running.get()) {
-                            android.util.Log.e("JARVIS-CALL", "AudioRecord.read failed: $count")
-                            JarvisConnectionService.onAudioFailed()
-                        }
-                        break
+                    val activeRecorder = recorder ?: break
+                    val count = try {
+                        activeRecorder.read(frame, 0, frame.size, AudioRecord.READ_BLOCKING)
+                    } catch (error: Exception) {
+                        android.util.Log.w("JARVIS-CALL", "AudioRecord read exception: ${error.javaClass.simpleName}: ${error.message}")
+                        AudioRecord.ERROR_INVALID_OPERATION
                     }
+                    if (count <= 0) {
+                        if (!running.get()) break
+                        consecutiveReadErrors += 1
+                        android.util.Log.w(
+                            "JARVIS-CALL",
+                            "AudioRecord.read returned $count (recovery $consecutiveReadErrors/4)"
+                        )
+                        if (consecutiveReadErrors >= 4) {
+                            android.util.Log.e("JARVIS-CALL", "Microphone recovery exhausted; ending audio transport")
+                            JarvisConnectionService.onAudioFailed()
+                            break
+                        }
+                        // ERROR_DEAD_OBJECT and transient vendor-HAL read failures can
+                        // occur after a route transition. Recreate the recorder instead
+                        // of tearing down an otherwise healthy Telecom call immediately.
+                        try { activeRecorder.stop() } catch (_: Exception) {}
+                        try { activeRecorder.release() } catch (_: Exception) {}
+                        try { Thread.sleep(250L) } catch (_: InterruptedException) {
+                            Thread.currentThread().interrupt()
+                            break
+                        }
+                        val replacement = try { createRecorder(MediaRecorder.AudioSource.MIC) }
+                        catch (error: Exception) {
+                            android.util.Log.w("JARVIS-CALL", "Microphone recreation failed: ${error.message}")
+                            null
+                        }
+                        if (replacement == null || replacement.state != AudioRecord.STATE_INITIALIZED) {
+                            try { replacement?.release() } catch (_: Exception) {}
+                            continue
+                        }
+                        try {
+                            replacement.startRecording()
+                            recorder = replacement
+                            record = replacement
+                            consecutiveReadErrors = 0
+                            android.util.Log.i("JARVIS-CALL", "Microphone recorder recovered after read failure")
+                        } catch (error: Exception) {
+                            try { replacement.release() } catch (_: Exception) {}
+                            android.util.Log.w("JARVIS-CALL", "Recovered microphone could not start: ${error.message}")
+                        }
+                        continue
+                    }
+                    consecutiveReadErrors = 0
                     if (count < frame.size) java.util.Arrays.fill(frame, count, frame.size, 0.toByte())
                     try {
                         socketOutput.write(frame)
                         socketOutput.flush()
-                    } catch (_: Exception) {
+                    } catch (error: Exception) {
+                        android.util.Log.e("JARVIS-CALL", "Microphone socket write failed", error)
                         if (running.get()) JarvisConnectionService.onAudioFailed()
                         break
                     }
                 }
-                running.set(false)
-                try { connection.shutdownOutput() } catch (_: Exception) {}
+                if (!running.get()) {
+                    try { connection.shutdownOutput() } catch (_: Exception) {}
+                }
             }
 
             val downlink = ByteArray(FRAME_BYTES)
