@@ -312,14 +312,46 @@ class OwnerAudioBridge:
                 width = source.getsampwidth()
                 rate = source.getframerate()
                 raw = source.readframes(source.getnframes())
-            if width == 2:
+
+            # WAV sample width alone does not distinguish signed PCM32 from
+            # IEEE float32. Treating PCM32 as if it were already int16 clips
+            # nearly every sample and produces the loud static/hiss heard on
+            # some call TTS backends. Read the WAV format tag before decoding.
+            encoding = 1  # PCM
+            with open(path, "rb") as wav_file:
+                header = wav_file.read(12)
+                if header[:4] == b"RIFF" and header[8:12] == b"WAVE":
+                    while True:
+                        chunk_header = wav_file.read(8)
+                        if len(chunk_header) != 8:
+                            break
+                        chunk_id, chunk_size = chunk_header[:4], struct.unpack("<I", chunk_header[4:])[0]
+                        if chunk_id == b"fmt ":
+                            fmt = wav_file.read(min(chunk_size, 64))
+                            if len(fmt) >= 2:
+                                encoding = struct.unpack("<H", fmt[:2])[0]
+                            break
+                        wav_file.seek(chunk_size + (chunk_size & 1), 1)
+            if width == 2 and encoding == 1:
                 audio = np.frombuffer(raw, dtype="<i2").astype(np.float32)
-            elif width == 4:
-                audio = np.frombuffer(raw, dtype="<i4").astype(np.float32)
-            elif width == 1:
+            elif width == 4 and encoding == 1:
+                audio = np.frombuffer(raw, dtype="<i4").astype(np.float32) / 65536.0
+            elif width == 4 and encoding == 3:
+                audio = np.frombuffer(raw, dtype="<f4").astype(np.float32) * 32767.0
+            elif width == 1 and encoding == 1:
                 audio = (np.frombuffer(raw, dtype=np.uint8).astype(np.float32) - 128.0) * 256.0
             else:
-                raise RuntimeError(f"Unsupported TTS WAV sample width: {width}")
+                raise RuntimeError(f"Unsupported TTS WAV format: encoding={encoding}, sample width={width}")
+            if audio.size:
+                peak = float(np.max(np.abs(audio)))
+                rms = float(np.sqrt(np.mean(np.square(audio, dtype=np.float64))))
+            else:
+                peak = rms = 0.0
+            print(
+                f"[JARVIS CALL TTS] WAV encoding={encoding} width={width} rate={rate}; "
+                f"PCM peak={peak:.0f}, RMS={rms:.0f}.",
+                flush=True,
+            )
             if channels > 1:
                 audio = audio.reshape(-1, channels).mean(axis=1)
             if rate != RATE and audio.size:
