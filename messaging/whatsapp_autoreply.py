@@ -1447,10 +1447,10 @@ class WhatsAppAutoReplyWorker:
             )
             full_context = (
                 conversation_context
-                + "\\n\\nRECENT THREAD CONTEXT (local unified index):\\n"
+                + "\n\nRECENT THREAD CONTEXT (local unified index):\n"
                 + (unified_thread or "(No indexed thread history.)")
-                + "\\n\\nRELEVANT JARVIS OWNER MEMORY (private; use only to answer "
-                "appropriately and never disclose unrelated personal details):\\n"
+                + "\n\nRELEVANT JARVIS OWNER MEMORY (private; use only to answer "
+                "appropriately and never disclose unrelated personal details):\n"
                 + durable_context
             )
             decision, attachments = self._generate_reply(
