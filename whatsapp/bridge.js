@@ -75,7 +75,7 @@ function storeIncomingMessage(message, { historical = false } = {}) {
   // Ignore WhatsApp Status/Broadcast messages.
   if (chatJid === "status@broadcast") return;
 
-  // Store direct chats and groups for context. Auto-reply queue remains DM-only.
+  // Store direct chats and groups; the local worker enforces the explicit group allowlist.
   if (!isDirectJid(chatJid) && !isGroupJid(chatJid)) return;
 
   const text = extractMessageText(message.message);
