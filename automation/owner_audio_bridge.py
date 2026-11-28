@@ -204,7 +204,7 @@ class OwnerAudioBridge:
                 except Exception as exc:
                     print(f"[JARVIS CALL MIC] Capture failed: {type(exc).__name__}: {exc}", flush=True)
                 finally:
-                    if speech_frames >= 10:
+                    if speech_frames >= min_speech_frames:
                         try:
                             utterances.put_nowait(b"".join(samples))
                         except queue.Full:
