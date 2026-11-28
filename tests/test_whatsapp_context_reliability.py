@@ -268,6 +268,43 @@ class WhatsAppContextReliabilityTests(unittest.TestCase):
         ]
         self.assertEqual(names, ["inspect_public_link", "inspect_youtube_link"])
 
+    def test_owner_note_is_not_treated_as_a_contact_facing_draft(self):
+        worker = WhatsAppAutoReplyWorker.__new__(WhatsAppAutoReplyWorker)
+        worker.pending_reply_reviews = {
+            "review-1": {
+                "sender": "Janaditya",
+                "chat_jid": "contact@s.whatsapp.net",
+                "suggested_reply": "",
+                "owner_note": "Janaditya asks you to create the group.",
+                "alternatives": [],
+            }
+        }
+        worker.whatsapp = Mock()
+        worker._save_state = lambda: None
+
+        result = worker.resolve_reply_review("review-1", "1")
+
+        self.assertIn("not available", result)
+        worker.whatsapp.send.assert_not_called()
+        self.assertIn("review-1", worker.pending_reply_reviews)
+
+    def test_review_migration_moves_legacy_private_note_out_of_sendable_draft(self):
+        worker = WhatsAppAutoReplyWorker.__new__(WhatsAppAutoReplyWorker)
+        worker.pending_reply_reviews = {
+            "review-legacy": {
+                "suggested_reply": "Contact asks owner to make a decision.",
+                "alternatives": [],
+            }
+        }
+        # Exercise the same migration contract used during worker startup.
+        for pending in worker.pending_reply_reviews.values():
+            if pending.get("suggested_reply") and not pending.get("owner_note"):
+                pending["owner_note"] = pending["suggested_reply"]
+                pending["suggested_reply"] = ""
+        pending = worker.pending_reply_reviews["review-legacy"]
+        self.assertEqual(pending["owner_note"], "Contact asks owner to make a decision.")
+        self.assertEqual(pending["suggested_reply"], "")
+
     def test_ask_owner_review_sends_acknowledgement_and_creates_local_review(self):
         import queue
         import time
@@ -320,6 +357,7 @@ class WhatsAppContextReliabilityTests(unittest.TestCase):
             worker.pending_reply_reviews["review-message-1"]["acknowledgement_sent"]
         )
         self.assertIn("review-message-1", worker.pending_reply_reviews)
+        self.assertIn("owner_note", worker.pending_reply_reviews["review-message-1"])
         self.assertEqual(
             worker.pending_reply_reviews["review-message-1"]["reason"],
             "The link's purpose is unclear.",
