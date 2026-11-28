@@ -89,9 +89,10 @@ class BackgroundTaskQueue:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
                 """SELECT * FROM integration_jobs
-                   WHERE status IN ('queued', 'retry') AND run_after <= ?
+                   WHERE (status IN ('queued', 'retry') AND run_after <= ?)
+                      OR (status='running' AND updated_at <= ?)
                    ORDER BY run_after, created_at LIMIT 1""",
-                (now,),
+                (now, now - 300),
             ).fetchone()
             if row is None:
                 db.commit()
@@ -99,7 +100,7 @@ class BackgroundTaskQueue:
             changed = db.execute(
                 """UPDATE integration_jobs
                    SET status='running', attempts=attempts+1, updated_at=?
-                   WHERE id=? AND status IN ('queued', 'retry')""",
+                   WHERE id=? AND status IN ('queued', 'retry', 'running')""",
                 (now, row["id"]),
             ).rowcount
             db.commit()
