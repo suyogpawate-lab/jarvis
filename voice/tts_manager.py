@@ -119,8 +119,9 @@ class TTSManager:
         try:
             # Load the model in this process once; do not start a second server
             # or duplicate the model in RAM just for call audio.
-            from voice.piper_tts import _load
-            _load()
+            from voice.piper_tts import _load, _synth_lock
+            with _synth_lock:
+                _load()
             print("[TTS] Call-only Piper voice preloaded.", flush=True)
         except Exception as exc:
             self.last_error = str(exc)
