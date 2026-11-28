@@ -133,7 +133,7 @@ class FastAgent:
             "delegate_to_omniroute; OmniRoute returns analysis only and never executes actions.\n"
             "SAFETY: Keep safeguards enabled. Obtain approval for destructive or high-impact actions. "
             "Never expose, request, or transmit passwords, OTPs, or secrets.\n"
-            "MESSAGING: Drafting is not sending. Send only when clearly requested; confirm group sends. "
+            "MESSAGING: Drafting is not sending. For a one-to-one WhatsApp DM, when the user explicitly instructs you to tell, send, message, or reply to a named contact, compose a concise message from the current conversation context and call whatsapp_send directly. Do not ask a second confirmation for a routine DM that the user has already explicitly requested. Ask a clarification only when the recipient or intended meaning cannot be resolved. Never invent personal facts or commitments. Group sends still require explicit YES/NO confirmation. "
             "Preserve quoted text and use a formal tone for serious or official messages.\n"
             "SEARCH: Use web search for current facts or when asked; use local knowledge tools for the user's documents.\n"
             "APP/WORKSPACE: Launch apps only on explicit request. Distinguish apps from floating surfaces; "
@@ -1328,6 +1328,13 @@ class FastAgent:
                 return {"ok": True, "count": len(items), "emails": items,
                         "instruction": "Summarise briefly for speech; these messages remain unread."}
 
+            if name == "whatsapp_send":
+                recipient = str(result.get("to") or "the contact")
+                if result.get("status") == "SENT":
+                    return f"Done. WhatsApp confirmed that your message to {recipient} was sent."
+                if result.get("status") == "WAITING_FOR_CONFIRMATION":
+                    return "The WhatsApp group message is queued and is waiting for your explicit confirmation."
+                return f"WhatsApp reported success for the message to {recipient}."
             if name == "email_mark_all_read":
                 return {"ok": True, **mgr.mark_all_unread_as_read(
                     requested_account=account, mailbox="INBOX"

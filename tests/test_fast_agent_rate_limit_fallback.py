@@ -60,6 +60,36 @@ class FastAgentRateLimitFallbackTests(unittest.TestCase):
         }
         self.assertIn("delegate_to_omniroute", names)
 
+    def test_whatsapp_send_success_has_local_fallback_after_groq_429(self):
+        messages = [
+            {
+                "role": "assistant",
+                "tool_calls": [{
+                    "id": "call-wa-1",
+                    "function": {
+                        "name": "whatsapp_send",
+                        "arguments": '{"to":"Janaditya","message":"I have already created the group."}',
+                    },
+                }],
+            },
+            {
+                "role": "tool",
+                "tool_call_id": "call-wa-1",
+                "name": "whatsapp_send",
+                "content": '{"ok":true,"status":"SENT","to":"Janaditya","message":"I have already created the group."}',
+            },
+        ]
+        self.assertEqual(
+            FastAgent._local_tool_result_fallback(messages),
+            "Done. WhatsApp confirmed that your message to Janaditya was sent.",
+        )
+
+    def test_whatsapp_explicit_dm_policy_does_not_request_reconfirmation(self):
+        agent = object.__new__(FastAgent)
+        prompt = agent._jarvis_base_system_prompt()
+        self.assertIn("Do not ask a second confirmation for a routine DM", prompt)
+        self.assertIn("Group sends still require explicit YES/NO confirmation", prompt)
+
     def test_local_tool_result_fallback_does_not_need_a_second_provider(self):
         messages = [
             {

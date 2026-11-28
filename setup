@@ -1486,6 +1486,53 @@ def step_message_style(env):
     info("Formal/professional requests and serious contexts override casual slang automatically.")
 
 
+def step_whatsapp_groups(env):
+    heading("Autonomous WhatsApp groups")
+    info("JARVIS can join discussions only in groups you explicitly select.")
+    info("Use exact WhatsApp group names, comma-separated. The WhatsApp bridge must be running.")
+    current = [item.strip() for item in env.get("JARVIS_WA_AUTONOMOUS_GROUPS", "").split(",") if item.strip()]
+    if current:
+        info(f"Currently enabled: {len(current)} group(s)")
+    raw = ask("Groups JARVIS may participate in (Enter keeps current; 'none' disables all)",
+              default="")
+    if not raw.strip():
+        info("Keeping the existing group allowlist.")
+        return
+    if raw.strip().lower() in {"none", "off", "disable", "clear"}:
+        env.set("JARVIS_WA_AUTONOMOUS_GROUPS", "")
+        env.save()
+        ok("Autonomous group participation disabled.")
+        return
+
+    from messaging.whatsapp_manager import WhatsAppManager
+    manager = WhatsAppManager()
+    selected = []
+    errors = []
+    for value in [item.strip() for item in raw.split(",") if item.strip()]:
+        try:
+            if value.endswith("@g.us"):
+                jid = value
+            else:
+                group = manager.resolve_group(value)
+                jid = str(group.get("jid") or "").strip()
+            if not jid.endswith("@g.us"):
+                raise ValueError("not a WhatsApp group JID")
+            if jid not in selected:
+                selected.append(jid)
+        except Exception as exc:
+            errors.append(f"{value}: {exc}")
+    if errors:
+        for error in errors:
+            fail(error)
+        warn("No changes saved; fix the group names or start the WhatsApp bridge and retry.")
+        return
+    env.set("JARVIS_WA_AUTONOMOUS_GROUPS", ",".join(selected))
+    env.save()
+    ok(f"Enabled autonomous participation in {len(selected)} selected group(s).")
+    info("Replies are contextual and automatic; JARVIS may also stay silent when it has nothing useful to add.")
+    info("Group media sending is disabled. Private decisions and sensitive actions still require you.")
+
+
 # ───────────────────────────── status ─────────────────────────────
 
 def have_module(name):
@@ -1568,6 +1615,8 @@ def show_status():
     style = (env.get("JARVIS_MESSAGE_STYLE", "mirror") or "mirror").strip().lower()
     language = (env.get("JARVIS_MESSAGE_LANGUAGE", "match") or "match").strip()
     info(f"WhatsApp identity name: {env.get('JARVIS_OWNER_NAME', '(not set)')}")
+    enabled_groups = [item for item in env.get("JARVIS_WA_AUTONOMOUS_GROUPS", "").split(",") if item.strip()]
+    info(f"Autonomous WhatsApp groups: {len(enabled_groups)} enabled")
     info(f"WhatsApp message style: {style}; language: {language}")
 
     heading("Tools")
@@ -1590,6 +1639,7 @@ STEPS = {
     "voice": step_voice,
     "wake": step_wake,
     "message_style": step_message_style,
+    "whatsapp_groups": step_whatsapp_groups,
 }
 
 
@@ -1634,7 +1684,7 @@ def main():
     show_status()
     print()
     info("Start JARVIS:   python jarvis_ui.py")
-    info("Change anything later with:   jarvis-setup <keys|gmail|whatsapp|contacts|apps|voice|wake|message_style>")
+    info("Change anything later with:   jarvis-setup <keys|gmail|whatsapp|contacts|apps|voice|wake|message_style|whatsapp_groups>")
     return 0
 
 

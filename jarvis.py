@@ -1415,13 +1415,25 @@ def _show_whatsapp_review_events():
         evidence = str(event.get("evidence", "")).strip()
         if evidence:
             print(f"  {_c(_DIM, 'Available evidence:')} {evidence}")
-        drafts = []
-        if str(event.get("suggested_reply", "")).strip():
-            drafts.append(str(event["suggested_reply"]).strip())
-        drafts.extend(str(x).strip() for x in event.get("alternatives", []) if str(x).strip())
+        owner_note = str(event.get("owner_note", "")).strip()
+        if owner_note:
+            print(f"  {_c(_DIM, 'Private note for you:')} {owner_note}")
+        drafts = [
+            str(x).strip()
+            for x in event.get("alternatives", [])
+            if str(x).strip()
+        ]
         for index, draft in enumerate(drafts[:2], 1):
-            print(f"  {_c(_BCYAN, f'Draft {index}:')} {draft}")
-        print(f"  {_c(_DIM, 'Decide:')} {_c(_BGREEN, f'wa-reply {review_id} 1')} {_c(_DIM, '|')} {_c(_BGOLD, f'wa-reply {review_id} 2')}")
+            print(f"  {_c(_BCYAN, f'Sendable draft {index}:')} {draft}")
+        if drafts:
+            choices = " | ".join(
+                f"wa-reply {review_id} {index}"
+                for index in range(1, min(len(drafts), 2) + 1)
+            )
+            print(f"  {_c(_DIM, 'Decide:')} {_c(_BGREEN, choices)} {_c(_DIM, '|')} {_c(_BRED, f'wa-reply {review_id} skip')}")
+        else:
+            print(f"  {_c(_DIM, 'No contact-facing draft is available. Reply to JARVIS with your decision or use wa-reply {review_id} skip.')}")
+
     return True
 
 def is_float_mode():

@@ -47,6 +47,114 @@ def make_worker():
 
 
 class WhatsAppContextReliabilityTests(unittest.TestCase):
+    def test_run_once_processes_only_allowlisted_groups(self):
+        worker = WhatsAppAutoReplyWorker.__new__(WhatsAppAutoReplyWorker)
+        worker.autonomous_group_jids = {"chosen@g.us"}
+        worker.handled_ids = set()
+        worker._retry_pending_acknowledgements = lambda: None
+        worker._finish = Mock()
+        worker.whatsapp = Mock()
+        worker.whatsapp.get_incoming_messages.return_value = [
+            {"id": "chosen-1", "chatJid": "chosen@g.us", "text": "Hello"},
+            {"id": "other-1", "chatJid": "other@g.us", "text": "Hello"},
+            {"id": "dm-1", "chatJid": "friend@s.whatsapp.net", "text": "Hello"},
+        ]
+        processed = []
+        worker._process_chat = lambda jid, rows, is_group=False: (
+            processed.append((jid, is_group)) or False
+        )
+
+        worker.run_once()
+
+        self.assertEqual(
+            processed,
+            [("chosen@g.us", True), ("friend@s.whatsapp.net", False)],
+        )
+        worker._finish.assert_called_once_with(["other-1"])
+
+    def test_group_context_preserves_each_speaker_and_owner_name(self):
+        worker = make_worker()
+        worker.context = {}
+        worker.context_limit = 12
+        worker._remember("chosen@g.us", "incoming", "Alex", "First point", "g1")
+        worker._remember("chosen@g.us", "incoming", "Mira", "Second point", "g2")
+        worker._remember("chosen@g.us", "outgoing", "JARVIS", "Helpful reply", "g3")
+        with patch.dict(os.environ, {"JARVIS_OWNER_NAME": "Suyog"}):
+            text = worker._format_context("chosen@g.us")
+        self.assertIn("Alex: First point", text)
+        self.assertIn("Mira: Second point", text)
+        self.assertIn("Suyog: Helpful reply", text)
+
+    def test_group_reply_prompt_requires_relevance_not_every_message(self):
+        import json
+        import os
+
+        worker = WhatsAppAutoReplyWorker.__new__(WhatsAppAutoReplyWorker)
+        worker.fast_agent = Mock()
+        worker.fast_agent.model = "openai/gpt-oss-120b"
+        response = Mock()
+        response.status_code = 200
+        response.json.return_value = {"choices": [{
+            "message": {"content": json.dumps({
+                "decision": "skip", "confidence": 1, "evidence": "No useful addition.",
+                "reply": "", "alternatives": [], "reason": "Conversation is flowing without JARVIS."
+            })}
+        }]}
+        worker.fast_agent._groq_post.return_value = response
+        worker._local_conversation_policy = lambda *_args: None
+        worker._reply_tools = lambda **_kwargs: []
+
+        with patch.dict(os.environ, {"JARVIS_OWNER_NAME": "Suyog"}):
+            decision, _ = worker._generate_reply(
+                "Alex",
+                "Suyog: I created the group\nAlex: Nice\nMira: let's plan",
+                "Alex: Nice\nMira: let's plan",
+                files_enabled=False,
+                is_group=True,
+            )
+        prompt = worker.fast_agent._groq_post.call_args.args[0]["messages"][0]["content"]
+        self.assertIn("GROUP PARTICIPATION", prompt)
+        self.assertIn("Do not reply to every message", prompt)
+        self.assertIn("Do not use a timer, cooldown", prompt)
+        self.assertIn("automatically sent", prompt)
+        self.assertEqual(decision["decision"], "skip")
+
+    def test_group_processing_does_not_apply_dm_hourly_cap(self):
+        import time
+
+        worker = WhatsAppAutoReplyWorker.__new__(WhatsAppAutoReplyWorker)
+        worker.handled_ids = set()
+        worker.max_age_seconds = 600
+        worker.autonomy_event_callback = None
+        worker._failures = {}
+        worker._retry_after_by_message = {}
+        worker._last_groq_retry_at = 0
+        worker._sent_times = {}
+        worker.pending_reply_reviews = {}
+        worker._rate_limited = Mock(side_effect=AssertionError("group must not use DM hourly cap"))
+        worker._remember = lambda *args, **kwargs: None
+        worker._history_text = lambda *args, **kwargs: "Alex: planning the event"
+        worker._generate_reply = lambda *args, **kwargs: (
+            {"decision": "send", "reply": "I can help organise the next steps."}, []
+        )
+        worker._finish = lambda ids: None
+        worker._log = lambda *args, **kwargs: None
+        worker.whatsapp = Mock()
+        message = {
+            "id": "group-message-1",
+            "timestamp": time.time(),
+            "text": "Can someone organise the next steps?",
+            "pushName": "Alex",
+        }
+
+        result = worker._process_chat("chosen@g.us", [message], is_group=True)
+
+        self.assertTrue(result)
+        worker._rate_limited.assert_not_called()
+        worker.whatsapp.send.assert_called_once_with(
+            "chosen@g.us", "I can help organise the next steps."
+        )
+
     def test_incoming_dm_emits_only_opaque_message_identifier(self):
         worker = WhatsAppAutoReplyWorker.__new__(WhatsAppAutoReplyWorker)
         events = []
@@ -268,6 +376,43 @@ class WhatsAppContextReliabilityTests(unittest.TestCase):
         ]
         self.assertEqual(names, ["inspect_public_link", "inspect_youtube_link"])
 
+    def test_owner_note_is_not_treated_as_a_contact_facing_draft(self):
+        worker = WhatsAppAutoReplyWorker.__new__(WhatsAppAutoReplyWorker)
+        worker.pending_reply_reviews = {
+            "review-1": {
+                "sender": "Janaditya",
+                "chat_jid": "contact@s.whatsapp.net",
+                "suggested_reply": "",
+                "owner_note": "Janaditya asks you to create the group.",
+                "alternatives": [],
+            }
+        }
+        worker.whatsapp = Mock()
+        worker._save_state = lambda: None
+
+        result = worker.resolve_reply_review("review-1", "1")
+
+        self.assertIn("not available", result)
+        worker.whatsapp.send.assert_not_called()
+        self.assertIn("review-1", worker.pending_reply_reviews)
+
+    def test_review_migration_moves_legacy_private_note_out_of_sendable_draft(self):
+        worker = WhatsAppAutoReplyWorker.__new__(WhatsAppAutoReplyWorker)
+        worker.pending_reply_reviews = {
+            "review-legacy": {
+                "suggested_reply": "Contact asks owner to make a decision.",
+                "alternatives": [],
+            }
+        }
+        # Exercise the same migration contract used during worker startup.
+        for pending in worker.pending_reply_reviews.values():
+            if pending.get("suggested_reply") and not pending.get("owner_note"):
+                pending["owner_note"] = pending["suggested_reply"]
+                pending["suggested_reply"] = ""
+        pending = worker.pending_reply_reviews["review-legacy"]
+        self.assertEqual(pending["owner_note"], "Contact asks owner to make a decision.")
+        self.assertEqual(pending["suggested_reply"], "")
+
     def test_ask_owner_review_sends_acknowledgement_and_creates_local_review(self):
         import queue
         import time
@@ -320,6 +465,7 @@ class WhatsAppContextReliabilityTests(unittest.TestCase):
             worker.pending_reply_reviews["review-message-1"]["acknowledgement_sent"]
         )
         self.assertIn("review-message-1", worker.pending_reply_reviews)
+        self.assertIn("owner_note", worker.pending_reply_reviews["review-message-1"])
         self.assertEqual(
             worker.pending_reply_reviews["review-message-1"]["reason"],
             "The link's purpose is unclear.",

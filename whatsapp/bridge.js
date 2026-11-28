@@ -75,7 +75,7 @@ function storeIncomingMessage(message, { historical = false } = {}) {
   // Ignore WhatsApp Status/Broadcast messages.
   if (chatJid === "status@broadcast") return;
 
-  // Store direct chats and groups for context. Auto-reply queue remains DM-only.
+  // Store direct chats and groups; the local worker enforces the explicit group allowlist.
   if (!isDirectJid(chatJid) && !isGroupJid(chatJid)) return;
 
   const text = extractMessageText(message.message);
@@ -336,10 +336,13 @@ const server = http.createServer(async (req, res) => {
       const limitRaw = Number(parsed.searchParams.get("limit") || 50);
       const limit = Math.max(1, Math.min(limitRaw || 50, 200));
 
+      // Expose unprocessed DMs and groups to the local worker. The Python
+      // worker applies the explicit autonomous-group allowlist before any
+      // group message can reach Groq or be sent.
       const messages = loadIncomingMessages()
         .filter(item => !item.processed)
         .filter(item => !item.fromMe)
-        .filter(item => isDirectJid(item.chatJid))
+        .filter(item => isDirectJid(item.chatJid) || isGroupJid(item.chatJid))
         .slice(0, limit);
 
       return sendJson(res, 200, {
