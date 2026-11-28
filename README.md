@@ -616,3 +616,10 @@ This is automatic live updating, not unsafe in-place replacement of Python modul
 Configuration:
 - `JARVIS_AUTO_UPDATE=0` disables automatic updates.
 - `JARVIS_UPDATE_INTERVAL=10` changes the polling interval in seconds (minimum 5).
+
+
+## Unified digital context and connected services
+
+JARVIS now has a shared local event index, an owner-confirmed identity graph, and a central outbound-action policy. Service adapters can ingest events into SQLite while retaining service/thread boundaries; identity links are never guessed from matching names or phone numbers. Outbound actions fail closed unless explicitly requested or covered by a scoped low-risk opt-in. Sensitive or irreversible actions require owner approval.
+
+The first live event adapter is WhatsApp. The existing social connector continues to support the provider-approved feed and publishing operations documented by `social_accounts`; it does not imply Instagram personal-DM access. Instagram messaging requires an eligible Meta account, approved app permissions and a configured webhook/adapter before it can be enabled. Background sync and additional adapters must be configured per provider and are not silently activated by this foundation.
