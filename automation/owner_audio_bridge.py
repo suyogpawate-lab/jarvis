@@ -347,11 +347,6 @@ class OwnerAudioBridge:
                 rms = float(np.sqrt(np.mean(np.square(audio, dtype=np.float64))))
             else:
                 peak = rms = 0.0
-            print(
-                f"[JARVIS CALL TTS] WAV encoding={encoding} width={width} rate={rate}; "
-                f"PCM peak={peak:.0f}, RMS={rms:.0f}.",
-                flush=True,
-            )
             if channels > 1:
                 audio = audio.reshape(-1, channels).mean(axis=1)
             if rate != RATE and audio.size:
@@ -359,6 +354,32 @@ class OwnerAudioBridge:
                 old_x = np.arange(audio.size, dtype=np.float64)
                 new_x = np.linspace(0, max(0, audio.size - 1), new_size)
                 audio = np.interp(new_x, old_x, audio).astype(np.float32)
+
+            # Call downlink is much less forgiving of hot full-scale output
+            # than normal media playback. Remove any DC bias, apply a gentle
+            # soft limiter, then attenuate before converting to PCM16. The
+            # gain is configurable for devices with different call-speaker
+            # levels; default -6 dB prevents near-full-scale TTS from sounding
+            # harsh or like broadband hiss through the Telecom audio path.
+            if audio.size:
+                audio = audio - float(np.mean(audio, dtype=np.float64))
+                pre_peak = float(np.max(np.abs(audio)))
+                pre_rms = float(np.sqrt(np.mean(np.square(audio, dtype=np.float64))))
+                limiter = 24000.0
+                audio = limiter * np.tanh(audio / limiter)
+                gain = max(0.05, min(1.0, float(os.environ.get("JARVIS_CALL_TTS_GAIN", "0.5"))))
+                audio *= gain
+                post_peak = float(np.max(np.abs(audio)))
+                post_rms = float(np.sqrt(np.mean(np.square(audio, dtype=np.float64))))
+            else:
+                gain = float(os.environ.get("JARVIS_CALL_TTS_GAIN", "0.5"))
+                pre_peak = pre_rms = post_peak = post_rms = 0.0
+            print(
+                f"[JARVIS CALL TTS] WAV encoding={encoding} width={width} rate={rate}; "
+                f"source peak={peak:.0f}, RMS={rms:.0f}; "
+                f"downlink gain={gain:.2f}, peak={post_peak:.0f}, RMS={post_rms:.0f}.",
+                flush=True,
+            )
             pcm = np.clip(audio, -32768, 32767).astype("<i2").tobytes()
             with send_lock:
                 for offset in range(0, len(pcm), FRAME_BYTES):
