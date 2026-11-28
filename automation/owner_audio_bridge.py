@@ -181,11 +181,21 @@ class OwnerAudioBridge:
                 max_frames = int(15 * RATE * 2 / FRAME_BYTES)
                 frame_count = 0
                 peak_rms = 0.0
+                frames_received = 0
+                stream_started = time.monotonic()
+                end_reason = "session_stopped"
                 try:
                     while session_running.is_set():
                         frame = self._read_exact(client, FRAME_BYTES)
                         if frame is None:
+                            end_reason = "android_socket_eof"
+                            print(
+                                "[JARVIS CALL MIC] Android microphone stream reached EOF "
+                                f"after {frames_received} frames ({time.monotonic() - stream_started:.1f}s).",
+                                flush=True,
+                            )
                             break
+                        frames_received += 1
                         import numpy as np
                         pcm = np.frombuffer(frame, dtype="<i2")
                         rms = float(np.sqrt(np.mean(pcm.astype(np.float32) ** 2))) if pcm.size else 0.0
@@ -220,8 +230,17 @@ class OwnerAudioBridge:
                             preroll.clear()
                             peak_rms = 0.0
                 except Exception as exc:
+                    end_reason = f"socket_or_capture_error:{type(exc).__name__}"
                     print(f"[JARVIS CALL MIC] Capture failed: {type(exc).__name__}: {exc}", flush=True)
                 finally:
+                    if end_reason == "session_stopped" and not session_running.is_set():
+                        end_reason = "bridge_session_stopped"
+                    print(
+                        "[JARVIS CALL MIC] Capture thread ending: "
+                        f"reason={end_reason}, frames={frames_received}, "
+                        f"duration={time.monotonic() - stream_started:.1f}s.",
+                        flush=True,
+                    )
                     if speech_frames >= min_speech_frames:
                         try:
                             utterances.put_nowait(b"".join(samples))

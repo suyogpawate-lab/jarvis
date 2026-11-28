@@ -125,6 +125,10 @@ class OwnerCallAudioService : Service() {
             android.util.Log.i("JARVIS-CALL", "Bridge acknowledgement received (${ackLine.length} chars)")
             val response = JSONObject(ackLine)
             if (!response.optBoolean("ok")) throw IllegalStateException(response.optString("error", "call bridge rejected connection"))
+            // The 8-second timeout is only for the handshake. Live audio is intentionally
+            // idle while the user speaks or JARVIS processes a turn, so it must block
+            // without a read deadline instead of disconnecting an otherwise healthy call.
+            connection.soTimeout = 0
 
             val minIn = AudioRecord.getMinBufferSize(
                 RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
