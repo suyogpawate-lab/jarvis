@@ -217,7 +217,17 @@ Configure tokens in the private `.env` file; see [social/README.md](social/READM
 
 JARVIS connects to providers directly using their official APIs, OAuth authorization, local token storage, and provider webhooks where available. No paid integration broker or hosted Composio session is required. Each connector is implemented and maintained inside JARVIS. Provider permissions still apply: an API cannot expose actions or private data that the provider does not grant to the account. JARVIS uses **background-only integrations**: official provider APIs, OAuth scopes, webhooks, and background workers. It does not tap, scroll, read screens, launch foreground app workflows, or use Accessibility/UI automation as an integration fallback. If a provider does not expose a capability through an API or webhook, JARVIS reports that capability as unavailable rather than simulating a human through the app UI.
 
-The native connector framework is being built in stages. `integrations/oauth.py` provides provider-neutral OAuth 2.0 Authorization Code + PKCE, one-time state validation, token refresh support, and restrictive local token-file permissions. `integrations/background.py` adds a durable SQLite-backed worker queue for provider API operations, including retries and persistent job status. Provider-specific adapters must register handlers and enqueue work from verified webhooks or scheduled API sync. The queue is infrastructure, not proof that a provider is connected; OAuth callback/setup and provider adapters still need to be implemented. Token-file permissions are not encryption, so the device's own security remains important.
+The native connector foundation includes:
+- `integrations/oauth.py`: OAuth 2.0 Authorization Code + PKCE, one-time state validation, refresh-token support, and restrictive local token-file permissions.
+- `integrations/__main__.py`: local loopback OAuth callback and account-management CLI.
+- `integrations/providers.py` and `integrations/connectors.py`: host-pinned API clients and bounded Gmail, GitHub, Reddit, YouTube, Meta Pages, and LinkedIn profile operations.
+- `integrations/tools.py`: read-only provider tools registered in the Groq tool loop when extensions are enabled.
+- `integrations/webhooks.py`: HMAC signature and replay verification primitives for webhook handlers.
+- `integrations/background.py`: durable SQLite queue with retry/backoff and persisted status.
+
+Configure provider developer-app credentials in the private `.env`, register the callback URI `http://127.0.0.1:8767/callback` with the provider, then run `python -m integrations list` and `python -m integrations connect github` (replace `github` with `google`, `reddit`, `youtube`, `meta`, or `linkedin`). Use `python -m integrations refresh PROVIDER` and `python -m integrations disconnect PROVIDER` for token maintenance. Google and YouTube require separate OAuth app configuration in this initial registry. Some providers require app review, special account types, or permission approval; the default scopes are deliberately conservative.
+
+This is not yet a universal full-access integration. The current webhook module verifies signatures but does not expose a public webhook receiver; the durable queue is not yet wired to scheduled provider sync or an always-on process supervisor. The OAuth token file is permission-restricted, not encrypted with Android Keystore. Android may stop background processes under battery/lifecycle constraints. Unsupported API capabilities remain unavailable rather than using screen interaction.
 
 
 ## Gmail
