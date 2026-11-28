@@ -17,6 +17,7 @@ import tempfile
 import threading
 import time
 import wave
+from collections import deque
 from pathlib import Path
 
 RATE = 16000
@@ -152,10 +153,16 @@ class OwnerAudioBridge:
 
             def read_audio():
                 samples = []
+                preroll = deque(maxlen=8)
                 speech_frames = 0
                 silence_frames = 0
-                threshold = float(os.environ.get("JARVIS_CALL_VAD_RMS", "330"))
+                base_threshold = float(os.environ.get("JARVIS_CALL_VAD_RMS", "110"))
+                noise_floor = 35.0
+                min_speech_frames = max(3, int(os.environ.get("JARVIS_CALL_MIN_SPEECH_FRAMES", "6")))
+                silence_limit = max(12, int(os.environ.get("JARVIS_CALL_VAD_SILENCE_FRAMES", "24")))
                 max_frames = int(15 * RATE * 2 / FRAME_BYTES)
+                frame_count = 0
+                peak_rms = 0.0
                 try:
                     while session_running.is_set():
                         frame = self._read_exact(client, FRAME_BYTES)
@@ -164,24 +171,40 @@ class OwnerAudioBridge:
                         import numpy as np
                         pcm = np.frombuffer(frame, dtype="<i2")
                         rms = float(np.sqrt(np.mean(pcm.astype(np.float32) ** 2))) if pcm.size else 0.0
-                        if rms >= threshold:
+                        threshold = max(base_threshold, min(180.0, noise_floor * 1.5))
+                        frame_count += 1
+                        peak_rms = max(peak_rms, rms)
+                        if not speech_frames and rms < threshold:
+                            noise_floor = noise_floor * 0.95 + rms * 0.05
+                            preroll.append(frame)
+                        elif rms >= threshold:
+                            if not speech_frames:
+                                samples.extend(preroll)
+                                preroll.clear()
                             samples.append(frame)
                             speech_frames += 1
                             silence_frames = 0
                         elif speech_frames:
                             samples.append(frame)
                             silence_frames += 1
-                        if speech_frames and (silence_frames >= 32 or len(samples) >= max_frames):
-                            if speech_frames >= 10:
+                        if frame_count >= 250:
+                            print(f"[JARVIS CALL MIC] Audio flowing; peak RMS={peak_rms:.0f}, adaptive threshold={threshold:.0f}.", flush=True)
+                            frame_count = 0
+                            peak_rms = 0.0
+                        if speech_frames and (silence_frames >= silence_limit or len(samples) >= max_frames):
+                            if speech_frames >= min_speech_frames:
                                 try:
                                     utterances.put_nowait(b"".join(samples))
+                                    print(f"[JARVIS CALL MIC] Captured {speech_frames * 20}ms speech; peak RMS={peak_rms:.0f}, threshold={threshold:.0f}.", flush=True)
                                 except queue.Full:
-                                    pass
+                                    print("[JARVIS CALL MIC] Utterance queue full; speech dropped.", flush=True)
                             samples, speech_frames, silence_frames = [], 0, 0
-                except (OSError, ValueError):
-                    pass
+                            preroll.clear()
+                            peak_rms = 0.0
+                except Exception as exc:
+                    print(f"[JARVIS CALL MIC] Capture failed: {type(exc).__name__}: {exc}", flush=True)
                 finally:
-                    if speech_frames >= 10:
+                    if speech_frames >= min_speech_frames:
                         try:
                             utterances.put_nowait(b"".join(samples))
                         except queue.Full:
@@ -207,6 +230,7 @@ class OwnerAudioBridge:
                 try:
                     transcript = self._transcribe(utterance)
                     if not transcript:
+                        print("[JARVIS CALL STT] Needle returned no transcript for captured speech.", flush=True)
                         continue
                     print(f"[JARVIS CALL STT] {transcript}", flush=True)
                     with self._command_lock:
