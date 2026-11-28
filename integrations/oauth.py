@@ -90,7 +90,7 @@ class OAuthPKCE:
 
     def __init__(self, provider, authorize_url, token_url, client_id,
                  redirect_uri, scopes, *, client_secret="", token_store=None,
-                 timeout=20):
+                 timeout=20, authorize_params=None, token_auth="body"):
         self.provider = str(provider).strip().lower()
         self.authorize_url = str(authorize_url).strip()
         self.token_url = str(token_url).strip()
@@ -98,6 +98,10 @@ class OAuthPKCE:
         self.redirect_uri = str(redirect_uri).strip()
         self.scopes = tuple(str(s).strip() for s in scopes if str(s).strip())
         self.client_secret = str(client_secret or "")
+        self.authorize_params = dict(authorize_params or {})
+        self.token_auth = str(token_auth or "body")
+        if self.token_auth not in {"body", "basic"}:
+            raise ValueError("token_auth must be body or basic.")
         self.token_store = token_store or TokenStore()
         self.timeout = max(5, min(int(timeout), 60))
         self._pending = {}
@@ -118,6 +122,7 @@ class OAuthPKCE:
             }
             self._pending[state] = {"verifier": verifier, "created_at": now}
         params = {
+            **self.authorize_params,
             "response_type": "code",
             "client_id": self.client_id,
             "redirect_uri": self.redirect_uri,
@@ -144,11 +149,17 @@ class OAuthPKCE:
             "client_id": self.client_id,
             "code_verifier": pending["verifier"],
         }
-        if self.client_secret:
-            payload["client_secret"] = self.client_secret
-        response = requests.post(self.token_url, data=payload,
-                                 headers={"Accept": "application/json"},
-                                 timeout=self.timeout, allow_redirects=False)
+        headers = {"Accept": "application/json"}
+        auth = None
+        if self.client_secret and self.token_auth == "basic":
+            auth = (self.client_id, self.client_secret)
+        else:
+            payload["client_id"] = self.client_id
+            if self.client_secret:
+                payload["client_secret"] = self.client_secret
+        response = requests.post(self.token_url, data=payload, auth=auth,
+                                 headers=headers, timeout=self.timeout,
+                                 allow_redirects=False)
         if response.status_code not in (200, 201):
             raise RuntimeError("OAuth token exchange failed (HTTP %s)." % response.status_code)
         token = response.json()
@@ -167,11 +178,17 @@ class OAuthPKCE:
                     "refreshed": False, "reason": "No refresh token; reconnect may be required."}
         payload = {"grant_type": "refresh_token", "refresh_token": refresh_token,
                    "client_id": self.client_id}
-        if self.client_secret:
-            payload["client_secret"] = self.client_secret
-        response = requests.post(self.token_url, data=payload,
-                                 headers={"Accept": "application/json"},
-                                 timeout=self.timeout, allow_redirects=False)
+        headers = {"Accept": "application/json"}
+        auth = None
+        if self.client_secret and self.token_auth == "basic":
+            auth = (self.client_id, self.client_secret)
+        else:
+            payload["client_id"] = self.client_id
+            if self.client_secret:
+                payload["client_secret"] = self.client_secret
+        response = requests.post(self.token_url, data=payload, auth=auth,
+                                 headers=headers, timeout=self.timeout,
+                                 allow_redirects=False)
         if response.status_code not in (200, 201):
             raise RuntimeError("OAuth token refresh failed (HTTP %s)." % response.status_code)
         updated = response.json()
