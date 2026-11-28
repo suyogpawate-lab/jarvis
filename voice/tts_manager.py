@@ -57,6 +57,21 @@ def _provider():
     return "edge"
 
 
+def _call_provider():
+    """Prefer the preinstalled lightweight Piper voice for Telecom calls only."""
+    configured = os.environ.get("JARVIS_CALL_TTS_PROVIDER", "").strip().lower()
+    if configured:
+        return configured
+    try:
+        from voice.piper_tts import _settings
+        cfg = _settings()
+        if all(cfg[key].is_file() for key in ("library", "model", "config")) and cfg["espeak"].is_dir():
+            return "piper"
+    except Exception:
+        pass
+    return _provider()
+
+
 class TTSManager:
     """Edge speaks the whole reply; local engines synthesize ahead of playback."""
     def __init__(self):
@@ -88,6 +103,8 @@ class TTSManager:
             threading.Thread(target=self._warm_kokoro, daemon=True, name="KokoroWarmup").start()
         elif _provider() == "kitten":
             threading.Thread(target=self._warm_kitten, daemon=True, name="KittenWarmup").start()
+        if _call_provider() == "piper" and _provider() != "piper":
+            threading.Thread(target=self._warm_call_piper, daemon=True, name="CallPiperWarmup").start()
 
     def _warm_piper(self):
         try:
@@ -97,6 +114,18 @@ class TTSManager:
         except Exception as exc:
             self.last_error = str(exc)
             print(f"[TTS ERROR] Piper preload failed: {exc}", flush=True)
+
+    def _warm_call_piper(self):
+        try:
+            # Load the model in this process once; do not start a second server
+            # or duplicate the model in RAM just for call audio.
+            from voice.piper_tts import _load, _synth_lock
+            with _synth_lock:
+                _load()
+            print("[TTS] Call-only Piper voice preloaded.", flush=True)
+        except Exception as exc:
+            self.last_error = str(exc)
+            print(f"[TTS WARN] Call-only Piper preload failed: {exc}", flush=True)
 
     def _warm_say(self):
         try:
@@ -263,17 +292,31 @@ class TTSManager:
         spoken = to_speakable(text)
         if not spoken:
             raise ValueError("Call speech text is empty.")
-        provider = _provider()
+        provider = _call_provider()
         if provider in ("edge", "say"):
             provider = "sherpa"
         if provider not in ("piper", "phonon", "sherpa", "kokoro", "kitten"):
             provider = "sherpa"
-        with self._call_synth_lock:
-            path = self._synth(provider, spoken, speed)
-        path = Path(path)
-        if not path.is_file():
-            raise RuntimeError(f"{provider} call synthesizer did not create a WAV file.")
-        return path
+        fallback = _provider()
+        if fallback in ("edge", "say"):
+            fallback = "sherpa"
+        try:
+            with self._call_synth_lock:
+                path = self._synth(provider, spoken, speed)
+            path = Path(path)
+            if not path.is_file():
+                raise RuntimeError(f"{provider} call synthesizer did not create a WAV file.")
+            return path
+        except Exception as exc:
+            # A missing optional Piper asset must never make a live call unusable.
+            if provider == "piper" and fallback != "piper":
+                print(f"[TTS WARN] Call Piper unavailable; using {fallback}: {exc}", flush=True)
+                with self._call_synth_lock:
+                    path = self._synth(fallback, spoken, speed)
+                path = Path(path)
+                if path.is_file():
+                    return path
+            raise
 
     def _put(self, q, item, gen):
         while self._gen == gen:
