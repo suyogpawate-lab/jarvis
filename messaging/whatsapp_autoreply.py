@@ -28,6 +28,7 @@ from agents.fast_agent import FastAgent
 from messaging.whatsapp_manager import WhatsAppManager
 from messaging.style_profile import style_instructions
 from intelligence.unified_context import UnifiedContext
+from intelligence.orchestrator import UnifiedOrchestrator
 
 
 class WhatsAppAutoReplyWorker:
@@ -50,6 +51,7 @@ class WhatsAppAutoReplyWorker:
         self.hourly_reply_cap = int(hourly_reply_cap)
         self.autonomy_event_callback = autonomy_event_callback
         self.unified_context = UnifiedContext()
+        self.unified_orchestrator = UnifiedOrchestrator(context=self.unified_context)
         self.autonomous_group_jids = {
             item.strip()
             for item in os.getenv("JARVIS_WA_AUTONOMOUS_GROUPS", "").split(",")
@@ -1416,8 +1418,9 @@ class WhatsAppAutoReplyWorker:
             self._remember(
                 chat_jid, "incoming", speaker, body, message_id=message_id,
             )
-            self.unified_context.record(
-                "whatsapp", chat_jid, speaker, "incoming", body,
+            self.unified_orchestrator.ingest_event(
+                service="whatsapp", conversation_key=chat_jid,
+                speaker=speaker, direction="incoming", body=body,
                 external_id=message_id,
             )
 
@@ -1442,8 +1445,8 @@ class WhatsAppAutoReplyWorker:
             conversation_context = self._history_text(
                 chat_jid, exclude_ids=ids, is_group=is_group
             )
-            unified_thread = self.unified_context.format_conversation(
-                chat_jid, limit=self.context_limit
+            unified_thread = self.unified_orchestrator.thread_context(
+                "whatsapp", chat_jid, limit=self.context_limit
             )
             full_context = (
                 conversation_context
@@ -1505,10 +1508,25 @@ class WhatsAppAutoReplyWorker:
             if not reply:
                 raise RuntimeError("Model selected send without a reply.")
 
+            authorization = self.unified_orchestrator.authorize_action(
+                action="reply",
+                opted_in=(not is_group or chat_jid in self.autonomous_group_jids),
+                relevant=True,
+            )
+            if not authorization.get("allowed"):
+                self._log(
+                    f"[WHATSAPP AUTO] Unified action policy blocked reply to {sender}: "
+                    f"{authorization.get('reason', 'approval required')}",
+                    flush=True,
+                )
+                self._finish(ids)
+                return False
+
             self.whatsapp.send(chat_jid, reply)
             self._remember(chat_jid, "outgoing", "JARVIS", reply)
-            self.unified_context.record(
-                "whatsapp", chat_jid, "JARVIS", "outgoing", reply,
+            self.unified_orchestrator.ingest_event(
+                service="whatsapp", conversation_key=chat_jid,
+                speaker="JARVIS", direction="outgoing", body=reply,
                 external_id="jarvis:" + str(ids[-1]),
             )
             self._log(f"[WHATSAPP AUTO] Sent grounded reply: {reply}", flush=True)
