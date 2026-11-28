@@ -17,6 +17,7 @@ import tempfile
 import threading
 import time
 import wave
+from collections import deque
 from pathlib import Path
 
 RATE = 16000
@@ -152,9 +153,13 @@ class OwnerAudioBridge:
 
             def read_audio():
                 samples = []
+                preroll = deque(maxlen=8)
                 speech_frames = 0
                 silence_frames = 0
-                threshold = float(os.environ.get("JARVIS_CALL_VAD_RMS", "110"))
+                base_threshold = float(os.environ.get("JARVIS_CALL_VAD_RMS", "110"))
+                noise_floor = 35.0
+                min_speech_frames = max(3, int(os.environ.get("JARVIS_CALL_MIN_SPEECH_FRAMES", "6")))
+                silence_limit = max(12, int(os.environ.get("JARVIS_CALL_VAD_SILENCE_FRAMES", "24")))
                 max_frames = int(15 * RATE * 2 / FRAME_BYTES)
                 try:
                     while session_running.is_set():
@@ -164,20 +169,28 @@ class OwnerAudioBridge:
                         import numpy as np
                         pcm = np.frombuffer(frame, dtype="<i2")
                         rms = float(np.sqrt(np.mean(pcm.astype(np.float32) ** 2))) if pcm.size else 0.0
-                        if rms >= threshold:
+                        threshold = max(base_threshold, min(500.0, noise_floor * 2.2))
+                        if not speech_frames and rms < threshold:
+                            noise_floor = noise_floor * 0.95 + rms * 0.05
+                            preroll.append(frame)
+                        elif rms >= threshold:
+                            if not speech_frames:
+                                samples.extend(preroll)
+                                preroll.clear()
                             samples.append(frame)
                             speech_frames += 1
                             silence_frames = 0
                         elif speech_frames:
                             samples.append(frame)
                             silence_frames += 1
-                        if speech_frames and (silence_frames >= max(12, int(os.environ.get("JARVIS_CALL_VAD_SILENCE_FRAMES", "24"))) or len(samples) >= max_frames):
-                            if speech_frames >= max(3, int(os.environ.get("JARVIS_CALL_MIN_SPEECH_FRAMES", "6"))):
+                        if speech_frames and (silence_frames >= silence_limit or len(samples) >= max_frames):
+                            if speech_frames >= min_speech_frames:
                                 try:
                                     utterances.put_nowait(b"".join(samples))
                                 except queue.Full:
                                     pass
                             samples, speech_frames, silence_frames = [], 0, 0
+                            preroll.clear()
                 except (OSError, ValueError):
                     pass
                 finally:
