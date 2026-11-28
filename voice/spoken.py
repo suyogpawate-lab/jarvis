@@ -8,7 +8,7 @@ from voice.text_chunking import sentence_list
 def to_speakable(text, max_words=None):
     text = strip_markdown(text)
     # Treat the product name as a proper name, not an all-caps initialism.
-    text = re.sub(r"\bjarvis\b", "Jarvis", text, flags=re.IGNORECASE)
+    text = re.sub(r"\bJ[\s._-]*A[\s._-]*R[\s._-]*V[\s._-]*I[\s._-]*S\.?\b", "Jarvis", text, flags=re.IGNORECASE)
     # Remove only the comma immediately before the honorific "sir".
     text = re.sub(r",\s*(?=sir\b)", " ", text, flags=re.IGNORECASE)
     # A line wrap is formatting, not a spoken sentence boundary. Collapse it
