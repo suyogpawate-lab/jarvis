@@ -75,7 +75,7 @@ class ProviderRegistry:
     def __init__(self, *, token_store=None, redirect_uri=None):
         self.token_store = token_store or TokenStore()
         self.redirect_uri = redirect_uri or os.getenv(
-            "JARVIS_OAUTH_REDIRECT_URI", "http://127.0.0.1:8765/integrations/oauth/callback"
+            "JARVIS_OAUTH_REDIRECT_URI", "http://127.0.0.1:8767/callback"
         )
 
     def list(self):
