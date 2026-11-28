@@ -12,6 +12,7 @@ from tools import progress
 from monitoring.token_meter import request_started, request_completed, request_failed
 from agents.groq_keys import get_groq_api_keys
 from agents.ai_provider import AIProviderRouter
+from integrations.tools import register as register_native_integration_tools
 
 class FastAgent:
 
@@ -42,6 +43,7 @@ class FastAgent:
             try:
                 jarvis_skills.register()
                 social_manager.register()
+                register_native_integration_tools()
                 mcp_client.start_all_async()
             except Exception as exc:
                 print(f"[JARVIS TOOLS] extension load failed: {exc}")
