@@ -33,20 +33,19 @@ PROVIDERS = {
         "JARVIS_GOOGLE_CLIENT_ID", "JARVIS_GOOGLE_CLIENT_SECRET",
         "JARVIS_GOOGLE_SCOPES",
         ("https://www.googleapis.com/auth/gmail.readonly",
-         "https://www.googleapis.com/auth/gmail.send",
-         "https://www.googleapis.com/auth/calendar.events.readonly"),
+         "https://www.googleapis.com/auth/gmail.send"),
         ("gmail.googleapis.com", "www.googleapis.com")),
     "github": Provider(
         "github", "https://github.com/login/oauth/authorize",
         "https://github.com/login/oauth/access_token", "https://api.github.com/",
         "JARVIS_GITHUB_CLIENT_ID", "JARVIS_GITHUB_CLIENT_SECRET",
-        "JARVIS_GITHUB_SCOPES", ("repo", "read:user", "notifications"),
+        "JARVIS_GITHUB_SCOPES", ("read:user", "notifications"),
         ("api.github.com",)),
     "reddit": Provider(
         "reddit", "https://www.reddit.com/api/v1/authorize",
         "https://www.reddit.com/api/v1/access_token", "https://oauth.reddit.com/",
         "JARVIS_REDDIT_CLIENT_ID", "JARVIS_REDDIT_CLIENT_SECRET",
-        "JARVIS_REDDIT_SCOPES", ("identity", "read", "privatemessages"),
+        "JARVIS_REDDIT_SCOPES", ("identity", "read"),
         ("oauth.reddit.com",)),
     "youtube": Provider(
         "youtube", "https://accounts.google.com/o/oauth2/v2/auth",
