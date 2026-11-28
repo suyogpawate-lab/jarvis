@@ -171,7 +171,7 @@ class OwnerAudioBridge:
                         import numpy as np
                         pcm = np.frombuffer(frame, dtype="<i2")
                         rms = float(np.sqrt(np.mean(pcm.astype(np.float32) ** 2))) if pcm.size else 0.0
-                        threshold = max(base_threshold, min(500.0, noise_floor * 2.2))
+                        threshold = max(base_threshold, min(180.0, noise_floor * 1.5))
                         frame_count += 1
                         peak_rms = max(peak_rms, rms)
                         if not speech_frames and rms < threshold:
