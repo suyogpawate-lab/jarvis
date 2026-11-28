@@ -82,7 +82,7 @@ class UnifiedContext:
             from memory.manager import MemoryManager
             context = MemoryManager().build_context(
                 query=str(query or ""), max_personal=8, max_project=6,
-                max_episodes=4, max_conversation=6,
+                max_episodes=4, max_conversation=0,
             )
             return str(context or "")[:max_chars]
         except Exception:
