@@ -129,25 +129,43 @@ class OwnerAudioBridge:
         return bytes(data)
 
     def _handle_call(self, client):
-        client.settimeout(30.0)
-        with self._active_lock:
-            if self._active_socket is not None:
-                client.close()
-                return
-            self._active_socket = client
+        # A stale/stray loopback connection must not reserve the single-call
+        # slot before it proves it is an authenticated Android call client.
+        peer = None
+        try:
+            peer = client.getpeername()
+        except OSError:
+            pass
+        client.settimeout(8.0)
+        active_claimed = False
+        stage = "hello"
         utterances = queue.Queue(maxsize=8)
         send_lock = threading.Lock()
         session_running = threading.Event()
         session_running.set()
         try:
             reader = client.makefile("rb")
-            hello_line = reader.readline(2048)
+            try:
+                hello_line = reader.readline(2048)
+            finally:
+                reader.close()
+            if not hello_line:
+                raise ValueError("empty call handshake")
             hello = json.loads(hello_line.decode("utf-8"))
             expected = str(self.token_provider() or "")
             supplied = str(hello.get("token") or "")
             if not expected or not supplied or not __import__("hmac").compare_digest(expected, supplied):
                 client.sendall(b'{"ok":false,"error":"unauthorized"}\n')
                 return
+
+            with self._active_lock:
+                if self._active_socket is not None:
+                    client.sendall(b'{"ok":false,"error":"busy"}\n')
+                    return
+                self._active_socket = client
+                active_claimed = True
+
+            stage = "acknowledgement"
             client.sendall(b'{"ok":true,"sample_rate":16000,"frame_bytes":640}\n')
             client.settimeout(None)
 
@@ -243,7 +261,14 @@ class OwnerAudioBridge:
             session_running.clear()
         except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
             if self.running:
-                print(f"[JARVIS CALL] Session ended: {type(exc).__name__}: {exc}", flush=True)
+                if stage == "hello":
+                    print(
+                        f"[JARVIS CALL AUDIO] Ignored incomplete local handshake from {peer}: "
+                        f"{type(exc).__name__}: {exc}",
+                        flush=True,
+                    )
+                else:
+                    print(f"[JARVIS CALL] Session ended during {stage}: {type(exc).__name__}: {exc}", flush=True)
         finally:
             session_running.clear()
             try:
@@ -254,9 +279,10 @@ class OwnerAudioBridge:
                 client.close()
             except OSError:
                 pass
-            with self._active_lock:
-                if self._active_socket is client:
-                    self._active_socket = None
+            if active_claimed:
+                with self._active_lock:
+                    if self._active_socket is client:
+                        self._active_socket = None
             print("[JARVIS CALL AUDIO] Session closed.", flush=True)
 
     def _transcribe(self, pcm_bytes):
