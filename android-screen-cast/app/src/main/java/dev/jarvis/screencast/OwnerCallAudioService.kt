@@ -124,15 +124,63 @@ class OwnerCallAudioService : Service() {
                 RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
             )
             if (minIn <= 0) throw IllegalStateException("AudioRecord is unavailable: $minIn")
-            val record = AudioRecord(
-                MediaRecorder.AudioSource.VOICE_COMMUNICATION,
-                RATE,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                maxOf(minIn, FRAME_BYTES * 8)
-            )
+            // VOICE_COMMUNICATION can return an all-zero stream on some Android 10
+            // vendor audio HALs (including tablets). Prefer VOICE_RECOGNITION for
+            // speech input, verify real samples, then fall back to raw MIC capture.
+            fun createRecorder(source: Int): AudioRecord {
+                return AudioRecord(
+                    source,
+                    RATE,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    maxOf(minIn, FRAME_BYTES * 8)
+                )
+            }
+            fun probePeak(record: AudioRecord): Int {
+                val probe = ShortArray(FRAME_BYTES / 2)
+                var peak = 0
+                repeat(8) {
+                    val count = record.read(probe, 0, probe.size, AudioRecord.READ_BLOCKING)
+                    if (count > 0) {
+                        for (i in 0 until count) {
+                            val magnitude = kotlin.math.abs(probe[i].toInt())
+                            if (magnitude > peak) peak = magnitude
+                        }
+                    }
+                }
+                return peak
+            }
+            var selectedSource = MediaRecorder.AudioSource.VOICE_RECOGNITION
+            var record = createRecorder(selectedSource)
+            if (record.state != AudioRecord.STATE_INITIALIZED) {
+                record.release()
+                selectedSource = MediaRecorder.AudioSource.MIC
+                record = createRecorder(selectedSource)
+            }
+            if (record.state != AudioRecord.STATE_INITIALIZED) {
+                record.release()
+                throw IllegalStateException("Microphone could not be initialized")
+            }
+            record.startRecording()
+            var inputPeak = probePeak(record)
+            if (inputPeak == 0 && selectedSource != MediaRecorder.AudioSource.MIC) {
+                android.util.Log.w("JARVIS-CALL", "VOICE_RECOGNITION returned zero PCM; retrying with MIC source")
+                try { record.stop() } catch (_: Exception) {}
+                record.release()
+                selectedSource = MediaRecorder.AudioSource.MIC
+                record = createRecorder(selectedSource)
+                if (record.state != AudioRecord.STATE_INITIALIZED) {
+                    record.release()
+                    throw IllegalStateException("Microphone fallback could not be initialized")
+                }
+                record.startRecording()
+                inputPeak = probePeak(record)
+            }
             recorder = record
-            if (record.state != AudioRecord.STATE_INITIALIZED) throw IllegalStateException("Microphone could not be initialized")
+            android.util.Log.i(
+                "JARVIS-CALL",
+                "Microphone source=$selectedSource initial peak=$inputPeak (PCM16)"
+            )
             if (AcousticEchoCanceler.isAvailable()) {
                 echoCanceler = AcousticEchoCanceler.create(record.audioSessionId)?.apply { enabled = true }
             }
@@ -157,7 +205,6 @@ class OwnerCallAudioService : Service() {
             player = track
             if (track.state != AudioTrack.STATE_INITIALIZED) throw IllegalStateException("Call audio output could not be initialized")
 
-            record.startRecording()
             track.play()
             JarvisConnectionService.onAudioReady()
             android.util.Log.i("JARVIS-CALL", "Local full-duplex audio connected")
@@ -168,7 +215,10 @@ class OwnerCallAudioService : Service() {
                     val count = try { record.read(frame, 0, frame.size, AudioRecord.READ_BLOCKING) }
                     catch (_: Exception) { -1 }
                     if (count <= 0) {
-                        if (running.get()) JarvisConnectionService.onAudioFailed()
+                        if (running.get()) {
+                            android.util.Log.e("JARVIS-CALL", "AudioRecord.read failed: $count")
+                            JarvisConnectionService.onAudioFailed()
+                        }
                         break
                     }
                     if (count < frame.size) java.util.Arrays.fill(frame, count, frame.size, 0.toByte())
