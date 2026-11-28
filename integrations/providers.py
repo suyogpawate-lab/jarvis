@@ -56,9 +56,9 @@ PROVIDERS = {
         ("https://www.googleapis.com/auth/youtube.readonly",),
         ("youtube.googleapis.com", "www.googleapis.com")),
     "meta": Provider(
-        "meta", "https://www.facebook.com/v21.0/dialog/oauth",
-        "https://graph.facebook.com/v21.0/oauth/access_token",
-        "https://graph.facebook.com/v21.0/",
+        "meta", "https://www.facebook.com/v26.0/dialog/oauth",
+        "https://graph.facebook.com/v26.0/oauth/access_token",
+        "https://graph.facebook.com/v26.0/",
         "JARVIS_META_CLIENT_ID", "JARVIS_META_CLIENT_SECRET",
         "JARVIS_META_SCOPES", ("pages_show_list", "pages_read_engagement"),
         ("graph.facebook.com",)),
