@@ -1337,13 +1337,19 @@ def init_services():
     except Exception as exc:
         print(f"{_tag('CALL AUDIO DISABLED', _WARN)} {type(exc).__name__}: {exc}", flush=True)
 
+    try:
+        from workers.digital_life_worker import digital_worker
+        digital_worker.start()
+    except Exception as exc:
+        print(f"[DIGITAL LIFE WARN] {exc}", flush=True)
+
 
 def shutdown():
     try:
-        if owner_audio_bridge is not None:
-            owner_audio_bridge.stop()
-    except Exception as exc:
-        print(f"{_tag('SHUTDOWN WARN', _WARN)} Owner call audio: {exc}", flush=True)
+        from workers.digital_life_worker import digital_worker
+        digital_worker.stop()
+    except Exception:
+        pass
 
     try:
         active_dispatcher = globals().get("dispatcher")
