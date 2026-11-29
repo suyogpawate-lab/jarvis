@@ -1560,20 +1560,21 @@ class WhatsAppAutoReplyWorker:
                 return False
 
             self._last_groq_retry_at = 0.0
-            # Leave unacknowledged for a retry, but give up after 3 tries
-            # so a persistent failure cannot hammer Groq every poll.
+            # Never acknowledge a message after an unsuccessful reply attempt.
+            # Preserve it in the bridge queue and back off to avoid a hot loop.
             tries = max(self._failures.get(i, 0) for i in ids) + 1
+            delay = min(300.0, 15.0 * (2 ** min(tries - 1, 5)))
+            deadline = time.time() + delay
             for message_id in ids:
                 self._failures[message_id] = tries
+                self._retry_after_by_message[message_id] = deadline
 
-            if tries >= 3:
-                self._log(
-                    "[WHATSAPP AUTO] Giving up on these messages after "
-                    "3 failed attempts.",
-                    flush=True,
-                )
-                self._finish(ids)
-
+            self._log(
+                f"[WHATSAPP AUTO] Reply attempt {tries} failed; "
+                f"preserving {len(ids)} message(s) for retry in {delay:.0f}s. "
+                "Messages remain unacknowledged.",
+                flush=True,
+            )
             return False
 
     def run_once(self):
