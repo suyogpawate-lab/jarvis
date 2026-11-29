@@ -174,7 +174,9 @@ class WhatsAppAutoReplyWorker:
 
     @staticmethod
     def _save_json(path, value):
-        temporary = path.with_suffix(path.suffix + ".tmp")
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".tmp")
 
         with open(
             temporary,
@@ -1644,6 +1646,11 @@ class WhatsAppAutoReplyWorker:
                         f"[WHATSAPP AUTO ERROR] Queue poll failed: {exc}",
                         flush=True,
                     )
+                    self._events.put({
+                        "type": "WHATSAPP_ERROR",
+                        "error": str(exc),
+                        "created_at": int(time.time()),
+                    })
                     last_error = str(exc)
 
             self._stop_event.wait(

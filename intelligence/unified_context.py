@@ -48,7 +48,7 @@ class UnifiedContext:
         if not service or not key or not body:
             return False
         with _LOCK, self._connect() as db:
-            db.execute(
+            cursor = db.execute(
                 """INSERT OR IGNORE INTO events
                    (service, conversation_key, external_id, speaker, direction, body, created_at)
                    VALUES (?, ?, ?, ?, ?, ?, ?)""",
@@ -56,7 +56,8 @@ class UnifiedContext:
                  str(speaker or "Unknown")[:120], str(direction or "incoming"),
                  body[:12000], time.time()),
             )
-        return True
+            inserted = cursor.rowcount > 0
+        return inserted
 
     def recent(self, conversation_key, limit=30):
         with _LOCK, self._connect() as db:

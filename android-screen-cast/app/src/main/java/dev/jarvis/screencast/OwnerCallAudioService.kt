@@ -113,12 +113,12 @@ class OwnerCallAudioService : Service() {
             var socketOutput: java.io.OutputStream? = null
             var socketInput: BufferedInputStream? = null
             var lastError: Exception? = null
-            for (attempt in 1..3) {
+            for (attempt in 1..6) {
                 val candidate = Socket()
                 try {
                     candidate.tcpNoDelay = true
-                    candidate.connect(InetSocketAddress("127.0.0.1", 21344), 7000)
-                    candidate.soTimeout = 8000
+                    candidate.connect(InetSocketAddress("127.0.0.1", 21344), 8000)
+                    candidate.soTimeout = 10000
                     val output = candidate.getOutputStream()
                     val hello = JSONObject().put("token", token).put("protocol", 1).put("initial_message", greeting).toString() + "\n"
                     output.write(hello.toByteArray(Charsets.UTF_8))
@@ -131,19 +131,19 @@ class OwnerCallAudioService : Service() {
                     socket = candidate
                     socketOutput = output
                     socketInput = input
-                    android.util.Log.i("JARVIS-CALL", "Bridge handshake succeeded on attempt $attempt/3")
+                    android.util.Log.i("JARVIS-CALL", "Bridge handshake succeeded on attempt $attempt/6")
                     break
                 } catch (error: Exception) {
                     lastError = error
-                    android.util.Log.w("JARVIS-CALL", "Bridge handshake attempt $attempt/3 failed: ${error.message}")
+                    android.util.Log.w("JARVIS-CALL", "Bridge handshake attempt $attempt/6 failed: ${error.message}")
                     try { candidate.close() } catch (_: Exception) {}
-                    if (attempt < 3) try { Thread.sleep(600L * attempt) } catch (_: InterruptedException) {
+                    if (attempt < 6) try { Thread.sleep(500L * attempt) } catch (_: InterruptedException) {
                         Thread.currentThread().interrupt()
                         throw error
                     }
                 }
             }
-            val liveConnection = connection ?: throw IllegalStateException("Bridge handshake failed after three attempts", lastError)
+            val liveConnection = connection ?: throw IllegalStateException("Bridge handshake failed after six attempts", lastError)
             val liveOutput = socketOutput ?: throw IllegalStateException("Bridge output unavailable")
             val liveInput = socketInput ?: throw IllegalStateException("Bridge input unavailable")
             // The 8-second timeout is only for the handshake. Live audio is intentionally
@@ -184,18 +184,55 @@ class OwnerCallAudioService : Service() {
             // Android 10 vendor audio HALs on some tablets return a zero-filled
             // VOICE_RECOGNITION stream during Telecom calls. Use the raw MIC source
             // directly; the bridge performs its own speech VAD and Needle STT.
-            var selectedSource = MediaRecorder.AudioSource.MIC
-            var record = createRecorder(selectedSource)
-            if (record.state != AudioRecord.STATE_INITIALIZED) {
-                record.release()
-                throw IllegalStateException("Microphone could not be initialized")
+            val sources = intArrayOf(
+                MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                MediaRecorder.AudioSource.MIC,
+                MediaRecorder.AudioSource.DEFAULT,
+                9 // UNPROCESSED
+            )
+            var selectedSource = MediaRecorder.AudioSource.VOICE_COMMUNICATION
+            var record: AudioRecord? = null
+            var inputPeak = 0
+
+            for (source in sources) {
+                try {
+                    val candidate = createRecorder(source)
+                    if (candidate.state == AudioRecord.STATE_INITIALIZED) {
+                        candidate.startRecording()
+                        val peak = probePeak(candidate)
+                        android.util.Log.i("JARVIS-CALL", "Probing audio source=$source initial peak=$peak")
+                        if (peak > 0) {
+                            selectedSource = source
+                            record = candidate
+                            inputPeak = peak
+                            break
+                        } else {
+                            if (record == null) {
+                                selectedSource = source
+                                record = candidate
+                            } else {
+                                try { candidate.stop() } catch (_: Exception) {}
+                                try { candidate.release() } catch (_: Exception) {}
+                            }
+                        }
+                    } else {
+                        try { candidate.release() } catch (_: Exception) {}
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.w("JARVIS-CALL", "Audio source $source failed: ${e.message}")
+                }
             }
-            record.startRecording()
-            val inputPeak = probePeak(record)
-            recorder = record
+
+            val finalRecord = record ?: throw IllegalStateException("Microphone could not be initialized across any audio source")
+            if (finalRecord.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                finalRecord.startRecording()
+            }
+            recorder = finalRecord
+            record = finalRecord
             android.util.Log.i(
                 "JARVIS-CALL",
-                "Microphone source=$selectedSource initial peak=$inputPeak (PCM16)"
+                "Selected microphone source=$selectedSource initial peak=$inputPeak (PCM16)"
             )
             if (AcousticEchoCanceler.isAvailable()) {
                 echoCanceler = AcousticEchoCanceler.create(record.audioSessionId)?.apply { enabled = true }
@@ -245,7 +282,6 @@ class OwnerCallAudioService : Service() {
                         )
                         if (consecutiveReadErrors >= 4) {
                             android.util.Log.e("JARVIS-CALL", "Microphone recovery exhausted; ending audio transport")
-                            JarvisConnectionService.onAudioFailed(callAtStart)
                             break
                         }
                         // ERROR_DEAD_OBJECT and transient vendor-HAL read failures can
@@ -285,7 +321,6 @@ class OwnerCallAudioService : Service() {
                         liveOutput.flush()
                     } catch (error: Exception) {
                         android.util.Log.e("JARVIS-CALL", "Microphone socket write failed", error)
-                        if (running.get()) JarvisConnectionService.onAudioFailed(callAtStart)
                         break
                     }
                 }
@@ -303,13 +338,11 @@ class OwnerCallAudioService : Service() {
                     offset += written
                 }
             }
-            if (running.get()) JarvisConnectionService.onAudioFailed(callAtStart)
             running.set(false)
             try { microphoneThread.join(500) } catch (_: InterruptedException) {}
         } catch (error: Exception) {
             if (running.get()) {
                 android.util.Log.e("JARVIS-CALL", "Call audio transport failed", error)
-                JarvisConnectionService.onAudioFailed(callAtStart)
             }
         } finally {
             running.set(false)

@@ -58,12 +58,8 @@ def _provider():
 
 
 def _call_provider():
-    """Calls are pinned to the installed Piper model (default: British Alan).
-
-    This is deliberately independent of JARVIS_TTS_PROVIDER so ordinary
-    assistant speech retains its existing voice/provider configuration.
-    """
-    return "piper"
+    """Calls are pinned to KittenTTS Pico voice."""
+    return "kitten"
 
 
 class TTSManager:
@@ -97,7 +93,7 @@ class TTSManager:
             threading.Thread(target=self._warm_kokoro, daemon=True, name="KokoroWarmup").start()
         elif _provider() == "kitten":
             threading.Thread(target=self._warm_kitten, daemon=True, name="KittenWarmup").start()
-        threading.Thread(target=self._warm_call_piper, daemon=True, name="CallPiperWarmup").start()
+        threading.Thread(target=self._warm_call_kitten, daemon=True, name="CallKittenWarmup").start()
 
     def _warm_piper(self):
         try:
@@ -108,17 +104,14 @@ class TTSManager:
             self.last_error = str(exc)
             print(f"[TTS ERROR] Piper preload failed: {exc}", flush=True)
 
-    def _warm_call_piper(self):
+    def _warm_call_kitten(self):
         try:
-            # Load the model in this process once; do not start a second server
-            # or duplicate the model in RAM just for call audio.
-            from voice.piper_tts import _load, _synth_lock
-            with _synth_lock:
-                _load()
-            print("[TTS] Call-only Piper voice preloaded.", flush=True)
+            from voice.kitten_tts import warmup
+            warmup()
+            print("[TTS] Call-only KittenTTS voice preloaded.", flush=True)
         except Exception as exc:
             self.last_error = str(exc)
-            print(f"[TTS WARN] Call-only Piper preload failed: {exc}", flush=True)
+            print(f"[TTS WARN] Call-only KittenTTS preload failed: {exc}", flush=True)
 
     def _warm_say(self):
         try:
@@ -275,26 +268,18 @@ class TTSManager:
         return Path(name)
 
     def synthesize_for_call(self, text, speed=1.0):
-        """Create a WAV for Telecom downlink without playing it on the device speaker.
-
-        The normal TTS queue plays through mpv, which bypasses the phone-call
-        downlink. Calls therefore use the configured local WAV synthesizer.
-        Edge/say configurations use the installed Sherpa model as the WAV
-        synthesis backend; no second playback process is started.
-        """
+        """Create a WAV for Telecom downlink without playing it on the device speaker."""
         spoken = to_speakable(text)
         if not spoken:
             raise ValueError("Call speech text is empty.")
-        provider = _call_provider()
-        if provider in ("edge", "say"):
-            provider = "sherpa"
-        if provider not in ("piper", "phonon", "sherpa", "kokoro", "kitten"):
-            provider = "sherpa"
-        print("[JARVIS CALL TTS] Call-only provider=piper; configured Piper model (default Alan).", flush=True)
+        print("[JARVIS CALL TTS] Call-only provider=kitten; configured KittenTTS Pico (Otis).", flush=True)
         with self._call_synth_lock:
-            path = Path(self._synth("piper", spoken, speed))
+            base_speed = float(os.environ.get("JARVIS_KITTEN_SPEED", "0.88"))
+            effective_speed = max(0.5, min(2.0, base_speed * float(speed)))
+            selected_voice = str(os.environ.get("JARVIS_KITTEN_VOICE") or "otis_en").strip() or "otis_en"
+            path = Path(self._synth("kitten", spoken, effective_speed, voice=selected_voice))
         if not path.is_file():
-            raise RuntimeError("Piper call synthesizer did not create a WAV file.")
+            raise RuntimeError("KittenTTS call synthesizer did not create a WAV file.")
         return path
 
     def _put(self, q, item, gen):

@@ -602,7 +602,7 @@ def ensure_whatsapp_daemon():
     # Wait for the HTTP bridge and WhatsApp connection.
     # ----------------------------------------------------------
 
-    deadline = time.time() + 8
+    deadline = time.time() + 15
 
     while time.time() < deadline:
 
@@ -1022,6 +1022,14 @@ def handle_prompt(prompt, source="external"):
 
     prompt = prompt.strip()
 
+    if source == "voice_call":
+        prompt = (
+            "SYSTEM INSTRUCTION: You are J.A.R.V.I.S., a high-security secret agent assistant speaking over a secure phone call. "
+            "Adopt a very concise, formal, respectful, and professional secret agent tone (e.g. 'At your service, Sir.', 'Understood, proceeding immediately.'). "
+            "Keep responses extremely brief (1-2 short sentences max).\n\n"
+            f"USER MESSAGE: {prompt}"
+        )
+
     if not prompt:
         return None, False
 
@@ -1436,6 +1444,20 @@ def _show_whatsapp_review_events():
 
     return True
 
+def _show_whatsapp_error_events():
+    if whatsapp_autoreply is None:
+        return False
+    try:
+        events = whatsapp_autoreply.drain_events(event_type="WHATSAPP_ERROR")
+    except Exception:
+        return False
+    if not events:
+        return False
+    for event in events:
+        err = str(event.get("error", "Unknown error"))
+        print(f"\n{_tag('WHATSAPP AUTO ERROR', _BRED)} {_c(_WHITE, err)}")
+    return True
+
 def is_float_mode():
     """True when launched through the compact Termux:Float entry point."""
     return os.environ.get("JARVIS_FLOAT_MODE", "").strip().lower() in {"1", "true", "yes", "on"}
@@ -1449,6 +1471,7 @@ def _service_cli_background_events():
     """Render queued notifications without losing the active editable prompt."""
     _show_whatsapp_group_events()
     _show_whatsapp_review_events()
+    _show_whatsapp_error_events()
     while True:
         summary = pop_notification()
         if summary is None:

@@ -195,10 +195,12 @@ class JarvisConnectionService : ConnectionService() {
         }
 
         override fun onAnswer() {
+            setActive()
             startAudio(appContext, message)
         }
 
         override fun onAnswer(videoState: Int) {
+            setActive()
             startAudio(appContext, message)
         }
 

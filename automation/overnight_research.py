@@ -200,7 +200,7 @@ class OvernightResearch:
 
     def _save(self):
         self.state_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.state_path.with_suffix(".json.tmp")
+        tmp = self.state_path.with_suffix(".tmp")
         fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             json.dump(self._state, stream, ensure_ascii=False, indent=2)
