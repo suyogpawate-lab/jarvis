@@ -25,19 +25,15 @@ def _normal_kokoro_voice():
     return legacy if legacy and legacy != "jarvis_whisper" else "am_eric"
 
 
-def _mpv_raw_audio_command(sample_width: int, sample_rate: int, channels: int) -> list[str]:
-    """Build a deterministic Termux playback command, ignoring user mpv.conf overrides."""
-    formats = {1: "u8", 2: "s16le", 3: "s24le", 4: "s32le"}
-    audio_format = formats.get(int(sample_width))
-    if audio_format is None:
-        raise RuntimeError(f"Unsupported PCM sample width: {sample_width} bytes")
+def _paplay_raw_audio_command(sample_width: int, sample_rate: int, channels: int) -> list[str]:
+    """Build a low-latency PulseAudio paplay command for raw PCM audio."""
+    formats = {1: "u8", 2: "s16le", 4: "s32le"}
+    audio_format = formats.get(int(sample_width), "s16le")
     return [
-        "mpv", "--no-config", "--no-video", "--no-terminal", "--really-quiet",
-        "--volume=100", "--demuxer=rawaudio",
-        f"--demuxer-rawaudio-format={audio_format}",
-        f"--demuxer-rawaudio-rate={int(sample_rate)}",
-        f"--demuxer-rawaudio-channels={int(channels)}",
-        "-",
+        "paplay", "--raw",
+        f"--channels={int(channels)}",
+        f"--rate={int(sample_rate)}",
+        f"--format={audio_format}",
     ]
 
 
@@ -387,7 +383,7 @@ class TTSManager:
                             channels, sample_width, sample_rate = params
                             audio_format = params
                             proc = subprocess.Popen(
-                                _mpv_raw_audio_command(sample_width, sample_rate, channels),
+                                _paplay_raw_audio_command(sample_width, sample_rate, channels),
                                 stdin=subprocess.PIPE,
                                 stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL,
@@ -411,11 +407,11 @@ class TTSManager:
                                 while remaining:
                                     written = proc.stdin.write(remaining)
                                     if not written:
-                                        raise BrokenPipeError("mpv audio pipe accepted zero bytes")
+                                        raise BrokenPipeError("paplay audio pipe accepted zero bytes")
                                     remaining = remaining[written:]
                             except (BrokenPipeError, OSError):
                                 if self._gen == gen:
-                                    raise RuntimeError("mpv closed its audio input unexpectedly")
+                                    raise RuntimeError("paplay closed its audio input unexpectedly")
                                 interrupted = True
                                 break
 
@@ -435,7 +431,7 @@ class TTSManager:
             if proc is not None and not interrupted and self._gen == gen:
                 return_code = proc.wait()
                 if return_code:
-                    raise RuntimeError(f"mpv exited with status {return_code}")
+                    raise RuntimeError(f"paplay exited with status {return_code}")
             elif proc is not None and proc.poll() is None:
                 proc.terminate()
                 try:
