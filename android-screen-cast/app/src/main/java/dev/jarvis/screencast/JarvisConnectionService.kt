@@ -82,8 +82,9 @@ class JarvisConnectionService : ConnectionService() {
             OwnerCallAudioService.stop(context)
         }
 
-        fun onAudioReady() {
-            activeConnection?.let { connection ->
+        fun onAudioReady(expected: OwnerConnection?) {
+            if (expected == null || activeConnection !== expected) return
+            expected.let { connection ->
                 if (connection.state == Connection.STATE_DIALING ||
                     connection.state == Connection.STATE_RINGING) {
                     connection.setActive()
@@ -91,12 +92,12 @@ class JarvisConnectionService : ConnectionService() {
             }
         }
 
-        fun onAudioFailed() {
-            activeConnection?.let { connection ->
-                connection.setDisconnected(DisconnectCause(DisconnectCause.ERROR))
-                connection.destroy()
-                activeConnection = null
-            }
+        fun onAudioFailed(expected: OwnerConnection?) {
+            // Ignore late errors belonging to a call that has already been replaced.
+            if (expected == null || activeConnection !== expected) return
+            expected.setDisconnected(DisconnectCause(DisconnectCause.ERROR))
+            expected.destroy()
+            activeConnection = null
         }
     }
 

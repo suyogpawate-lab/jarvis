@@ -106,29 +106,50 @@ class OwnerCallAudioService : Service() {
     }
 
     private fun runAudioSession(greeting: String) {
+        val callAtStart = JarvisConnectionService.activeConnection
         try {
             val token = JarvisConnectionService.audioToken(this)
-            val connection = Socket()
-            socket = connection
-            connection.tcpNoDelay = true
-            connection.connect(InetSocketAddress("127.0.0.1", 21344), 7000)
-            connection.soTimeout = 8000
-            val socketOutput = connection.getOutputStream()
-            val hello = JSONObject().put("token", token).put("protocol", 1).put("initial_message", greeting).toString() + "\n"
-            val helloBytes = hello.toByteArray(Charsets.UTF_8)
-            android.util.Log.i("JARVIS-CALL", "Audio TCP connected; sending ${helloBytes.size}-byte protocol hello")
-            socketOutput.write(helloBytes)
-            socketOutput.flush()
-            android.util.Log.i("JARVIS-CALL", "Protocol hello flushed; waiting for bridge acknowledgement")
-            val socketInput = BufferedInputStream(connection.getInputStream())
-            val ackLine = readLine(socketInput)
-            android.util.Log.i("JARVIS-CALL", "Bridge acknowledgement received (${ackLine.length} chars)")
-            val response = JSONObject(ackLine)
-            if (!response.optBoolean("ok")) throw IllegalStateException(response.optString("error", "call bridge rejected connection"))
+            var connection: Socket? = null
+            var socketOutput: java.io.OutputStream? = null
+            var socketInput: BufferedInputStream? = null
+            var lastError: Exception? = null
+            for (attempt in 1..3) {
+                val candidate = Socket()
+                try {
+                    candidate.tcpNoDelay = true
+                    candidate.connect(InetSocketAddress("127.0.0.1", 21344), 7000)
+                    candidate.soTimeout = 8000
+                    val output = candidate.getOutputStream()
+                    val hello = JSONObject().put("token", token).put("protocol", 1).put("initial_message", greeting).toString() + "\n"
+                    output.write(hello.toByteArray(Charsets.UTF_8))
+                    output.flush()
+                    val input = BufferedInputStream(candidate.getInputStream())
+                    val ackLine = readLine(input)
+                    val response = JSONObject(ackLine)
+                    if (!response.optBoolean("ok")) throw IllegalStateException(response.optString("error", "bridge rejected connection"))
+                    connection = candidate
+                    socket = candidate
+                    socketOutput = output
+                    socketInput = input
+                    android.util.Log.i("JARVIS-CALL", "Bridge handshake succeeded on attempt $attempt/3")
+                    break
+                } catch (error: Exception) {
+                    lastError = error
+                    android.util.Log.w("JARVIS-CALL", "Bridge handshake attempt $attempt/3 failed: ${error.message}")
+                    try { candidate.close() } catch (_: Exception) {}
+                    if (attempt < 3) try { Thread.sleep(600L * attempt) } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        throw error
+                    }
+                }
+            }
+            val liveConnection = connection ?: throw IllegalStateException("Bridge handshake failed after three attempts", lastError)
+            val liveOutput = socketOutput ?: throw IllegalStateException("Bridge output unavailable")
+            val liveInput = socketInput ?: throw IllegalStateException("Bridge input unavailable")
             // The 8-second timeout is only for the handshake. Live audio is intentionally
             // idle while the user speaks or JARVIS processes a turn, so it must block
             // without a read deadline instead of disconnecting an otherwise healthy call.
-            connection.soTimeout = 0
+            liveConnection.soTimeout = 0
 
             val minIn = AudioRecord.getMinBufferSize(
                 RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
@@ -201,7 +222,7 @@ class OwnerCallAudioService : Service() {
             if (track.state != AudioTrack.STATE_INITIALIZED) throw IllegalStateException("Call audio output could not be initialized")
 
             track.play()
-            JarvisConnectionService.onAudioReady()
+            JarvisConnectionService.onAudioReady(callAtStart)
             android.util.Log.i("JARVIS-CALL", "Local full-duplex audio connected")
 
             val microphoneThread = thread(name = "JarvisCallMic", isDaemon = true) {
@@ -224,7 +245,7 @@ class OwnerCallAudioService : Service() {
                         )
                         if (consecutiveReadErrors >= 4) {
                             android.util.Log.e("JARVIS-CALL", "Microphone recovery exhausted; ending audio transport")
-                            JarvisConnectionService.onAudioFailed()
+                            JarvisConnectionService.onAudioFailed(callAtStart)
                             break
                         }
                         // ERROR_DEAD_OBJECT and transient vendor-HAL read failures can
@@ -260,8 +281,8 @@ class OwnerCallAudioService : Service() {
                     consecutiveReadErrors = 0
                     if (count < frame.size) java.util.Arrays.fill(frame, count, frame.size, 0.toByte())
                     try {
-                        socketOutput.write(frame)
-                        socketOutput.flush()
+                        liveOutput.write(frame)
+                        liveOutput.flush()
                     } catch (error: Exception) {
                         android.util.Log.e("JARVIS-CALL", "Microphone socket write failed", error)
                         if (running.get()) JarvisConnectionService.onAudioFailed()
@@ -269,12 +290,12 @@ class OwnerCallAudioService : Service() {
                     }
                 }
                 if (!running.get()) {
-                    try { connection.shutdownOutput() } catch (_: Exception) {}
+                    try { liveConnection.shutdownOutput() } catch (_: Exception) {}
                 }
             }
 
             val downlink = ByteArray(FRAME_BYTES)
-            while (running.get() && readExactly(socketInput, downlink)) {
+            while (running.get() && readExactly(liveInput, downlink)) {
                 var offset = 0
                 while (offset < downlink.size && running.get()) {
                     val written = track.write(downlink, offset, downlink.size - offset, AudioTrack.WRITE_BLOCKING)
