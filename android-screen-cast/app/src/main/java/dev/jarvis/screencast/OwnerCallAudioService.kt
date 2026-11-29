@@ -285,7 +285,7 @@ class OwnerCallAudioService : Service() {
                         liveOutput.flush()
                     } catch (error: Exception) {
                         android.util.Log.e("JARVIS-CALL", "Microphone socket write failed", error)
-                        if (running.get()) JarvisConnectionService.onAudioFailed()
+                        if (running.get()) JarvisConnectionService.onAudioFailed(callAtStart)
                         break
                     }
                 }
@@ -303,13 +303,13 @@ class OwnerCallAudioService : Service() {
                     offset += written
                 }
             }
-            if (running.get()) JarvisConnectionService.onAudioFailed()
+            if (running.get()) JarvisConnectionService.onAudioFailed(callAtStart)
             running.set(false)
             try { microphoneThread.join(500) } catch (_: InterruptedException) {}
         } catch (error: Exception) {
             if (running.get()) {
                 android.util.Log.e("JARVIS-CALL", "Call audio transport failed", error)
-                JarvisConnectionService.onAudioFailed()
+                JarvisConnectionService.onAudioFailed(callAtStart)
             }
         } finally {
             running.set(false)
