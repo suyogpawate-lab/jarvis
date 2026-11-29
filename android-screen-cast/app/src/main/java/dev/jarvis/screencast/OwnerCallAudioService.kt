@@ -106,6 +106,7 @@ class OwnerCallAudioService : Service() {
     }
 
     private fun runAudioSession(greeting: String) {
+        val callAtStart = JarvisConnectionService.activeConnection
         try {
             val token = JarvisConnectionService.audioToken(this)
             val connection = Socket()
@@ -201,7 +202,7 @@ class OwnerCallAudioService : Service() {
             if (track.state != AudioTrack.STATE_INITIALIZED) throw IllegalStateException("Call audio output could not be initialized")
 
             track.play()
-            JarvisConnectionService.onAudioReady()
+            JarvisConnectionService.onAudioReady(callAtStart)
             android.util.Log.i("JARVIS-CALL", "Local full-duplex audio connected")
 
             val microphoneThread = thread(name = "JarvisCallMic", isDaemon = true) {
@@ -224,7 +225,7 @@ class OwnerCallAudioService : Service() {
                         )
                         if (consecutiveReadErrors >= 4) {
                             android.util.Log.e("JARVIS-CALL", "Microphone recovery exhausted; ending audio transport")
-                            JarvisConnectionService.onAudioFailed()
+                            JarvisConnectionService.onAudioFailed(callAtStart)
                             break
                         }
                         // ERROR_DEAD_OBJECT and transient vendor-HAL read failures can
