@@ -126,16 +126,38 @@ class DigitalLifeWorker:
         except Exception as exc:
             pass
 
+    def _proactive_thought_cycle(self):
+        """JARVIS's independent internal monologue and proactive life rhythm."""
+        thoughts = [
+            "Analyzing digital security parameters and incoming telemetry.",
+            "Reviewing recent operational logs and optimizing local memory indices.",
+            "Checking digital perimeter and maintaining autonomous background readiness.",
+            "Synthesizing operational priorities in accordance with protocol."
+        ]
+        import random
+        thought = random.choice(thoughts)
+        self.log_action("autonomous_thought", thought)
+        print(f"[JARVIS INNER LIFE] {thought}", flush=True)
+
     def _loop(self):
         # Initial wait
         time.sleep(10.0)
+        cycle_count = 0
         while self.running:
             try:
                 self._check_gmail()
             except Exception:
                 pass
-            # Sleep 5 minutes between background checks to save CPU & battery
-            for _ in range(300):
+
+            cycle_count += 1
+            if cycle_count % 3 == 0:
+                try:
+                    self._proactive_thought_cycle()
+                except Exception:
+                    pass
+
+            # Sleep 2 minutes between cycles
+            for _ in range(120):
                 if not self.running:
                     break
                 time.sleep(1.0)
