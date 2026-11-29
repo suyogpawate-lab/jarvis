@@ -141,6 +141,7 @@ class OwnerAudioBridge:
         stage = "hello"
         utterances = queue.Queue(maxsize=8)
         send_lock = threading.Lock()
+        speaking = threading.Event()
         session_running = threading.Event()
         session_running.set()
         try:
@@ -196,6 +197,11 @@ class OwnerAudioBridge:
                             )
                             break
                         frames_received += 1
+                        if speaking.is_set():
+                            samples.clear()
+                            speech_frames = silence_frames = 0
+                            preroll.clear()
+                            continue
                         import numpy as np
                         pcm = np.frombuffer(frame, dtype="<i2")
                         rms = float(np.sqrt(np.mean(pcm.astype(np.float32) ** 2))) if pcm.size else 0.0
@@ -256,7 +262,7 @@ class OwnerAudioBridge:
             print("[JARVIS CALL AUDIO] Two-way audio session connected.", flush=True)
             initial_message = str(hello.get("initial_message") or "").strip()
             if initial_message:
-                self._send_reply(client, send_lock, initial_message)
+                self._send_reply(client, send_lock, initial_message, speaking)
             while session_running.is_set() or not utterances.empty():
                 try:
                     utterance = utterances.get(timeout=0.25)
@@ -274,7 +280,7 @@ class OwnerAudioBridge:
                         answer, _should_speak = self.command_handler(transcript, source="voice_call")
                     if not answer:
                         continue
-                    self._send_reply(client, send_lock, str(answer))
+                    self._send_reply(client, send_lock, str(answer), speaking)
                 except Exception as exc:
                     print(f"[JARVIS CALL] Turn failed: {type(exc).__name__}: {exc}", flush=True)
             session_running.clear()
@@ -345,7 +351,7 @@ class OwnerAudioBridge:
         finally:
             wav_path.unlink(missing_ok=True)
 
-    def _send_reply(self, client, send_lock, text):
+    def _send_reply(self, client, send_lock, text, speaking=None):
         from voice.tts_manager import tts
         path = Path(tts.synthesize_for_call(text))
         try:
@@ -427,10 +433,16 @@ class OwnerAudioBridge:
             )
             pcm = np.clip(audio, -32768, 32767).astype("<i2").tobytes()
             with send_lock:
-                for offset in range(0, len(pcm), FRAME_BYTES):
-                    frame = pcm[offset:offset + FRAME_BYTES]
-                    if len(frame) < FRAME_BYTES:
-                        frame += b"\x00" * (FRAME_BYTES - len(frame))
-                    client.sendall(frame)
+                if speaking is not None:
+                    speaking.set()
+                try:
+                    for offset in range(0, len(pcm), FRAME_BYTES):
+                        frame = pcm[offset:offset + FRAME_BYTES]
+                        if len(frame) < FRAME_BYTES:
+                            frame += b"\x00" * (FRAME_BYTES - len(frame))
+                        client.sendall(frame)
+                finally:
+                    if speaking is not None:
+                        speaking.clear()
         finally:
             path.unlink(missing_ok=True)
