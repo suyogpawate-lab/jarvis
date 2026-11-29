@@ -140,5 +140,33 @@ class DigitalLifeWorker:
                     break
                 time.sleep(1.0)
 
+    def browse_web(self, url):
+        import urllib.request
+        from html.parser import HTMLParser
+
+        class TextExtractor(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.text = []
+            def handle_data(self, data):
+                text = data.strip()
+                if text:
+                    self.text.append(text)
+
+        try:
+            req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (JarvisAgent/1.0)'})
+            with urllib.request.urlopen(req, timeout=15) as response:
+                html_content = response.read().decode('utf-8', errors='ignore')
+                parser = TextExtractor()
+                parser.feed(html_content)
+                text_content = " ".join(parser.text)
+                summary = f"Browsed {url} successfully ({len(text_content)} chars text)"
+                self.log_action("web_browse", summary, text_content[:2000])
+                return text_content[:4000]
+        except Exception as exc:
+            err_msg = f"Failed to browse {url}: {exc}"
+            self.log_action("web_browse_error", err_msg)
+            return err_msg
+
 
 digital_worker = DigitalLifeWorker()
