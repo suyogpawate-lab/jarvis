@@ -6,6 +6,13 @@ A personal assistant built for Android and Termux. JARVIS combines natural-langu
 
 ## Install
 
+## Android APK
+
+[**Open the latest Android screen-cast APK build**](https://github.com/suyogpawate-lab/jarvis/actions/workflows/android-screen-cast.yml)
+
+The workflow builds the Android screen-cast companion APK. Open the latest successful run and download the `jarvis-screen-cast-debug-apk` artifact. This is the screen-cast companion, not a standalone APK for the full Termux-based JARVIS runtime.
+
+
 Use **Termux on Android**. Install [Termux](https://f-droid.org/packages/com.termux/) and the [Termux:API Android app](https://f-droid.org/packages/com.termux.api/) from F-Droid. The installer also installs the Termux-side `termux-api` package.
 
 ```bash
@@ -187,6 +194,10 @@ bash whatsapp_daemon.sh
 
 The main JARVIS runtime also attempts to start the bridge when needed. Do not run multiple copies unnecessarily.
 
+### Unified digital context
+
+JARVIS is designed around one local intelligence and memory layer rather than unrelated platform-specific bots. The WhatsApp worker can combine its conversation history with relevant durable JARVIS memory, and stores a local, service-scoped conversation index in `data/unified_context.db`. Private conversation threads remain partitioned: a WhatsApp group transcript is not automatically mixed with another person's private chat. Cross-service identity matching and full autonomous Instagram/other-platform conversation management are not yet implemented; each platform remains limited by its available API, account type, and granted permissions.
+
 ### Social accounts and feed review
 
 JARVIS includes optional social integrations for GitHub, Reddit, YouTube, Instagram, Facebook Pages, and LinkedIn. Ask naturally, for example:
@@ -202,13 +213,23 @@ The feed reviewer creates a finite digest, deduplicates items, ranks them agains
 
 Configure tokens in the private `.env` file; see [social/README.md](social/README.md) for variables, supported actions, and setup limitations. This initial release reads pre-authorized tokens; it does not yet include an in-app OAuth login/refresh wizard. A configured token is not proof of valid permissions.
 
-#### Optional Composio integration
+#### Native app connections
 
-JARVIS can optionally connect to Composio Sessions through its hosted Streamable HTTP MCP endpoint. This is separate from the existing stdio MCP client and requires no additional Python package; it uses the existing `requests` dependency. Set `COMPOSIO_API_KEY` in the private `.env` file, optionally set `JARVIS_COMPOSIO_USER_ID`, then restart JARVIS. The default session allowlist is Instagram, GitHub, YouTube, Reddit, LinkedIn, and Facebook; change it with `JARVIS_COMPOSIO_TOOLKITS`. The session ID is stored in `data/composio_session.json` with restrictive file permissions and reused on later starts. Ask JARVIS: `check Composio status` or `which Composio tools are available?`.
+The new native connectors use official provider APIs, OAuth authorization, local token storage, signed webhooks, and background workers. No paid integration broker or hosted Composio session is required. Each connector is implemented and maintained inside JARVIS. Provider permissions still apply: an API cannot expose actions or private data that the provider does not grant to the account. These integrations are **background-only**: they do not tap, scroll, read screens, launch foreground app workflows, or use Accessibility/UI automation as a fallback. If a provider does not expose a capability through an API or webhook, JARVIS reports it as unavailable rather than simulating a human through the app UI. The existing Baileys-based WhatsApp Web bridge is a separate legacy integration and is not the official WhatsApp Cloud API.
 
-The initial adapter exposes read-only app tools plus Composio tool search, connection management, and the multi-tool executor restricted by the session's read-only tag policy. App write actions are deliberately excluded from the MCP allowlist until JARVIS has a local approval-aware execution path; this prevents an MCP client without elicitation support from silently sending messages, publishing posts, or changing account data. Instagram's Composio toolkit supports Business and Creator accounts, not Personal accounts. Reel understanding still requires JARVIS's separate video/audio perception pipeline; the toolkit does not itself watch or interpret Reels.
+The native connector foundation includes:
+- `integrations/oauth.py`: OAuth 2.0 Authorization Code + PKCE, one-time state validation, refresh-token support, and restrictive local token-file permissions.
+- `integrations/__main__.py`: local loopback OAuth callback and account-management CLI.
+- `integrations/providers.py` and `integrations/connectors.py`: host-pinned API clients and bounded Gmail, GitHub, Reddit, YouTube, Meta Pages, and LinkedIn profile operations.
+- `integrations/tools.py`: read-only provider tools registered in the Groq tool loop when extensions are enabled.
+- `integrations/webhooks.py` and `integrations/webhook_server.py`: HMAC signature/replay verification and loopback GitHub/Meta webhook receiver routes.
+- `integrations/background.py`: durable SQLite queue with retry/backoff and persisted status.
+- `integrations/worker.py`: detached periodic read-only sync for connected providers into the local service-partitioned context store; controlled by JARVIS_NATIVE_INTEGRATIONS_WORKER and JARVIS_INTEGRATION_SYNC_INTERVAL.
 
-**Platform boundaries:** Instagram's official API is for Business/Creator accounts, not ordinary personal consumer accounts ([Meta API documentation](https://www.postman.com/meta/instagram/documentation/6yqw8pt/instagram-api)). Facebook personal-profile feed access is not included; Facebook Page access is used instead. LinkedIn member-feed reading requires restricted access, while posting permissions differ from reading permissions ([LinkedIn permissions](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api?view=li-lms-2026-04)). YouTube rating actions use the official OAuth-protected rating endpoint ([YouTube Data API](https://developers.google.com/youtube/data/reference/rest/v3/videos/rate)).
+Configure provider developer-app credentials in the private `.env`, register the callback URI `http://127.0.0.1:8767/callback` with the provider, then run `python -m integrations list` and `python -m integrations connect github` (replace `github` with `google`, `reddit`, `youtube`, `meta`, or `linkedin`). Use `python -m integrations refresh PROVIDER` and `python -m integrations disconnect PROVIDER` for token maintenance. Google and YouTube require separate OAuth app configuration in this initial registry. Some providers require app review, special account types, or permission approval; the default scopes are deliberately conservative.
+
+This is not a universal full-access integration. The webhook receiver binds to loopback port 8768 and supports signed GitHub/Meta events plus Meta's verification challenge. Remote provider callbacks require a trusted HTTPS reverse proxy/tunnel, provider-side webhook configuration, and secrets in the private .env; it does not create public ingress or register subscriptions automatically. The detached worker performs periodic read-only sync for connected providers, but it is not an Android system service and Android may stop it under battery/lifecycle constraints; check data/native_integrations_worker.log and the PID file when troubleshooting. The OAuth token file is permission-restricted, not encrypted with Android Keystore. Unsupported API capabilities remain unavailable rather than using screen interaction.
+
 
 ## Gmail
 
@@ -299,26 +320,6 @@ The Agent Engine uses OmniRoute for bounded planning and execution, while Groq h
 These let you run a shell command, start/manage background jobs, inspect job output and retrieve active Android notifications. JARVIS can also route many shell/device tasks from natural-language requests.
 
 **Safety approvals:** with the default strict shell policy, some risky shell operations are paused and not executed until you approve them from the interactive JARVIS terminal. Follow the exact response, for example `approve ab12` or `deny ab12`. Codes expire after 10 minutes. Do not approve a command unless you understand its effect. The approval system is not a sandbox; `JARVIS_SHELL_POLICY=off` disables this guard and is not recommended.
-
-### sqlmap security testing tool
-
-JARVIS can invoke the upstream [sqlmap](https://github.com/sqlmapproject/sqlmap) CLI directly, without having an LLM rewrite its arguments. The installer fetches a sparse checkout containing the core runtime only: `sqlmap.py`, `lib/`, `plugins/`, `data/`, `thirdparty/`, `tamper/`, and the upstream license. It excludes documentation, tests, demos, and other auxiliary directories.
-
-Examples:
-
-```text
-sqlmap --help
-sqlmap -hh
-sqlmap -u http://127.0.0.1:8080/vuln.php?id=1 --batch --risk=1 --level=1
-```
-
-The last example is for an intentionally vulnerable local lab only. JARVIS's wrapper requires exactly one explicit `-u/--url` or `-d/--direct` target, rejects indirect target lists/config/request-file sources, and checks the target hostname against `JARVIS_SQLMAP_ALLOWED_HOSTS`. By default, only loopback hosts are allowed. To add a system you own or have explicit permission to test, set a comma-separated allowlist in the project `.env`, for example:
-
-```dotenv
-JARVIS_SQLMAP_ALLOWED_HOSTS=localhost,127.0.0.1,::1,lab.example
-```
-
-Replace `lab.example` with your own authorized lab hostname; do not add public systems without permission. The wrapper passes sqlmap's other CLI options through, including advanced options, and uses `--batch` for non-interactive requests. This hostname check is a guardrail, **not a sandbox**: redirects, DNS changes, and options within sqlmap can affect behavior. Review the target and options before each run. To install or refresh the sparse checkout, run `bash install.sh --skip-setup`. The upstream project's complete option reference is available with `sqlmap -hh` and in its [official usage manual](https://github.com/sqlmapproject/sqlmap/wiki/Usage).
 
 ### Timers, alarms and scheduled automations
 
@@ -625,3 +626,10 @@ This is automatic live updating, not unsafe in-place replacement of Python modul
 Configuration:
 - `JARVIS_AUTO_UPDATE=0` disables automatic updates.
 - `JARVIS_UPDATE_INTERVAL=10` changes the polling interval in seconds (minimum 5).
+
+
+## Unified digital context and connected services
+
+JARVIS now has a shared local event index, an owner-confirmed identity graph, and a central outbound-action policy. Service adapters can ingest events into SQLite while retaining service/thread boundaries; identity links are never guessed from matching names or phone numbers. Outbound actions fail closed unless explicitly requested or covered by a scoped low-risk opt-in. Sensitive or irreversible actions require owner approval.
+
+The first live event adapter is WhatsApp. The existing social connector continues to support the provider-approved feed and publishing operations documented by `social_accounts`; it does not imply Instagram personal-DM access. Instagram messaging requires an eligible Meta account, approved app permissions and a configured webhook/adapter before it can be enabled. Background sync and additional adapters must be configured per provider and are not silently activated by this foundation.

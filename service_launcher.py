@@ -120,10 +120,35 @@ def _ensure_knowledge_hub():
         _say(f"Knowledge Hub did not come up. Log: {LOG_DIR / 'knowledge_hub.log'}")
 
 
+def _ensure_native_integrations_worker():
+    """Start the optional detached, read-only provider sync worker once."""
+    if os.getenv("JARVIS_NATIVE_INTEGRATIONS_WORKER", "1") == "0":
+        return _say("Native integration worker disabled by configuration.")
+    pid_file = LOG_DIR / "native_integrations_worker.pid"
+    try:
+        pid = int(pid_file.read_text().strip())
+        os.kill(pid, 0)
+        command = Path("/proc") / str(pid) / "cmdline"
+        if command.is_file() and b"integrations.worker" in command.read_bytes():
+            return _say("Native integration worker already running (pid %s)." % pid)
+    except (OSError, ValueError):
+        pass
+    try:
+        proc = _detached(
+            [sys.executable, "-m", "integrations.worker"],
+            ROOT, "native_integrations_worker.log",
+        )
+        pid_file.write_text(str(proc.pid), encoding="utf-8")
+        _say("Native integration worker started (pid %s)." % proc.pid)
+    except Exception as exc:
+        _say("Native integration worker failed to start: %s" % exc)
+
+
 def _run_all():
     workers = [
         threading.Thread(target=_ensure_omniroute, daemon=True),
         threading.Thread(target=_ensure_knowledge_hub, daemon=True),
+        threading.Thread(target=_ensure_native_integrations_worker, daemon=True),
     ]
     for worker in workers:
         worker.start()
