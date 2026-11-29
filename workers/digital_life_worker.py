@@ -25,8 +25,8 @@ class DigitalLifeWorker:
     def __init__(self):
         self.running = False
         self.thread = None
-        self.email_user = os.getenv("JARVIS_DIGITAL_GMAIL_USER", "").strip()
-        self.email_pass = os.getenv("JARVIS_DIGITAL_GMAIL_PASSWORD", "").strip()
+        self.email_user = os.getenv("JARVIS_DIGITAL_GMAIL_USER", "").strip() or os.getenv("JARVIS_GMAIL_1_EMAIL", "").strip()
+        self.email_pass = os.getenv("JARVIS_DIGITAL_GMAIL_PASSWORD", "").strip() or os.getenv("JARVIS_GMAIL_1_APP_PASSWORD", "").strip()
         self.imap_server = os.getenv("JARVIS_DIGITAL_IMAP", "imap.gmail.com")
         self.smtp_server = os.getenv("JARVIS_DIGITAL_SMTP", "smtp.gmail.com")
         self._init_db()
@@ -126,8 +126,34 @@ class DigitalLifeWorker:
         except Exception as exc:
             pass
 
+    def fan_out_subagents(self, subtasks: list[tuple[str, callable]]):
+        """Fan out lightweight background subagents to execute independent tasks concurrently."""
+        results = []
+        threads = []
+
+        def worker_runner(name, func):
+            try:
+                start_t = time.time()
+                res = func()
+                duration = time.time() - start_t
+                self.log_action("subagent_complete", f"Subagent '{name}' finished in {duration:.2f}s", str(res)[:500])
+                results.append((name, True, res))
+            except Exception as e:
+                self.log_action("subagent_error", f"Subagent '{name}' failed", str(e))
+                results.append((name, False, str(e)))
+
+        for name, func in subtasks:
+            t = threading.Thread(target=worker_runner, args=(name, func), daemon=True, name=f"JarvisSubagent-{name}")
+            threads.append(t)
+            t.start()
+
+        for t in threads:
+            t.join(timeout=10.0)
+
+        return results
+
     def _proactive_thought_cycle(self):
-        """JARVIS's independent internal monologue and proactive life rhythm."""
+        """JARVIS's independent internal monologue, proactive life rhythm, and subagent task fanning out."""
         thoughts = [
             "Analyzing digital security parameters and incoming telemetry.",
             "Reviewing recent operational logs and optimizing local memory indices.",
@@ -138,6 +164,13 @@ class DigitalLifeWorker:
         thought = random.choice(thoughts)
         self.log_action("autonomous_thought", thought)
         print(f"[JARVIS INNER LIFE] {thought}", flush=True)
+
+        # Fan out autonomous subagents for parallel background maintenance
+        subtasks = [
+            ("inbox_check", lambda: self._check_gmail()),
+            ("perimeter_scan", lambda: self.browse_web("https://httpbin.org/ip"))
+        ]
+        self.fan_out_subagents(subtasks)
 
     def _loop(self):
         # Initial wait

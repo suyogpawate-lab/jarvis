@@ -649,6 +649,27 @@ def step_gmail(env):
         env.save()
 
 
+# ───────────────────────────── Digital Life ─────────────────────────────
+
+def step_digital_life(env):
+    heading("Digital Life & Autonomous Worker")
+    info("JARVIS maintains an autonomous digital life (Gmail inbox checks, web scouting, inner thoughts) within <50MB RAM.")
+
+    current_user = env.get("JARVIS_DIGITAL_GMAIL_USER") or env.get("JARVIS_GMAIL_1_EMAIL", "")
+    email = ask("Digital Life Gmail address (Enter to keep current)", default=current_user).strip().lower()
+    if email:
+        env.set("JARVIS_DIGITAL_GMAIL_USER", email)
+
+    current_pass = env.get("JARVIS_DIGITAL_GMAIL_PASSWORD") or env.get("JARVIS_GMAIL_1_APP_PASSWORD", "")
+    password = ask("Digital Life Gmail App Password (hidden, Enter to keep current)", default=current_pass, secret=True).replace(" ", "")
+    if password:
+        env.set("JARVIS_DIGITAL_GMAIL_PASSWORD", password)
+
+    env.save()
+    ok("Digital Life configuration saved successfully.")
+    info("JARVIS digital life worker runs background subagent tasks autonomously when JARVIS starts.")
+
+
 # ───────────────────────────── 3. WhatsApp ─────────────────────────────
 
 def whatsapp_linked():
@@ -1618,6 +1639,8 @@ def show_status():
     enabled_groups = [item for item in env.get("JARVIS_WA_AUTONOMOUS_GROUPS", "").split(",") if item.strip()]
     info(f"Autonomous WhatsApp groups: {len(enabled_groups)} enabled")
     info(f"WhatsApp message style: {style}; language: {language}")
+    digital_user = env.get("JARVIS_DIGITAL_GMAIL_USER") or env.get("JARVIS_GMAIL_1_EMAIL")
+    (ok if digital_user else info)(f"Digital Life Worker: active (<50MB RAM, Gmail: {digital_user or 'none configured'})")
 
     heading("Tools")
     for tool in ("node", "npm", "termux-notification-list", "termux-contact-list", "mpv", "tmux", "git"):
@@ -1633,6 +1656,7 @@ STEPS = {
     "ai": step_ai,
     "coding": step_coding,
     "gmail": step_gmail,
+    "digital_life": step_digital_life,
     "whatsapp": step_whatsapp,
     "contacts": step_contacts,
     "apps": step_apps,
