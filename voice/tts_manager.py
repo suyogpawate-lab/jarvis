@@ -58,13 +58,12 @@ def _provider():
 
 
 def _call_provider():
-    """Use the user's selected TTS engine for calls unless explicitly overridden.
+    """Calls are pinned to the installed Piper model (default: British Alan).
 
-    Silently forcing Piper here made call audio differ from the configured
-    JARVIS voice and bypassed the provider the user had already validated.
+    This is deliberately independent of JARVIS_TTS_PROVIDER so ordinary
+    assistant speech retains its existing voice/provider configuration.
     """
-    configured = os.environ.get("JARVIS_CALL_TTS_PROVIDER", "").strip().lower()
-    return configured or _provider()
+    return "piper"
 
 
 class TTSManager:
@@ -98,8 +97,7 @@ class TTSManager:
             threading.Thread(target=self._warm_kokoro, daemon=True, name="KokoroWarmup").start()
         elif _provider() == "kitten":
             threading.Thread(target=self._warm_kitten, daemon=True, name="KittenWarmup").start()
-        if _call_provider() == "piper" and _provider() != "piper":
-            threading.Thread(target=self._warm_call_piper, daemon=True, name="CallPiperWarmup").start()
+        threading.Thread(target=self._warm_call_piper, daemon=True, name="CallPiperWarmup").start()
 
     def _warm_piper(self):
         try:
@@ -292,34 +290,12 @@ class TTSManager:
             provider = "sherpa"
         if provider not in ("piper", "phonon", "sherpa", "kokoro", "kitten"):
             provider = "sherpa"
-        fallback = _provider()
-        if fallback in ("edge", "say"):
-            fallback = "sherpa"
-        if fallback == provider and provider != "sherpa":
-            fallback = "sherpa"
-        print(f"[JARVIS CALL TTS] Selected local provider={provider}.", flush=True)
-        try:
-            with self._call_synth_lock:
-                path = self._synth(provider, spoken, speed)
-            path = Path(path)
-            if not path.is_file():
-                raise RuntimeError(f"{provider} call synthesizer did not create a WAV file.")
-            return path
-        except Exception as exc:
-            # A local call must remain usable if the selected voice worker is
-            # unavailable; use the lightweight local Sherpa voice as fallback.
-            if fallback != provider:
-                print(
-                    f"[TTS WARN] Call provider {provider} unavailable; using {fallback}: {exc}",
-                    flush=True,
-                )
-                with self._call_synth_lock:
-                    path = self._synth(fallback, spoken, speed)
-                path = Path(path)
-                if path.is_file():
-                    print(f"[JARVIS CALL TTS] Fallback provider={fallback}.", flush=True)
-                    return path
-            raise
+        print("[JARVIS CALL TTS] Call-only provider=piper; configured Piper model (default Alan).", flush=True)
+        with self._call_synth_lock:
+            path = Path(self._synth("piper", spoken, speed))
+        if not path.is_file():
+            raise RuntimeError("Piper call synthesizer did not create a WAV file.")
+        return path
 
     def _put(self, q, item, gen):
         while self._gen == gen:
