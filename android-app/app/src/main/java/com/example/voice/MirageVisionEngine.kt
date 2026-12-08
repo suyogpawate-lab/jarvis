@@ -6,6 +6,8 @@ import android.graphics.BitmapFactory
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.DataOutputStream
@@ -33,6 +35,7 @@ class MirageVisionEngine(context: Context) {
 
     private val appContext = context.applicationContext
     private val root = File(appContext.filesDir, "mirage-engine")
+    private val analysisMutex = Mutex()
     private val stdoutExecutor = Executors.newSingleThreadExecutor()
     private val stderrExecutor = Executors.newSingleThreadExecutor()
 
@@ -40,8 +43,9 @@ class MirageVisionEngine(context: Context) {
     @Volatile private var input: DataOutputStream? = null
     @Volatile private var output: BufferedReader? = null
 
-    suspend fun analyze(jpeg: ByteArray): Result<JSONObject> = withContext(Dispatchers.IO) {
-        runCatching {
+    suspend fun analyze(jpeg: ByteArray): Result<JSONObject> = analysisMutex.withLock {
+        withContext(Dispatchers.IO) {
+            runCatching {
             require(jpeg.isNotEmpty()) { "No screen frame is available." }
             ensureStarted()
             val bitmap = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
@@ -82,6 +86,7 @@ class MirageVisionEngine(context: Context) {
                 if (scaled !== bitmap) scaled.recycle()
                 bitmap.recycle()
             }
+        }
         }
     }
 
