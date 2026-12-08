@@ -86,13 +86,23 @@ class JarvisWhatsAppBridgeService : Service() {
             var lastGroupRefreshMs = 0L
             while (isActive) {
                 val cfg = WhatsAppAutoReplyBus.ensureLoaded(applicationContext)
-                if (cfg.transportMode == WhatsAppTransportMode.AUTO_NATIVE) {
-                    stopSelf()
-                    return@launch
-                }
-
-                val url = cfg.baileysBridgeUrl.trim()
+                val useEmbedded = cfg.transportMode == WhatsAppTransportMode.AUTO_NATIVE ||
+                    (cfg.transportMode == WhatsAppTransportMode.DUAL && cfg.baileysBridgeUrl.isBlank())
+                val url = if (useEmbedded) "http://127.0.0.1:23841" else cfg.baileysBridgeUrl.trim()
                 val token = secretStore.getBaileysBridgeToken()
+
+                if (useEmbedded) {
+                    val embedded = EmbeddedBaileysRuntime.start(applicationContext)
+                    if (embedded.isFailure) {
+                        val message = embedded.exceptionOrNull()?.message ?: "Embedded Baileys runtime could not start."
+                        WhatsAppAutoReplyBus.updateBaileysStatus {
+                            it.copy(serviceRunning = true, connected = false, statusMessage = message)
+                        }
+                        updateNotificationText(message)
+                        delay(5_000L)
+                        continue
+                    }
+                }
                 if (url.isBlank()) {
                     WhatsAppAutoReplyBus.updateBaileysStatus {
                         it.copy(
@@ -178,14 +188,14 @@ class JarvisWhatsAppBridgeService : Service() {
         bridgeToken: String
     ) {
         if (msg.fromMe || msg.text.isBlank()) return
+        val cfg = WhatsAppAutoReplyBus.ensureLoaded(applicationContext)
+        if (!cfg.enabled) return
+
         val now = System.currentTimeMillis()
         if (processedMsgIds.putIfAbsent(msg.id, now) != null) return
         if (processedMsgIds.size > 400) {
             processedMsgIds.entries.removeIf { now - it.value > 600_000L }
         }
-
-        val cfg = WhatsAppAutoReplyBus.ensureLoaded(applicationContext)
-        if (!cfg.enabled) return
 
         val existingHistory = WhatsAppAutoReplyBus.getChatHistory(applicationContext, msg.jid)
         val seededTurns = if (existingHistory.isEmpty()) {
@@ -218,6 +228,7 @@ class JarvisWhatsAppBridgeService : Service() {
                         status = decision.status
                     )
                 }
+                bridgeClient.acknowledgeMessages(bridgeUrl, bridgeToken, listOf(msg.id))
             }
 
             is WhatsAppReplyDecision.QueueReview -> {
@@ -247,6 +258,7 @@ class JarvisWhatsAppBridgeService : Service() {
                     replyText = "[${decision.category.badge}] Asked user: ${decision.questionForUser}",
                     status = "PENDING_REVIEW"
                 )
+                bridgeClient.acknowledgeMessages(bridgeUrl, bridgeToken, listOf(msg.id))
             }
 
             is WhatsAppReplyDecision.SendNow -> {
@@ -261,7 +273,9 @@ class JarvisWhatsAppBridgeService : Service() {
                         replyText = decision.replyText,
                         status = if (event.isGroup) "REPLIED_BAILEYS_GRP" else "REPLIED_BAILEYS_DM"
                     )
+                    bridgeClient.acknowledgeMessages(bridgeUrl, bridgeToken, listOf(msg.id))
                 }.onFailure { err ->
+                    processedMsgIds.remove(msg.id)
                     WhatsAppAutoReplyBus.appendActivity(
                         chatTitle = event.chatTitle,
                         senderName = event.senderName,
