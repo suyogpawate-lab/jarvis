@@ -25,7 +25,6 @@ internal object EmbeddedBaileysRuntime {
     @Volatile private var startRequested = false
     @Volatile private var runtimeFailure: String? = null
 
-    @JvmStatic
     private external fun startNodeNative(
         arguments: Array<String>,
         workingDirectory: String,
