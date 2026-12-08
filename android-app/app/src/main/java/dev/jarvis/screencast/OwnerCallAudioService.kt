@@ -157,6 +157,7 @@ class OwnerCallAudioService : Service() {
             ) { "Microphone permission is required for a JARVIS call." }
 
             val initialSettings = settingsRepo.settingsFlow.first()
+            JarvisConnectionService.onAudioReady(JarvisConnectionService.activeConnection)
             val greeting = initialMessage.ifBlank {
                 "Hello. J.A.R.V.I.S. is ready. How can I help?"
             }
