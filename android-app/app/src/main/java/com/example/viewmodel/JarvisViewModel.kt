@@ -50,6 +50,8 @@ import com.example.voice.TtsPackStatus
 import com.example.voice.VoiceSessionMode
 import com.example.voice.WakeWordEngine
 import com.example.voice.WhistleNeedleSttEngine
+import com.example.voice.MirageVisionEngine
+import dev.jarvis.screencast.ScreenFrameBus
 import com.example.voice.WakeWordFilter
 import com.example.whatsapp.BaileysBridgeStatus
 import com.example.whatsapp.JarvisBaileysBridgeClient
@@ -153,6 +155,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     private val providerClient = JarvisProviderClient()
     private val audioRecorder = JarvisAudioRecorder()
     private val whistleNeedle = WhistleNeedleSttEngine(application)
+    private val mirageVision = MirageVisionEngine(application)
     private val androidSpeech = AndroidSpeechController(application)
     private val automationExecutor = AndroidAutomationExecutor(application)
     private val accessibilityControl = AccessibilityControlExecutor()
@@ -1127,6 +1130,39 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 }
 
                 AutomationOutcome.NotMatched -> Unit
+            }
+
+            // 3a. Local screen perception. The screen must first be shared through Android MediaProjection.
+            if (processed.lowercase(Locale.US) in setOf("/vision", "/mirage", "analyze screen", "describe screen", "what is on my screen")) {
+                val frame = ScreenFrameBus.latestFrame.value
+                val result = if (frame == null) {
+                    Result.failure<org.json.JSONObject>(
+                        IllegalStateException("No live screen frame is available. Open JARVIS Device Controls and start live cast first.")
+                    )
+                } else {
+                    mirageVision.analyze(frame)
+                }
+                val latency = System.currentTimeMillis() - startMs
+                val reply = result.fold(
+                    onSuccess = { json -> "Local Mirage screen analysis:\n" + json.toString(2).take(12000) },
+                    onFailure = { error ->
+                        val detail = error.message ?: "Mirage analysis failed."
+                        if (detail.contains("mirage/mirage_worker") || detail.contains("mirage/mirage.cact")) {
+                            "Mirage engine source is wired, but its two binary assets are not yet packaged in this APK. Add mirage_worker and mirage.cact under app/src/main/assets/mirage."
+                        } else {
+                            "Local Mirage analysis failed: $detail"
+                        }
+                    }
+                )
+                _uiState.update { it.copy(isBusy = false, presenceState = JarvisPresenceState.STANDBY) }
+                appendLog(
+                    LogSource.AUTOMATION,
+                    if (result.isSuccess) LogLevel.SUCCESS else LogLevel.WARN,
+                    reply.take(500)
+                )
+                appendAssistantReply(reply, "vision:mirage", latency)
+                finishVoiceTurn(reply, fromVoice = fromVoice)
+                return@launch
             }
 
             // 3a. Explicit local screen control through the enabled AccessibilityService.
