@@ -21,12 +21,25 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.20.0"
+          cache: npm
+          cache-dependency-path: whatsapp/package-lock.json
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
       - name: Install Android SDK packages
         run: |
           yes | sdkmanager --licenses
-          sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;26.3.11579264" "cmake;3.22.1"
+      - name: Fetch pinned Node.js Mobile runtime
+        run: bash android-app/scripts/fetch-libnode.sh
+      - name: Install Baileys production dependencies
+        run: |
+          npm ci --omit=dev --prefix whatsapp
+          mkdir -p android-app/app/src/main/assets
+          (cd whatsapp && zip -qr "$GITHUB_WORKSPACE/android-app/app/src/main/assets/whatsapp-runtime.zip" bridge.js package.json package-lock.json node_modules)
       - name: Build debug APK
         working-directory: android-app
         run: |
