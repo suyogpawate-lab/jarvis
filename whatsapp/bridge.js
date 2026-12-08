@@ -23,7 +23,7 @@ const EXPECTED_TOKEN = String(process.env.JARVIS_BAILEYS_TOKEN || "").trim();
 
 function isAuthorized(request) {
   const authorization = String(request.headers.authorization || "");
-  const bearer = authorization.replace(/^Bearer\\s+/i, "").trim();
+  const bearer = authorization.replace(/^Bearer\s+/i, "").trim();
   if (EXPECTED_TOKEN) return bearer === EXPECTED_TOKEN;
 
   // Legacy local-only mode for manually started bridge instances.
@@ -723,7 +723,7 @@ const webSocketServer = new WebSocket.Server({ noServer: true });
 
 server.on("upgrade", (request, socket, head) => {
   if (!isAuthorized(request)) {
-    socket.write("HTTP/1.1 401 Unauthorized\\r\\nConnection: close\\r\\n\\r\\n");
+    socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
     socket.destroy();
     return;
   }
