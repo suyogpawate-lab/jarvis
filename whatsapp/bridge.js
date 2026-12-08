@@ -499,6 +499,10 @@ const server = http.createServer(async (req, res) => {
         .slice(-limit)
         .map(item => ({
           id: item.id,
+          jid: item.chatJid,
+          chatJid: item.chatJid,
+          altJid: item.altJid || null,
+          isGroup: isGroupJid(item.chatJid),
           fromMe: item.fromMe,
           pushName: item.pushName,
           senderJid: item.senderJid,
