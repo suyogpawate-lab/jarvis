@@ -1146,7 +1146,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     onFailure = { error ->
                         val detail = error.message ?: "Mirage analysis failed."
                         if (detail.contains("mirage/mirage_worker") || detail.contains("mirage/mirage.cact")) {
-                            "Mirage engine source is wired, but its two binary assets are not yet packaged in this APK. Add mirage_worker and mirage.cact under app/src/main/assets/mirage."
+                            "Mirage assets are missing from this installation. Install the latest JARVIS APK built with the Mirage runtime assets."
                         } else {
                             "Local Mirage analysis failed: $detail"
                         }
