@@ -3,7 +3,7 @@ package com.example.ai
 /**
  * Identifies coding, shell-syntax, and repository questions that benefit from
  * code-oriented prompting. The app generates guidance through its configured
- * AI provider; it never executes commands in a Termux or shell environment.
+ * AI provider; it never executes commands in an external shell environment.
  */
 object CodingTaskClassifier {
 
