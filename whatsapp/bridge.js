@@ -1,5 +1,6 @@
 const http = require("http");
 const WebSocket = require("ws");
+const path = require("path");
 
 const {
   default: makeWASocket,
@@ -9,8 +10,8 @@ const {
 
 const PORT = 23841;
 const HOST = "127.0.0.1";
-const AUTH_DIR = "./auth";
-const MESSAGE_STORE = "./data/incoming_messages.json";
+const AUTH_DIR = path.join(__dirname, "auth");
+const MESSAGE_STORE = path.join(__dirname, "data", "incoming_messages.json");
 
 let sock = null;
 let connectionState = "starting";
