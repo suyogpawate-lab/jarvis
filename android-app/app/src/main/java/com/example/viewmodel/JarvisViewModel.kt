@@ -1598,19 +1598,14 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun decideApproval(approval: PendingApproval, approve: Boolean) {
-        viewModelScope.launch {
-            val webPort = _uiState.value.settings.webPort
-            localClient.decidePending(webPort, approval.kind, approval.code, approve)
-                .onSuccess { res ->
-                    appendLog(LogSource.JARVIS_WEB, LogLevel.SUCCESS, "Decision recorded: $res")
-                    _uiState.update { cur ->
-                        cur.copy(pendingApprovals = cur.pendingApprovals.filterNot { it.code == approval.code && it.kind == approval.kind })
-                    }
-                }
-                .onFailure { err ->
-                    appendLog(LogSource.JARVIS_WEB, LogLevel.ERROR, "Decision failed: ${err.message}")
-                }
+        _uiState.update { cur ->
+            cur.copy(pendingApprovals = cur.pendingApprovals.filterNot { it.code == approval.code })
         }
+        appendLog(
+            LogSource.SYSTEM,
+            LogLevel.WARN,
+            "Legacy server approval was dismissed. The standalone Android app has no remote shell/server action to approve or execute."
+        )
     }
 
     fun clearChatHistory() {

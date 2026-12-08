@@ -275,7 +275,7 @@ private fun TerminalLogRow(
     val sourceColor = when (entry.source) {
         LogSource.AI -> Color(0xFF38BDF8)
         LogSource.AUTOMATION -> Color(0xFF34D399)
-        LogSource.TERMUX -> StatusOnline
+        LogSource.CODING -> StatusOnline
         LogSource.JARVIS_WEB -> accent
         LogSource.HTTP_BRIDGE -> StatusCyan
         LogSource.VOICE_STT -> Color(0xFFC58BFF)
