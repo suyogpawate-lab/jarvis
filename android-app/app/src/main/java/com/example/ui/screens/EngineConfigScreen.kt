@@ -774,7 +774,7 @@ fun EngineConfigScreen(
                     }
                 }
 
-                TtsProvider.entries.forEach { provider ->
+                TtsProvider.entries.filter { it != TtsProvider.PHONON }.forEach { provider ->
                     val selected = activeTts == provider
                     val packStatus = uiState.ttsPackStatuses[provider]
                     val badgeText: String
