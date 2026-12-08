@@ -174,6 +174,7 @@ fun EngineConfigScreen(
     onStartStack: () -> Unit,
     onLaunchInteractiveUi: () -> Unit,
     onOpenTermux: () -> Unit,
+    onOpenDeviceControls: () -> Unit,
     onRefreshHealth: () -> Unit,
     onSelectTtsProvider: (TtsProvider) -> Unit,
     onSelectEdgeVoice: (String) -> Unit,
@@ -1557,6 +1558,27 @@ fun EngineConfigScreen(
                     Icon(Icons.Filled.Save, contentDescription = null, tint = theme.accent, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Save Coding Workspace", color = theme.accent)
+                }
+            }
+        }
+
+        // Native screen capture, accessibility control and local Telecom calling companion.
+        item {
+            SectionCard(
+                title = "ANDROID DEVICE CONTROLS",
+                subtitle = "Screen casting, accessibility control and local JARVIS Phone calls",
+                accent = theme.accent,
+                edge = theme.edge
+            ) {
+                OutlinedButton(
+                    onClick = onOpenDeviceControls,
+                    border = BorderStroke(1.dp, theme.accent),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("engine_open_device_controls_button")
+                ) {
+                    Icon(Icons.Filled.Launch, contentDescription = null, tint = theme.accent, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Open Device Controls", color = theme.accent)
                 }
             }
         }

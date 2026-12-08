@@ -10,11 +10,12 @@ plugins {
 
 android {
   namespace = "com.example"
-  compileSdk { version = release(36) { minorApiLevel = 1 } }
+  compileSdk = 36
 
   defaultConfig {
     applicationId = "com.aistudio.jarvistermux.vkmqrx"
     minSdk = 29
+    ndk { abiFilters += listOf("arm64-v8a") }
     targetSdk = 36
     versionCode = 1
     versionName = "1.0"

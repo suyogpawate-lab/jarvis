@@ -1,6 +1,7 @@
 package com.example
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -68,6 +69,7 @@ import com.example.ui.theme.JarvisTheme
 import com.example.ui.theme.ObsidianBg
 import com.example.viewmodel.JarvisViewModel
 import com.example.whatsapp.WhatsAppAutoReplyBus
+import dev.jarvis.screencast.MainActivity as DeviceControlsActivity
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -298,6 +300,7 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                         onStartStack = viewModel::startJarvisStack,
                         onLaunchInteractiveUi = viewModel::launchInteractiveTermuxUi,
                         onOpenTermux = viewModel::openTermux,
+                        onOpenDeviceControls = { context.startActivity(Intent(context, DeviceControlsActivity::class.java)) },
                         onRefreshHealth = { viewModel.refreshHealth(silent = false) },
                         onSelectTtsProvider = viewModel::selectTtsProvider,
                         onSelectEdgeVoice = viewModel::selectEdgeVoice,
