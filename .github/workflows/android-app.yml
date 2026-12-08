@@ -1,4 +1,4 @@
-name: Build and publish Android 10-compatible JARVIS standalone APK
+name: Build and publish Android 10-compatible JARVIS standalone APK (validated)
 
 on:
   push:
