@@ -14,7 +14,7 @@ android {
   ndkVersion = "26.3.11579264"
 
   defaultConfig {
-    applicationId = "com.jarvis"
+    applicationId = "com.suyogpawate.jarvis.standalone"
     minSdk = 29
     ndk { abiFilters += listOf("arm64-v8a") }
     externalNativeBuild {
@@ -23,9 +23,9 @@ android {
         arguments += "-DANDROID_STL=c++_shared"
       }
     }
-    targetSdk = 36
-    versionCode = 3
-    versionName = "1.0"
+    targetSdk = 35
+    versionCode = 4
+    versionName = "1.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -56,6 +56,13 @@ android {
       signingConfig = signingConfigs.getByName("debug")
     }
   }
+  // Compress native libraries so Android 10 PackageManager extracts them at install time.
+  packaging {
+    jniLibs {
+      useLegacyPackaging = true
+    }
+  }
+
   externalNativeBuild {
     cmake {
       path = file("src/main/cpp/CMakeLists.txt")
