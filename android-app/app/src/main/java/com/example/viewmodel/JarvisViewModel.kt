@@ -1888,11 +1888,17 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     fun requestBaileysPairingCode(phoneNumber: String) {
         val cfg = WhatsAppAutoReplyBus.configFlow.value
         val token = secretStore.getBaileysBridgeToken()
+        val baseUrl = if (cfg.transportMode == WhatsAppTransportMode.AUTO_NATIVE && cfg.baileysBridgeUrl.isBlank()) {
+            "http://127.0.0.1:23841"
+        } else cfg.baileysBridgeUrl
         viewModelScope.launch {
+            if (cfg.transportMode == WhatsAppTransportMode.AUTO_NATIVE) {
+                runCatching { JarvisWhatsAppBridgeService.start(getApplication()) }
+            }
             WhatsAppAutoReplyBus.updateBaileysStatus {
                 it.copy(statusMessage = "Requesting 8-digit WhatsApp pairing code…")
             }
-            val res = baileysClient.requestPairingCode(cfg.baileysBridgeUrl, token, phoneNumber)
+            val res = baileysClient.requestPairingCode(baseUrl, token, phoneNumber)
             res.onSuccess { code ->
                 val msg = "Pairing code ready: $code — enter in WhatsApp → Linked Devices."
                 WhatsAppAutoReplyBus.updateBaileysStatus {
@@ -1912,8 +1918,11 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     fun syncBaileysGroups() {
         val cfg = WhatsAppAutoReplyBus.configFlow.value
         val token = secretStore.getBaileysBridgeToken()
+        val baseUrl = if (cfg.transportMode == WhatsAppTransportMode.AUTO_NATIVE && cfg.baileysBridgeUrl.isBlank()) {
+            "http://127.0.0.1:23841"
+        } else cfg.baileysBridgeUrl
         viewModelScope.launch {
-            val res = baileysClient.fetchGroups(cfg.baileysBridgeUrl, token)
+            val res = baileysClient.fetchGroups(baseUrl, token)
             res.onSuccess { groups ->
                 WhatsAppAutoReplyBus.recordDiscoveredGroups(groups.map { it.name })
                 val msg = if (groups.isEmpty()) {
