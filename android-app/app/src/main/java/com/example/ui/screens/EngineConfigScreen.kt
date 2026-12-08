@@ -169,11 +169,7 @@ fun EngineConfigScreen(
         customApiKey: String
     ) -> Unit,
     onClearProviderKey: (JarvisAiProvider) -> Unit,
-    onSaveCodingTemplate: (String) -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
-    onStartStack: () -> Unit,
-    onLaunchInteractiveUi: () -> Unit,
-    onOpenTermux: () -> Unit,
     onOpenDeviceControls: () -> Unit,
     onRefreshHealth: () -> Unit,
     onSelectTtsProvider: (TtsProvider) -> Unit,
@@ -189,7 +185,6 @@ fun EngineConfigScreen(
     onSelectSttEngine: (SttEngine) -> Unit,
     onTestTts: () -> Unit,
     onClearMemories: () -> Unit,
-    onSaveEndpoints: (String, Int, Int) -> Unit,
     onUpdateToggles: (Boolean?, Boolean?, Boolean?, Boolean?) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -216,10 +211,6 @@ fun EngineConfigScreen(
     var showApiKey by remember { mutableStateOf(false) }
 
     var phononUrlField by rememberSaveable { mutableStateOf(uiState.settings.phononBaseUrl) }
-    var codingTemplateField by rememberSaveable { mutableStateOf(uiState.settings.codingCommandTemplate) }
-    var dirField by rememberSaveable { mutableStateOf(uiState.settings.jarvisDir) }
-    var webPortField by rememberSaveable { mutableStateOf(uiState.settings.webPort.toString()) }
-    var bridgePortField by rememberSaveable { mutableStateOf(uiState.settings.bridgePort.toString()) }
 
     LaunchedEffect(
         uiState.settings.groqBaseUrl,
@@ -250,18 +241,8 @@ fun EngineConfigScreen(
         customApiKeyField = uiState.providerKeys.customApiKey
     }
 
-    LaunchedEffect(
-        uiState.settings.phononBaseUrl,
-        uiState.settings.codingCommandTemplate,
-        uiState.settings.jarvisDir,
-        uiState.settings.webPort,
-        uiState.settings.bridgePort
-    ) {
+    LaunchedEffect(uiState.settings.phononBaseUrl) {
         phononUrlField = uiState.settings.phononBaseUrl
-        codingTemplateField = uiState.settings.codingCommandTemplate
-        dirField = uiState.settings.jarvisDir
-        webPortField = uiState.settings.webPort.toString()
-        bridgePortField = uiState.settings.bridgePort.toString()
     }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
@@ -1375,190 +1356,30 @@ fun EngineConfigScreen(
             }
         }
 
-        // Section 4: Termux (Coding Tasks Only)
+        // Native AI runtime status (no external shell/runtime dependency).
         item {
             SectionCard(
-                title = "TERMUX (CODING TASKS ONLY)",
-                subtitle = "Connected strictly for git, shell, Python, builds & coding CLI agents",
+                title = "NATIVE AI RUNTIME",
+                subtitle = "AI requests and coding assistance run through the selected provider directly from Android",
                 accent = theme.accent,
                 edge = theme.edge,
                 trailing = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Filled.Code,
-                            contentDescription = null,
-                            tint = theme.accent,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        IconButton(
-                            onClick = onRefreshHealth,
-                            modifier = Modifier.testTag("engine_refresh_health_button")
-                        ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.action_refresh_health), tint = theme.accent)
-                        }
+                    IconButton(
+                        onClick = onRefreshHealth,
+                        modifier = Modifier.testTag("engine_refresh_health_button")
+                    ) {
+                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh AI status", tint = theme.accent)
                     }
                 }
             ) {
+                ServiceStatusRow("Groq API keys", uiState.health.groqKeyCount > 0, "${uiState.health.groqKeyCount} configured")
+                ServiceStatusRow("Local AI", uiState.health.localAiOnline, "Optional Ollama / LM Studio endpoint")
+                ServiceStatusRow("OmniRoute", uiState.health.omniRouteOnline, "Optional OpenAI-compatible router")
                 Text(
-                    text = "CODING CLI TEMPLATE (JARVIS_CODING_COMMAND)",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = theme.accent,
-                    fontWeight = FontWeight.Bold
+                    text = "Coding requests are sent to your selected AI provider. This app does not run shell commands or claim to execute builds locally.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkSecondary
                 )
-                Spacer(Modifier.height(6.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(CODING_COMMAND_PRESETS) { preset ->
-                        val isSel = codingTemplateField.trim() == preset
-                        Surface(
-                            onClick = { codingTemplateField = preset },
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (isSel) theme.accent else CarbonElevated,
-                            border = BorderStroke(1.dp, if (isSel) theme.accent else theme.edge)
-                        ) {
-                            Text(
-                                text = preset,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isSel) theme.onAccent else InkSecondary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = codingTemplateField,
-                        onValueChange = { codingTemplateField = it },
-                        label = { Text("Command with {prompt}", style = MaterialTheme.typography.labelSmall) },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodySmall.copy(color = InkPrimary),
-                        colors = fieldColors,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("settings_coding_template_field")
-                    )
-                    Button(
-                        onClick = { onSaveCodingTemplate(codingTemplateField) },
-                        colors = ButtonDefaults.buttonColors(containerColor = theme.accent, contentColor = theme.onAccent),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
-                        modifier = Modifier.testTag("save_coding_template_button")
-                    ) {
-                        Text("Save", style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-                ServiceStatusRow("Termux (com.termux)", uiState.health.termuxInstalled, "Coding & shell runtime")
-                ServiceStatusRow("Local AI (:11434)", uiState.health.localAiOnline, "Optional Ollama/LFM endpoint")
-                ServiceStatusRow("OmniRoute (:20128)", uiState.health.omniRouteOnline, "Optional router endpoint")
-                ServiceStatusRow("jarvis_web.py (:${uiState.settings.webPort})", uiState.health.webServerOnline, "Optional Termux coding bridge")
-                ServiceStatusRow("jarvis_http_bridge.py (:${uiState.settings.bridgePort})", uiState.health.httpBridgeOnline, "Optional REST /chat bridge")
-
-                Spacer(Modifier.height(10.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = onStartStack,
-                        colors = ButtonDefaults.buttonColors(containerColor = theme.accent, contentColor = theme.onAccent),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("engine_start_stack_button")
-                    ) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Start Bridge", style = MaterialTheme.typography.labelLarge)
-                    }
-
-                    OutlinedButton(
-                        onClick = onLaunchInteractiveUi,
-                        border = BorderStroke(1.dp, theme.accent),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("engine_launch_tui_button")
-                    ) {
-                        Icon(Icons.Filled.Terminal, contentDescription = null, tint = theme.accent, modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("jarvis_ui.py", style = MaterialTheme.typography.labelLarge, color = theme.accent)
-                    }
-                }
-
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = onOpenTermux,
-                    border = BorderStroke(1.dp, theme.edge),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("engine_open_termux_button")
-                ) {
-                    Icon(Icons.Filled.Launch, contentDescription = null, tint = InkSecondary, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.action_open_termux), color = InkPrimary)
-                }
-
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = dirField,
-                    onValueChange = { dirField = it },
-                    label = { Text("Termux Coding Directory", style = MaterialTheme.typography.labelSmall) },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodySmall.copy(color = InkPrimary),
-                    colors = fieldColors,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_jarvis_dir_field")
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = webPortField,
-                        onValueChange = { webPortField = it.filter(Char::isDigit) },
-                        label = { Text("Web Port", style = MaterialTheme.typography.labelSmall) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        textStyle = MaterialTheme.typography.bodySmall.copy(color = InkPrimary),
-                        colors = fieldColors,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("settings_web_port_field")
-                    )
-                    OutlinedTextField(
-                        value = bridgePortField,
-                        onValueChange = { bridgePortField = it.filter(Char::isDigit) },
-                        label = { Text("Bridge Port", style = MaterialTheme.typography.labelSmall) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        textStyle = MaterialTheme.typography.bodySmall.copy(color = InkPrimary),
-                        colors = fieldColors,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("settings_bridge_port_field")
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                OutlinedButton(
-                    onClick = {
-                        onSaveEndpoints(
-                            dirField,
-                            webPortField.toIntOrNull() ?: 8765,
-                            bridgePortField.toIntOrNull() ?: 21339
-                        )
-                    },
-                    border = BorderStroke(1.dp, theme.accent),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("save_endpoints_button")
-                ) {
-                    Icon(Icons.Filled.Save, contentDescription = null, tint = theme.accent, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Save Coding Workspace", color = theme.accent)
-                }
             }
         }
 
@@ -1583,41 +1404,6 @@ fun EngineConfigScreen(
             }
         }
 
-        // Section 5: One-Time Termux Coding Setup Snippet
-        item {
-            val setupSnippet = """
-mkdir -p ~/.termux && grep -q 'allow-external-apps=true' ~/.termux/termux.properties 2>/dev/null || echo 'allow-external-apps=true' >> ~/.termux/termux.properties
-termux-reload-settings
-            """.trimIndent()
-
-            SectionCard(
-                title = "ONE-TIME TERMUX CODING PERMISSION",
-                subtitle = "Required only so JARVIS can run coding & git commands in Termux",
-                accent = theme.accent,
-                edge = theme.edge,
-                trailing = {
-                    IconButton(
-                        onClick = { clipboard.setText(AnnotatedString(setupSnippet)) },
-                        modifier = Modifier.testTag("copy_termux_setup_button")
-                    ) {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = "Copy Termux setup command", tint = theme.accent)
-                    }
-                }
-            ) {
-                Surface(
-                    color = Color(0xFF050708),
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, theme.edge)
-                ) {
-                    Text(
-                        text = setupSnippet,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = theme.replyText,
-                        modifier = Modifier.padding(12.dp)
-                    )
-                }
-            }
-        }
     }
 }
 

@@ -273,10 +273,7 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                         uiState = uiState,
                         onSelectFilter = viewModel::setLogFilter,
                         onToggleAutoScroll = viewModel::toggleAutoScrollLogs,
-                        onPullTermuxLogs = viewModel::pullTermuxLogs,
                         onClearLogs = viewModel::clearLogs,
-                        onRunShellCommand = viewModel::runTermuxCommand,
-                        onStartStack = viewModel::startJarvisStack,
                         modifier = contentModifier
                     )
 
@@ -295,11 +292,7 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                         onSaveAiProviderConfig = viewModel::saveAiProviderConfig,
                         onTestAiProvider = viewModel::testAiProviderConnection,
                         onClearProviderKey = viewModel::clearProviderKey,
-                        onSaveCodingTemplate = viewModel::saveCodingTemplate,
                         onToggleWakeWord = viewModel::setHandsFreeWakeWord,
-                        onStartStack = viewModel::startJarvisStack,
-                        onLaunchInteractiveUi = viewModel::launchInteractiveTermuxUi,
-                        onOpenTermux = viewModel::openTermux,
                         onOpenDeviceControls = { context.startActivity(Intent(context, DeviceControlsActivity::class.java)) },
                         onRefreshHealth = { viewModel.refreshHealth(silent = false) },
                         onSelectTtsProvider = viewModel::selectTtsProvider,
@@ -315,7 +308,6 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                         onSelectSttEngine = viewModel::selectSttEngine,
                         onTestTts = viewModel::testTtsVoice,
                         onClearMemories = viewModel::clearAllMemories,
-                        onSaveEndpoints = viewModel::saveEndpoints,
                         onUpdateToggles = viewModel::updateToggles,
                         modifier = contentModifier
                     )

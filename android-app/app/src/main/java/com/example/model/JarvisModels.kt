@@ -433,7 +433,7 @@ enum class SttEngine(
 enum class LogSource(val tag: String) {
     AI("AI"),
     AUTOMATION("AUTO"),
-    TERMUX("CODING"),
+    CODING("CODE"),
     JARVIS_WEB("WEB:8765"),
     HTTP_BRIDGE("BRIDGE:21339"),
     VOICE_STT("STT"),
@@ -489,20 +489,16 @@ data class MemoryFact(
 )
 
 data class ServiceHealth(
-    val termuxInstalled: Boolean = false,
-    val termuxApiInstalled: Boolean = false,
     val groqKeyCount: Int = 0,
     val localAiOnline: Boolean = false,
     val omniRouteOnline: Boolean = false,
-    val webServerOnline: Boolean = false,
-    val httpBridgeOnline: Boolean = false,
     val knowledgeHubOnline: Boolean = false,
     val sseConnected: Boolean = false,
     val webTokenAcquired: Boolean = false,
     val tokenUsageText: String = "",
     val lastCheckedMs: Long = 0L
 ) {
-    val anyJarvisOnline: Boolean get() = webServerOnline || httpBridgeOnline
+    val anyJarvisOnline: Boolean get() = knowledgeHubOnline
 }
 
 data class JarvisSettings(
@@ -516,10 +512,6 @@ data class JarvisSettings(
     val customProviderName: String = "Custom AI",
     val customBaseUrl: String = "",
     val customModel: String = "",
-    val codingCommandTemplate: String = "claude -p {prompt}",
-    val jarvisDir: String = "/data/data/com.termux/files/home/jarvis",
-    val webPort: Int = 8765,
-    val bridgePort: Int = 21339,
     val ttsProvider: TtsProvider = TtsProvider.EDGE_NEURAL,
     val edgeVoiceName: String = "en-GB-RyanNeural",
     val kittenVoice: String = "otis_en",

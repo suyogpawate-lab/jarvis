@@ -784,7 +784,7 @@ private fun EmptyHudState(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "All 7 neural voices, hands-free \"Hey Jarvis\" wake word, floating AssistiveTouch-style bubble over other apps, and Android intents run natively without Termux. Coding & git tasks route to Termux.",
+                    text = "Native voice engines, hands-free \"Hey Jarvis\" wake word, floating assistant bubble, Android intents and coding assistance run in the app. Coding requests use your selected AI provider; shell commands are not executed by the app.",
                     style = MaterialTheme.typography.bodySmall,
                     color = InkSecondary
                 )

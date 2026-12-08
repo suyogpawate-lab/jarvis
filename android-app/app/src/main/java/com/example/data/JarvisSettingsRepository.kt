@@ -5,7 +5,6 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.ChatMessage
@@ -36,10 +35,6 @@ class JarvisSettingsRepository(private val context: Context) {
         val CUSTOM_PROVIDER_NAME = stringPreferencesKey("custom_provider_name")
         val CUSTOM_BASE_URL = stringPreferencesKey("custom_base_url")
         val CUSTOM_MODEL = stringPreferencesKey("custom_model")
-        val CODING_CMD = stringPreferencesKey("coding_command_template")
-        val JARVIS_DIR = stringPreferencesKey("jarvis_dir")
-        val WEB_PORT = intPreferencesKey("web_port")
-        val BRIDGE_PORT = intPreferencesKey("bridge_port")
         val TTS_PROVIDER = stringPreferencesKey("tts_provider")
         val EDGE_VOICE = stringPreferencesKey("edge_voice_name")
         val KITTEN_VOICE = stringPreferencesKey("kitten_voice")
@@ -73,10 +68,6 @@ class JarvisSettingsRepository(private val context: Context) {
             customProviderName = prefs[Keys.CUSTOM_PROVIDER_NAME]?.takeIf { it.isNotBlank() } ?: "Custom AI",
             customBaseUrl = prefs[Keys.CUSTOM_BASE_URL] ?: "",
             customModel = prefs[Keys.CUSTOM_MODEL] ?: "",
-            codingCommandTemplate = prefs[Keys.CODING_CMD]?.takeIf { it.isNotBlank() } ?: "claude -p {prompt}",
-            jarvisDir = prefs[Keys.JARVIS_DIR] ?: "/data/data/com.termux/files/home/jarvis",
-            webPort = prefs[Keys.WEB_PORT] ?: 8765,
-            bridgePort = prefs[Keys.BRIDGE_PORT] ?: 21339,
             ttsProvider = TtsProvider.fromEnv(prefs[Keys.TTS_PROVIDER]),
             edgeVoiceName = prefs[Keys.EDGE_VOICE]?.takeIf { it.isNotBlank() } ?: "en-GB-RyanNeural",
             kittenVoice = prefs[Keys.KITTEN_VOICE]?.takeIf { it.isNotBlank() } ?: "otis_en",
@@ -133,12 +124,6 @@ class JarvisSettingsRepository(private val context: Context) {
         }
     }
 
-    suspend fun updateCodingTemplate(template: String) {
-        context.jarvisDataStore.edit {
-            it[Keys.CODING_CMD] = template.trim().ifEmpty { "claude -p {prompt}" }
-        }
-    }
-
     suspend fun updateTheme(theme: JarvisThemeId) {
         context.jarvisDataStore.edit { it[Keys.THEME_ID] = theme.wireName }
     }
@@ -180,14 +165,6 @@ class JarvisSettingsRepository(private val context: Context) {
 
     suspend fun updateSttEngine(engine: SttEngine) {
         context.jarvisDataStore.edit { it[Keys.STT_ENGINE] = engine.id }
-    }
-
-    suspend fun updateEndpoints(jarvisDir: String, webPort: Int, bridgePort: Int) {
-        context.jarvisDataStore.edit { prefs ->
-            prefs[Keys.JARVIS_DIR] = jarvisDir.trim().ifEmpty { "/data/data/com.termux/files/home/jarvis" }
-            prefs[Keys.WEB_PORT] = webPort.coerceIn(1024, 65535)
-            prefs[Keys.BRIDGE_PORT] = bridgePort.coerceIn(1024, 65535)
-        }
     }
 
     suspend fun updateToggles(

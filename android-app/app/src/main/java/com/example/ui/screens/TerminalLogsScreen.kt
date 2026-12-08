@@ -78,32 +78,17 @@ import com.example.ui.theme.TerminalStderr
 import com.example.ui.theme.TerminalStdout
 import com.example.viewmodel.JarvisUiState
 
-private data class ShellMacro(val label: String, val command: String)
-
-private val TERMUX_MACROS = listOf(
-    ShellMacro("ps jarvis", "ps -ef | grep -E 'jarvis|omniroute|knowledge_hub|kitten|needle' | grep -v grep || echo 'No JARVIS processes running'"),
-    ShellMacro("tail ui.log", "tail -n 30 data/ui.log 2>/dev/null || echo 'data/ui.log not found'"),
-    ShellMacro("tail listener.log", "tail -n 30 voice/runtime/listener.log 2>/dev/null || echo 'listener.log not found'"),
-    ShellMacro("tail services.log", "tail -n 30 data/services.log 2>/dev/null || echo 'services.log not found'"),
-    ShellMacro("check voice", "ls -lh android-arm64/needle whistle.cact 2>&1; grep -E 'JARVIS_TTS|KITTEN' .env 2>/dev/null || true"),
-    ShellMacro("git status", "git status -sb")
-)
-
 @Composable
 fun TerminalLogsScreen(
     uiState: JarvisUiState,
     onSelectFilter: (LogSource?) -> Unit,
     onToggleAutoScroll: () -> Unit,
-    onPullTermuxLogs: () -> Unit,
     onClearLogs: () -> Unit,
-    onRunShellCommand: (String) -> Unit,
-    onStartStack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val theme = uiState.settings.themeId
     val clipboard = LocalClipboardManager.current
     val listState = rememberLazyListState()
-    var shellInput by rememberSaveable { mutableStateOf("") }
 
     val filteredLogs by remember(uiState.logs, uiState.logFilter) {
         derivedStateOf {
@@ -134,12 +119,12 @@ fun TerminalLogsScreen(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "TERMUX LIVE STREAM",
+                    text = "JARVIS EVENT LOG",
                     style = MaterialTheme.typography.titleMedium,
                     color = theme.accent
                 )
                 Text(
-                    text = "${uiState.settings.jarvisDir} · ${filteredLogs.size} lines",
+                    text = "${filteredLogs.size} events · native app activity",
                     style = MaterialTheme.typography.labelSmall,
                     color = InkSecondary,
                     maxLines = 1,
@@ -148,26 +133,6 @@ fun TerminalLogsScreen(
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = onStartStack,
-                    modifier = Modifier.testTag("terminal_start_stack_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.PlayArrow,
-                        contentDescription = stringResource(R.string.action_start_stack),
-                        tint = StatusOnline
-                    )
-                }
-                IconButton(
-                    onClick = onPullTermuxLogs,
-                    modifier = Modifier.testTag("terminal_pull_logs_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Download,
-                        contentDescription = stringResource(R.string.action_tail_logs),
-                        tint = theme.accent
-                    )
-                }
                 IconButton(
                     onClick = onToggleAutoScroll,
                     modifier = Modifier.testTag("terminal_autoscroll_button")
@@ -187,21 +152,13 @@ fun TerminalLogsScreen(
                     },
                     modifier = Modifier.testTag("terminal_copy_logs_button")
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.ContentCopy,
-                        contentDescription = stringResource(R.string.action_copy_logs),
-                        tint = InkSecondary
-                    )
+                    Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.action_copy_logs), tint = InkSecondary)
                 }
                 IconButton(
                     onClick = onClearLogs,
                     modifier = Modifier.testTag("terminal_clear_logs_button")
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.DeleteOutline,
-                        contentDescription = stringResource(R.string.action_clear_logs),
-                        tint = InkSecondary
-                    )
+                    Icon(Icons.Filled.DeleteOutline, contentDescription = stringResource(R.string.action_clear_logs), tint = InkSecondary)
                 }
             }
         }
@@ -281,107 +238,6 @@ fun TerminalLogsScreen(
             }
         }
 
-        // Quick Termux Diagnostic Macros
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            contentPadding = PaddingValues(vertical = 8.dp)
-        ) {
-            items(TERMUX_MACROS) { macro ->
-                Surface(
-                    onClick = { onRunShellCommand(macro.command) },
-                    shape = RoundedCornerShape(8.dp),
-                    color = CarbonSurface,
-                    border = BorderStroke(1.dp, theme.edge),
-                    modifier = Modifier.testTag("macro_${macro.label.replace(" ", "_")}")
-                ) {
-                    Text(
-                        text = "$ ${macro.label}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = theme.replyText,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                }
-            }
-        }
-
-        // Interactive Termux Bash Prompt
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            OutlinedTextField(
-                value = shellInput,
-                onValueChange = { shellInput = it },
-                prefix = {
-                    Text(
-                        text = "$ ",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = theme.accent,
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.terminal_placeholder),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InkMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodySmall.copy(
-                    color = InkPrimary,
-                    fontFamily = JetBrainsMonoFont
-                ),
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = CarbonSurface,
-                    unfocusedContainerColor = CarbonSurface,
-                    focusedBorderColor = theme.accent,
-                    unfocusedBorderColor = theme.edge,
-                    cursorColor = theme.accent
-                ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(
-                    onSend = {
-                        if (shellInput.isNotBlank()) {
-                            onRunShellCommand(shellInput)
-                            shellInput = ""
-                        }
-                    }
-                ),
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("terminal_shell_input")
-            )
-
-            Surface(
-                onClick = {
-                    if (shellInput.isNotBlank()) {
-                        onRunShellCommand(shellInput)
-                        shellInput = ""
-                    }
-                },
-                shape = RoundedCornerShape(12.dp),
-                color = CarbonElevated,
-                border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.6f)),
-                modifier = Modifier
-                    .size(50.dp)
-                    .testTag("terminal_shell_run_button")
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = "Execute Termux command",
-                        tint = theme.accent
-                    )
-                }
-            }
-        }
     }
 }
 

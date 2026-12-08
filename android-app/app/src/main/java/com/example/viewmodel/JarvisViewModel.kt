@@ -39,8 +39,6 @@ import com.example.overlay.JarvisBubbleBus
 import com.example.rag.LocalRagKnowledgeHub
 import com.example.rag.RagDocument
 import com.example.rag.RagSearchHit
-import com.example.termux.TermuxBridge
-import com.example.termux.TermuxCommandResult
 import com.example.voice.AndroidSpeechController
 import com.example.voice.JarvisAudioRecorder
 import com.example.voice.JarvisTtsController
@@ -149,7 +147,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     private val settingsRepo = JarvisSettingsRepository(application)
     private val secretStore = ProviderSecretStore(application)
-    private val termuxBridge = TermuxBridge(application)
     private val localClient = JarvisLocalClient()
     private val providerClient = JarvisProviderClient()
     private val audioRecorder = JarvisAudioRecorder()
@@ -762,13 +759,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun saveCodingTemplate(template: String) {
-        viewModelScope.launch {
-            settingsRepo.updateCodingTemplate(template)
-            appendLog(LogSource.TERMUX, LogLevel.SUCCESS, "Coding CLI template -> $template")
-        }
-    }
-
     fun selectTheme(theme: JarvisThemeId) {
         viewModelScope.launch {
             settingsRepo.updateTheme(theme)
@@ -929,15 +919,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun saveEndpoints(jarvisDir: String, webPort: Int, bridgePort: Int) {
-        viewModelScope.launch {
-            settingsRepo.updateEndpoints(jarvisDir, webPort, bridgePort)
-            localClient.clearToken()
-            appendLog(LogSource.TERMUX, LogLevel.SUCCESS, "Saved Termux coding workspace: $jarvisDir (:$webPort / :$bridgePort)")
-            refreshHealth(silent = false)
-        }
-    }
-
     fun updateToggles(
         autoSpeakReplies: Boolean? = null,
         stripWakeWord: Boolean? = null,
@@ -966,75 +947,28 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val s = _uiState.value.settings
             val groqKeys = secretStore.currentKeys().groqKeyCount
-            val termuxInstalled = termuxBridge.isTermuxInstalled()
-            val termuxApiInstalled = termuxBridge.isTermuxApiInstalled()
             val localPort = extractLocalPort(s.localBaseUrl, 11434)
             val omniPort = extractLocalPort(s.omniRouteBaseUrl, 20128)
             val localAiUp = localPort != null && localClient.probeTcpPort(localPort)
             val omniUp = omniPort != null && localClient.probeTcpPort(omniPort)
-            val webOnline = localClient.probeTcpPort(s.webPort)
-            val bridgeHealth = localClient.checkBridgeHealth(s.bridgePort)
 
             _uiState.update { cur ->
                 cur.copy(
                     health = cur.health.copy(
-                        termuxInstalled = termuxInstalled,
-                        termuxApiInstalled = termuxApiInstalled,
                         groqKeyCount = groqKeys,
                         localAiOnline = localAiUp,
                         omniRouteOnline = omniUp,
-                        webServerOnline = webOnline,
-                        httpBridgeOnline = bridgeHealth.isSuccess,
+                        knowledgeHubOnline = true,
                         lastCheckedMs = System.currentTimeMillis()
                     )
                 )
             }
 
             if (!silent) {
-                val summary = "AI=${s.aiProvider.envKey.uppercase()} (GroqKeys=$groqKeys, LocalAI=${if (localAiUp) "UP" else "OFF"}, Omni=${if (omniUp) "UP" else "OFF"}) | " +
-                    "Termux Coding=${if (termuxInstalled) "READY" else "NOT INSTALLED"}"
+                val summary = "Native AI=${s.aiProvider.envKey.uppercase()} (GroqKeys=$groqKeys, LocalAI=${if (localAiUp) "UP" else "OFF"}, OmniRoute=${if (omniUp) "UP" else "OFF"})"
                 appendLog(LogSource.SERVICES, LogLevel.SUCCESS, summary)
             }
         }
-    }
-
-    fun startJarvisStack() {
-        viewModelScope.launch {
-            val s = _uiState.value.settings
-            appendLog(LogSource.TERMUX, LogLevel.INFO, "Starting optional Termux coding bridge in ${s.jarvisDir}...")
-            _uiState.update { it.copy(presenceState = JarvisPresenceState.THINKING, isBusy = true) }
-            val res = termuxBridge.startJarvisStack(s.jarvisDir, s.webPort, s.bridgePort)
-            _uiState.update { it.copy(isBusy = false, presenceState = JarvisPresenceState.STANDBY) }
-
-            res.onSuccess { cmd ->
-                logTermuxCommandResult(cmd, "startJarvisStack")
-                delay(1_000L)
-                refreshHealth(silent = false)
-            }.onFailure { err ->
-                appendLog(LogSource.TERMUX, LogLevel.ERROR, err.message ?: "Failed to start Termux coding bridge")
-                _uiState.update { it.copy(statusBanner = err.message) }
-            }
-        }
-    }
-
-    fun launchInteractiveTermuxUi() {
-        viewModelScope.launch {
-            val dir = _uiState.value.settings.jarvisDir
-            appendLog(LogSource.TERMUX, LogLevel.INFO, "Opening Termux session in $dir")
-            termuxBridge.launchInteractiveJarvisUi(dir).onFailure { err ->
-                appendLog(LogSource.TERMUX, LogLevel.ERROR, err.message ?: "Cannot open Termux")
-                _uiState.update { it.copy(statusBanner = err.message) }
-            }
-        }
-    }
-
-    fun openTermux() {
-        termuxBridge.openTermuxApp()
-            .onSuccess { appendLog(LogSource.TERMUX, LogLevel.INFO, "Opened Termux app.") }
-            .onFailure { err ->
-                appendLog(LogSource.TERMUX, LogLevel.ERROR, err.message ?: "Termux not installed")
-                _uiState.update { it.copy(statusBanner = err.message) }
-            }
     }
 
     fun sendCommand(rawInput: String, fromVoice: Boolean = false) {
@@ -1196,18 +1130,11 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 return@launch
             }
 
-            // 4. ONLY coding/shell/git/repository tasks route to Termux!
+            // 4. All requests, including coding requests, use the selected native AI provider.
+            //    This app does not execute shell commands or require an external terminal runtime.
             val isCodingTask = CodingTaskClassifier.isCodingOrTermuxTask(processed)
-            if (isCodingTask) {
-                val termuxCommand = CodingTaskClassifier.stripExplicitPrefix(processed)
-                val handledByTermux = dispatchCodingTaskToTermux(termuxCommand, startMs, fromVoice)
-                if (handledByTermux) return@launch
-            }
-
-            // 5. All non-coding requests (or coding fallback if Termux isn't installed) run
-            //    natively using the exact Termux AI provider stack (Groq / Local / OmniRoute / Custom)
-            //    with automatic Local RAG grounding and zero Termux dependency!
-            runNativeAiProvider(processed, isCodingFallback = isCodingTask, startMs = startMs, fromVoice = fromVoice)
+            val nativePrompt = if (isCodingTask) CodingTaskClassifier.stripExplicitPrefix(processed) else processed
+            runNativeAiProvider(nativePrompt, isCodingFallback = isCodingTask, startMs = startMs, fromVoice = fromVoice)
         }
     }
 
@@ -1307,103 +1234,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /**
-     * Termux is connected ONLY for coding tasks:
-     * 1) Direct shell/git/python/build commands -> Termux bash in `jarvisDir`
-     * 2) Coding agent requests -> `JARVIS_CODING_COMMAND` (`claude -p {prompt}` / `codex`)
-     *    or `jarvis_http_bridge.py` / `jarvis_bridge.py` if configured.
-     */
-    private suspend fun dispatchCodingTaskToTermux(command: String, startMs: Long, fromVoice: Boolean): Boolean {
-        val s = _uiState.value.settings
-        if (!termuxBridge.isTermuxInstalled()) {
-            appendLog(
-                LogSource.TERMUX,
-                LogLevel.WARN,
-                "Coding task detected, but Termux is not installed — answering with standalone AI provider."
-            )
-            return false
-        }
-
-        appendLog(LogSource.TERMUX, LogLevel.INFO, "Coding task -> Termux (${s.jarvisDir})")
-
-        // 1) Direct shell commands (git, python, pytest, gradle, ls, etc.)
-        if (isDirectShellCommand(command)) {
-            appendLog(LogSource.TERMUX, LogLevel.INFO, "$ $command")
-            val res = termuxBridge.runBash(
-                script = command,
-                workdir = s.jarvisDir,
-                label = "Coding Shell",
-                background = true,
-                awaitResult = true,
-                timeoutMs = 40_000L
-            )
-            val latency = System.currentTimeMillis() - startMs
-            _uiState.update { it.copy(isBusy = false, presenceState = JarvisPresenceState.STANDBY) }
-            res.onSuccess { cmd ->
-                logTermuxCommandResult(cmd, command)
-                val out = buildString {
-                    if (!cmd?.stdout.isNullOrBlank()) append(cmd!!.stdout.trim())
-                    if (!cmd?.stderr.isNullOrBlank()) {
-                        if (isNotEmpty()) append("\n")
-                        append(cmd!!.stderr.trim())
-                    }
-                }.ifBlank { "Command exited with code ${cmd?.exitCode ?: 0}." }
-                appendAssistantReply(out, "termux:shell", latency)
-                val spoken = if (cmd?.isSuccess == true) "Coding shell command completed." else "The shell command returned an error."
-                finishVoiceTurn(spoken, fromVoice = fromVoice)
-            }.onFailure { err ->
-                appendLog(LogSource.TERMUX, LogLevel.ERROR, err.message ?: "Termux coding shell failed")
-                appendSystemNote("Termux coding error: ${err.message}")
-                finishVoiceTurn(null, fromVoice = false)
-            }
-            return true
-        }
-
-        // 2) Coding Agent CLI (exact `JARVIS_CODING_COMMAND` from .env.example: e.g. `claude -p {prompt}`)
-        if (s.codingCommandTemplate.isNotBlank()) {
-            appendLog(LogSource.TERMUX, LogLevel.INFO, "Running coding agent: ${s.codingCommandTemplate}")
-            val agentRes = termuxBridge.runCodingAgent(s.jarvisDir, s.codingCommandTemplate, command)
-            val latency = System.currentTimeMillis() - startMs
-            val cmd = agentRes.getOrNull()
-            if (agentRes.isSuccess && cmd != null && cmd.isSuccess && cmd.stdout.isNotBlank()) {
-                logTermuxCommandResult(cmd, "coding-agent")
-                _uiState.update { it.copy(isBusy = false, presenceState = JarvisPresenceState.STANDBY) }
-                val out = cmd.stdout.trim()
-                appendAssistantReply(out, "termux:coding", latency)
-                finishVoiceTurn("Coding task completed in Termux.", fromVoice = fromVoice)
-                return true
-            }
-        }
-
-        // 3) Fallback to jarvis_bridge.py in Termux if installed
-        val cliRes = termuxBridge.dispatchViaJarvisBridge(s.jarvisDir, command)
-        val latency = System.currentTimeMillis() - startMs
-        val cliCmd = cliRes.getOrNull()
-        if (cliRes.isSuccess && cliCmd != null && cliCmd.isSuccess && cliCmd.stdout.isNotBlank()) {
-            logTermuxCommandResult(cliCmd, "jarvis_bridge.py")
-            _uiState.update { it.copy(isBusy = false, presenceState = JarvisPresenceState.STANDBY) }
-            val out = cliCmd.stdout.trim()
-            appendAssistantReply(out, "termux:coding", latency)
-            finishVoiceTurn(out, fromVoice = fromVoice)
-            return true
-        }
-
-        appendLog(
-            LogSource.TERMUX,
-            LogLevel.WARN,
-            "Termux coding CLI unavailable — falling back to standalone AI provider."
-        )
-        return false
-    }
-
-    private fun isDirectShellCommand(cmd: String): Boolean {
-        val lower = cmd.lowercase(Locale.US)
-        return listOf(
-            "git ", "ls", "pwd", "cat ", "grep ", "find ", "ps ", "python ", "python3 ",
-            "pytest", "pip ", "pkg ", "npm ", "node ", "gradle ", "tail ", "head ", "curl ", "bash ", "sh "
-        ).any { lower == it.trim() || lower.startsWith(it) }
-    }
-
-    /**
      * Runs the user's configured AI provider natively on Android (ZERO bundled developer credentials):
      *   1) Selected provider: Groq, Local AI, OmniRoute, or Custom OpenAI-compatible.
      *   2) Matches `JARVIS_AI_FALLBACK_PROVIDER=local` if Groq fails and Local AI is reachable.
@@ -1431,7 +1261,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             }
             append(prompt)
             if (isCodingFallback) {
-                append("\n(Note: Termux coding runtime is not connected right now, so provide the exact code or commands clearly.)")
+                append("\n(Note: This Android app does not execute shell commands. Provide complete code and required commands clearly, without claiming to have run them.)")
             }
         }
 
@@ -2197,54 +2027,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     fun clearWhatsAppActivity() {
         WhatsAppAutoReplyBus.clearActivity()
-    }
-
-    fun runTermuxCommand(shellCommand: String) {
-        val cmd = shellCommand.trim()
-        if (cmd.isEmpty()) return
-        val dir = _uiState.value.settings.jarvisDir
-        appendLog(LogSource.TERMUX, LogLevel.INFO, "$ $cmd")
-        viewModelScope.launch {
-            termuxBridge.runBash(
-                script = cmd,
-                workdir = dir,
-                label = "Coding Shell",
-                background = true,
-                awaitResult = true,
-                timeoutMs = 30_000L
-            ).onSuccess { res ->
-                logTermuxCommandResult(res, cmd)
-            }.onFailure { err ->
-                appendLog(LogSource.TERMUX, LogLevel.ERROR, err.message ?: "Termux coding command failed")
-                _uiState.update { it.copy(statusBanner = err.message) }
-            }
-        }
-    }
-
-    fun pullTermuxLogs() {
-        val dir = _uiState.value.settings.jarvisDir
-        viewModelScope.launch {
-            appendLog(LogSource.TERMUX, LogLevel.INFO, "Tailing Termux coding logs in $dir...")
-            termuxBridge.pullTermuxLogTail(dir, lines = 25)
-                .onSuccess { res -> logTermuxCommandResult(res, "tail logs") }
-                .onFailure { err -> appendLog(LogSource.TERMUX, LogLevel.ERROR, err.message ?: "Log tail failed") }
-        }
-    }
-
-    private fun logTermuxCommandResult(result: TermuxCommandResult?, contextLabel: String) {
-        if (result == null) return
-        result.stdout.lineSequence().map { it.trimEnd() }.filter { it.isNotEmpty() }.forEach { line ->
-            appendLog(LogSource.TERMUX, LogLevel.STDOUT, line)
-        }
-        result.stderr.lineSequence().map { it.trimEnd() }.filter { it.isNotEmpty() }.forEach { line ->
-            appendLog(LogSource.TERMUX, LogLevel.STDERR, line)
-        }
-        if (!result.internalErrorMessage.isNullOrBlank()) {
-            appendLog(LogSource.TERMUX, LogLevel.ERROR, "Termux internal error: ${result.internalErrorMessage}")
-        }
-        if (result.exitCode != 0) {
-            appendLog(LogSource.TERMUX, LogLevel.WARN, "$contextLabel exited with code ${result.exitCode}")
-        }
     }
 
     private fun appendAssistantReply(text: String, transport: String, latencyMs: Long) {
