@@ -32,7 +32,8 @@ Java_com_example_whatsapp_EmbeddedBaileysRuntime_startNodeNative(
     jobject /* instance */,
     jobjectArray arguments,
     jstring working_directory,
-    jstring log_path) {
+    jstring log_path,
+    jstring bridge_token) {
     try {
         const jsize argc = env->GetArrayLength(arguments);
         if (argc < 2) {
@@ -41,11 +42,13 @@ Java_com_example_whatsapp_EmbeddedBaileysRuntime_startNodeNative(
 
         const std::string cwd = read_string(env, working_directory);
         const std::string logs = read_string(env, log_path);
+        const std::string token = read_string(env, bridge_token);
         if (chdir(cwd.c_str()) != 0) {
             throw std::runtime_error("Could not enter private WhatsApp runtime directory.");
         }
         setenv("HOME", cwd.c_str(), 1);
         setenv("NODE_ENV", "production", 1);
+        setenv("JARVIS_BAILEYS_TOKEN", token.c_str(), 1);
 
         std::vector<std::string> values;
         values.reserve(static_cast<size_t>(argc));
