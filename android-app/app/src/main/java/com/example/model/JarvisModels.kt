@@ -403,8 +403,11 @@ enum class TtsProvider(
     );
 
     companion object {
-        fun fromEnv(value: String?): TtsProvider =
-            entries.firstOrNull { it.envKey.equals(value?.trim(), ignoreCase = true) } ?: EDGE_NEURAL
+        fun fromEnv(value: String?): TtsProvider {
+            val saved = entries.firstOrNull { it.envKey.equals(value?.trim(), ignoreCase = true) }
+            // Phonon requires an external HTTP daemon; migrate saved selections to offline Android TTS.
+            return if (saved == PHONON) ANDROID_NEURAL else saved ?: EDGE_NEURAL
+        }
     }
 }
 
@@ -529,7 +532,7 @@ data class JarvisSettings(
     val sherpaVoice: String = "alan",
     val piperVoice: String = "en_GB-alan-medium",
     val phononVoice: String = "edwin",
-    val phononBaseUrl: String = "http://127.0.0.1:21342",
+    val phononBaseUrl: String = "",
     val nativeVoiceName: String = "",
     val sttEngine: SttEngine = SttEngine.ANDROID_LIVE,
     val themeId: JarvisThemeId = JarvisThemeId.EMERALD,
