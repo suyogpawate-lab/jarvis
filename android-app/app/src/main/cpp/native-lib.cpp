@@ -1,6 +1,5 @@
 #include <android/log.h>
 #include <jni.h>
-#include <unistd.h>
 
 #include <cstdlib>
 #include <string>
@@ -43,9 +42,6 @@ Java_com_example_whatsapp_EmbeddedBaileysRuntime_startNodeNative(
         const std::string cwd = read_string(env, working_directory);
         const std::string logs = read_string(env, log_path);
         const std::string token = read_string(env, bridge_token);
-        if (chdir(cwd.c_str()) != 0) {
-            throw std::runtime_error("Could not enter private WhatsApp runtime directory.");
-        }
         setenv("HOME", cwd.c_str(), 1);
         setenv("NODE_ENV", "production", 1);
         setenv("JARVIS_BAILEYS_TOKEN", token.c_str(), 1);
