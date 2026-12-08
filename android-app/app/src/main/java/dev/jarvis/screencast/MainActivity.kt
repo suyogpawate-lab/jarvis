@@ -38,7 +38,7 @@ class MainActivity : Activity() {
                 "2. Enable J.A.R.V.I.S. in Android calling-account settings.\n" +
                 "3. Keep your SIM selected as the default outgoing account. Do NOT select J.A.R.V.I.S. as SIM call manager.\n" +
                 "4. Create the JARVIS Phone contact and allow contacts access.\n\n" +
-                "Local audio bridge: 127.0.0.1:21344"
+                "Call audio: native Android microphone, local transcription, configured AI provider, and Android Text-to-Speech."
             textSize = 16f
             setPadding(0, 0, 0, 24)
         }
