@@ -283,8 +283,8 @@ enum class JarvisThemeId(
 }
 
 /**
- * Exact selectable AI providers matching suyogpawate-lab/jarvis `agents/ai_provider.py`
- * (`JARVIS_AI_PROVIDER`: groq, local, omniroute, custom) running natively in Android without Termux.
+ * AI provider identifiers retained for settings migration. The Android UI exposes
+ * Groq and OmniRoute; legacy local/custom selections are normalized to Groq.
  */
 enum class JarvisAiProvider(
     val envKey: String,
