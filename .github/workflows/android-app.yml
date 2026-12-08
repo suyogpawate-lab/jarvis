@@ -79,11 +79,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ! gh release view android-latest >/dev/null 2>&1; then
+          if ! gh release view android-latest --repo suyogpawate-lab/jarvis >/dev/null 2>&1; then
             gh release create android-latest \
+              --repo suyogpawate-lab/jarvis \
               --target main \
               --title "JARVIS Android APK" \
               --notes "Standalone ARM64 Android APK for Android 10+. Built from the archived Android source branch with checksum-pinned Mirage model/runtime assets."
           fi
-          gh release upload android-latest "$GITHUB_WORKSPACE/JARVIS.apk" --clobber
+          gh release upload android-latest "$GITHUB_WORKSPACE/JARVIS.apk" --repo suyogpawate-lab/jarvis --clobber
           echo "Direct download: https://github.com/suyogpawate-lab/jarvis/releases/download/android-latest/JARVIS.apk"
