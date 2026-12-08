@@ -31,8 +31,8 @@ enum class WhatsAppTransportMode(
 ) {
     AUTO_NATIVE(
         key = "native",
-        displayName = "On-Device Direct",
-        summary = "Automatic zero-server replies directly via Android WhatsApp RemoteInput"
+        displayName = "Embedded Baileys (Private)",
+        summary = "Baileys linked-device session runs inside JARVIS; no Termux or external bridge"
     ),
     BAILEYS_BRIDGE(
         key = "baileys",
