@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.ai.CodingTaskClassifier
 import com.example.ai.JarvisProviderClient
 import com.example.automation.AndroidAutomationExecutor
+import com.example.automation.AccessibilityControlExecutor
 import com.example.automation.AutomationOutcome
 import com.example.data.JarvisSettingsRepository
 import com.example.data.ProviderApiKeys
@@ -154,6 +155,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     private val whistleNeedle = WhistleNeedleSttEngine(application)
     private val androidSpeech = AndroidSpeechController(application)
     private val automationExecutor = AndroidAutomationExecutor(application)
+    private val accessibilityControl = AccessibilityControlExecutor()
     private val ttsModelManager = TtsModelManager(application)
     private val ragHub = LocalRagKnowledgeHub(application)
     private val connectorsEngine = AppConnectorsEngine(secretStore)
@@ -1125,6 +1127,32 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 }
 
                 AutomationOutcome.NotMatched -> Unit
+            }
+
+            // 3a. Explicit local screen control through the enabled AccessibilityService.
+            val screenControlResult = accessibilityControl.tryHandle(processed)
+            if (screenControlResult != null) {
+                val latency = System.currentTimeMillis() - startMs
+                val reply = screenControlResult.getOrElse { error ->
+                    val detail = error.message ?: "Screen control failed."
+                    if (detail.contains("connect", ignoreCase = true) ||
+                        detail.contains("refused", ignoreCase = true) ||
+                        detail.contains("timed out", ignoreCase = true)
+                    ) {
+                        "Screen control is not connected. Open JARVIS Device Controls → Enable screen control, then enable J.A.R.V.I.S. in Android Accessibility settings."
+                    } else {
+                        "Screen control failed: $detail"
+                    }
+                }
+                _uiState.update { it.copy(isBusy = false, presenceState = JarvisPresenceState.STANDBY) }
+                appendLog(
+                    LogSource.AUTOMATION,
+                    if (screenControlResult.isSuccess) LogLevel.SUCCESS else LogLevel.WARN,
+                    reply.take(500)
+                )
+                appendAssistantReply(reply, "android:screen-control", latency)
+                finishVoiceTurn(reply, fromVoice = fromVoice)
+                return@launch
             }
 
             // 3b. Official Host-Pinned App Connectors (Gmail, GitHub, Reddit, YouTube, Meta, LinkedIn — no Termux)
