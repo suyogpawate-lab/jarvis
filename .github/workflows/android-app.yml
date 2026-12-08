@@ -1,4 +1,4 @@
-name: Build and publish standalone JARVIS Android APK (com.jarvis)
+name: Build and publish Android 10-compatible JARVIS standalone APK
 
 on:
   push:
@@ -67,12 +67,21 @@ jobs:
           sha256sum source/android-app/app/src/main/assets/mirage/mirage.cact
           readelf -h source/android-app/app/src/main/assets/mirage/mirage_worker | grep AArch64
 
-      - name: Build standalone APK
+      - name: Build and validate standalone APK
         working-directory: source/android-app
         run: |
+          set -euo pipefail
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace :app:assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/JARVIS.apk"
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | tee "$GITHUB_WORKSPACE/apk-badging.txt"
+          grep -F "package: name='com.suyogpawate.jarvis.standalone' versionCode='4'" "$GITHUB_WORKSPACE/apk-badging.txt"
+          grep -F "sdkVersion:'29'" "$GITHUB_WORKSPACE/apk-badging.txt"
+          grep -F "targetSdkVersion:'35'" "$GITHUB_WORKSPACE/apk-badging.txt"
+          cp "$APK" "$GITHUB_WORKSPACE/JARVIS.apk"
           sha256sum "$GITHUB_WORKSPACE/JARVIS.apk"
 
       - name: Publish one-click APK release asset
