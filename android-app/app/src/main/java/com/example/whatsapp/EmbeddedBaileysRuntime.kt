@@ -1,9 +1,12 @@
 package com.example.whatsapp
 
 import android.content.Context
+import android.util.Base64
 import android.util.Log
 import java.io.File
+import java.security.SecureRandom
 import java.util.concurrent.Executors
+import com.example.data.ProviderSecretStore
 import java.util.zip.ZipInputStream
 
 /**
@@ -28,7 +31,8 @@ internal object EmbeddedBaileysRuntime {
     private external fun startNodeNative(
         arguments: Array<String>,
         workingDirectory: String,
-        logPath: String
+        logPath: String,
+        bridgeToken: String
     ): Int
 
     fun start(context: Context): Result<Unit> = synchronized(lock) {
@@ -39,6 +43,16 @@ internal object EmbeddedBaileysRuntime {
             val app = context.applicationContext
             val root = File(app.filesDir, "whatsapp-runtime")
             installBundle(app, root)
+
+            val secrets = ProviderSecretStore(app)
+            val bridgeToken = secrets.getBaileysBridgeToken().ifBlank {
+                val bytes = ByteArray(32)
+                SecureRandom().nextBytes(bytes)
+                Base64.encodeToString(
+                    bytes,
+                    Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+                ).also(secrets::saveBaileysBridgeToken)
+            }
 
             // Load libnode before the JNI shim which links against it.
             System.loadLibrary("node")
@@ -59,7 +73,8 @@ internal object EmbeddedBaileysRuntime {
                     val rc = startNodeNative(
                         arrayOf("node", bridge.absolutePath),
                         root.absolutePath,
-                        File(root, "node-runtime.log").absolutePath
+                        File(root, "node-runtime.log").absolutePath,
+                        bridgeToken
                     )
                     if (rc != 0) {
                         runtimeFailure = "Embedded Node runtime exited with code $rc. Restart JARVIS to retry."
