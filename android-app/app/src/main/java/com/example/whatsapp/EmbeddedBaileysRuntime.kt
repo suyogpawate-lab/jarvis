@@ -31,8 +31,7 @@ internal object EmbeddedBaileysRuntime {
     private external fun startNodeNative(
         arguments: Array<String>,
         workingDirectory: String,
-        logPath: String,
-        bridgeToken: String
+        logPath: String
     ): Int
 
     fun start(context: Context): Result<Unit> = synchronized(lock) {
@@ -71,10 +70,9 @@ internal object EmbeddedBaileysRuntime {
             runner.execute {
                 try {
                     val rc = startNodeNative(
-                        arrayOf("node", bridge.absolutePath),
+                        arrayOf("node", bridge.absolutePath, bridgeToken),
                         root.absolutePath,
-                        File(root, "node-runtime.log").absolutePath,
-                        bridgeToken
+                        File(root, "node-runtime.log").absolutePath
                     )
                     if (rc != 0) {
                         runtimeFailure = "Embedded Node runtime exited with code $rc. Restart JARVIS to retry."
