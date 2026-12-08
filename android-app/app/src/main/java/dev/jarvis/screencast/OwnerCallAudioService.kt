@@ -244,6 +244,7 @@ class OwnerCallAudioService : Service() {
         } catch (error: Throwable) {
             if (running.get()) {
                 android.util.Log.e("JARVIS-CALL", "Native call assistant stopped.", error)
+                JarvisConnectionService.onAudioFailed(JarvisConnectionService.activeConnection)
                 updateNotification(error.message ?: "Call assistant stopped")
             }
         } finally {
