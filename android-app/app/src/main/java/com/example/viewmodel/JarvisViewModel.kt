@@ -314,8 +314,8 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
         if (initialWaConfig.enabled &&
-            initialWaConfig.transportMode != WhatsAppTransportMode.AUTO_NATIVE &&
-            initialWaConfig.baileysBridgeUrl.isNotBlank()
+            (initialWaConfig.transportMode == WhatsAppTransportMode.AUTO_NATIVE ||
+                initialWaConfig.baileysBridgeUrl.isNotBlank())
         ) {
             runCatching { JarvisWhatsAppBridgeService.start(application) }
         }
@@ -1833,10 +1833,12 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         val app = getApplication<Application>()
         WhatsAppAutoReplyBus.updateConfig(app, transform)
         val cfg = WhatsAppAutoReplyBus.configFlow.value
-        if (cfg.transportMode == WhatsAppTransportMode.AUTO_NATIVE) {
-            JarvisWhatsAppBridgeService.stop(app)
-        } else if (cfg.enabled && cfg.baileysBridgeUrl.isNotBlank()) {
+        if (cfg.enabled &&
+            (cfg.transportMode == WhatsAppTransportMode.AUTO_NATIVE || cfg.baileysBridgeUrl.isNotBlank())
+        ) {
             runCatching { JarvisWhatsAppBridgeService.start(app) }
+        } else {
+            JarvisWhatsAppBridgeService.stop(app)
         }
     }
 
@@ -1854,15 +1856,19 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     fun startBaileysBridge() {
         val app = getApplication<Application>()
         val cfg = WhatsAppAutoReplyBus.configFlow.value
-        val validRes = runCatching { baileysClient.validateBridgeUrl(cfg.baileysBridgeUrl) }
-        validRes.onFailure { err ->
-            val msg = err.message ?: "Enter a valid Baileys Bridge URL."
-            WhatsAppAutoReplyBus.updateBaileysStatus { it.copy(statusMessage = msg) }
-            _uiState.update { it.copy(statusBanner = msg) }
-            return
-        }
-        if (cfg.transportMode == WhatsAppTransportMode.AUTO_NATIVE) {
-            WhatsAppAutoReplyBus.updateConfig(app) { it.copy(transportMode = WhatsAppTransportMode.BAILEYS_BRIDGE) }
+        val useEmbedded = cfg.transportMode == WhatsAppTransportMode.AUTO_NATIVE &&
+            cfg.baileysBridgeUrl.isBlank()
+        if (!useEmbedded) {
+            val validRes = runCatching { baileysClient.validateBridgeUrl(cfg.baileysBridgeUrl) }
+            validRes.onFailure { err ->
+                val msg = err.message ?: "Enter a valid Baileys Bridge URL."
+                WhatsAppAutoReplyBus.updateBaileysStatus { it.copy(statusMessage = msg) }
+                _uiState.update { it.copy(statusBanner = msg) }
+                return
+            }
+            if (cfg.transportMode == WhatsAppTransportMode.AUTO_NATIVE) {
+                WhatsAppAutoReplyBus.updateConfig(app) { it.copy(transportMode = WhatsAppTransportMode.BAILEYS_BRIDGE) }
+            }
         }
         runCatching {
             JarvisWhatsAppBridgeService.start(app)
