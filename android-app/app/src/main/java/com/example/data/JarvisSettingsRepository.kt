@@ -80,7 +80,7 @@ class JarvisSettingsRepository(private val context: Context) {
             sherpaVoice = prefs[Keys.SHERPA_VOICE]?.takeIf { it.isNotBlank() } ?: "alan",
             piperVoice = prefs[Keys.PIPER_VOICE]?.takeIf { it.isNotBlank() } ?: "en_GB-alan-medium",
             phononVoice = prefs[Keys.PHONON_VOICE]?.takeIf { it.isNotBlank() } ?: "edwin",
-            phononBaseUrl = prefs[Keys.PHONON_BASE_URL]?.takeIf { it.isNotBlank() } ?: "http://127.0.0.1:21342",
+            phononBaseUrl = prefs[Keys.PHONON_BASE_URL]?.takeIf { it.isNotBlank() } ?: "",
             nativeVoiceName = prefs[Keys.NATIVE_VOICE] ?: "",
             sttEngine = SttEngine.fromId(prefs[Keys.STT_ENGINE]),
             themeId = JarvisThemeId.fromWire(prefs[Keys.THEME_ID]),
@@ -167,7 +167,7 @@ class JarvisSettingsRepository(private val context: Context) {
     suspend fun updatePhononConfig(voice: String, baseUrl: String) {
         context.jarvisDataStore.edit { prefs ->
             prefs[Keys.PHONON_VOICE] = voice.trim().ifEmpty { "edwin" }
-            prefs[Keys.PHONON_BASE_URL] = baseUrl.trim().trimEnd('/').ifEmpty { "http://127.0.0.1:21342" }
+            prefs[Keys.PHONON_BASE_URL] = baseUrl.trim().trimEnd('/').ifEmpty { "" }
         }
     }
 
