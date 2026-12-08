@@ -8,6 +8,7 @@ import com.example.model.JarvisSettings
 import com.example.model.TtsProvider
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.roundToInt
 
 data class NativeVoiceOption(
     val name: String,
@@ -142,6 +143,7 @@ class JarvisTtsController(
         runCatching { localTts.stop() }
 
         val provider = settings.ttsProvider
+        onnxEngine.setPlaybackParameters(settings.ttsSpeed, settings.ttsPitch)
 
         // Ensure ONNX pack is downloaded on-demand if needed
         if (provider.requiresOnnxPack) {
@@ -172,10 +174,12 @@ class JarvisTtsController(
         val result: Result<Unit> = when (provider) {
             TtsProvider.EDGE_NEURAL -> {
                 val voice = settings.edgeVoiceName.ifBlank { EdgeNeuralTtsClient.DEFAULT_VOICE }
-                onLog("Speaking via Edge Neural TTS ($voice · -20Hz · -6%)", false)
+                onLog("Speaking via Edge Neural TTS ($voice · pitch ${settings.ttsPitch}x · speed ${settings.ttsSpeed}x)", false)
                 edgeClient.speak(
                     text = clean,
                     voiceName = voice,
+                    pitch = edgePitch(settings.ttsPitch),
+                    rate = edgeRate(settings.ttsSpeed),
                     onPlaybackStarted = { onSpeakingChanged(true, "edge:$voice") },
                     onPlaybackFinished = { onSpeakingChanged(false, "edge:$voice") }
                 )
@@ -257,7 +261,7 @@ class JarvisTtsController(
             }
 
             TtsProvider.ANDROID_NEURAL -> {
-                speakLocal(clean, onLog)
+                speakLocal(clean, settings, onLog)
                 Result.success(Unit)
             }
         }
@@ -285,28 +289,46 @@ class JarvisTtsController(
             val edgeRes = edgeClient.speak(
                 text = clean,
                 voiceName = voice,
+                pitch = edgePitch(settings.ttsPitch),
+                rate = edgeRate(settings.ttsSpeed),
                 onPlaybackStarted = { onSpeakingChanged(true, "edge:$voice") },
                 onPlaybackFinished = { onSpeakingChanged(false, "edge:$voice") }
             )
             if (edgeRes.isSuccess) return
         }
-        speakLocal(clean, onLog)
+        speakLocal(clean, settings, onLog)
     }
 
-    private fun speakLocal(text: String, onLog: (String, Boolean) -> Unit) {
+    private fun speakLocal(text: String, settings: JarvisSettings, onLog: (String, Boolean) -> Unit) {
         if (!localReady) {
             onLog("On-device Android TTS engine is still initializing.", true)
             onSpeakingChanged(false, "offline-not-ready")
             return
         }
         val activeName = runCatching { localTts.voice?.name }.getOrNull() ?: "en-GB"
-        onLog("Speaking via offline Android voice ($activeName · pitch 0.85 / rate 0.94)", false)
+        val pitch = (0.85f * settings.ttsPitch).coerceIn(0.5f, 2.0f)
+        val rate = (0.94f * settings.ttsSpeed).coerceIn(0.5f, 2.0f)
+        runCatching {
+            localTts.setPitch(pitch)
+            localTts.setSpeechRate(rate)
+        }
+        onLog("Speaking via offline Android voice ($activeName · pitch ${settings.ttsPitch}x / speed ${settings.ttsSpeed}x)", false)
         val utteranceId = "jarvis_${UUID.randomUUID()}"
         val status = localTts.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
         if (status != TextToSpeech.SUCCESS) {
             onLog("Offline Android TTS speak() failed (code=$status).", true)
             onSpeakingChanged(false, "offline-error")
         }
+    }
+
+    private fun edgeRate(speed: Float): String {
+        val percent = (((speed.coerceIn(0.6f, 1.6f) - 1.0f) * 100f) - 6f).roundToInt()
+        return if (percent > 0) "+${percent}%" else "${percent}%"
+    }
+
+    private fun edgePitch(pitch: Float): String {
+        val hz = (-20f + (pitch.coerceIn(0.6f, 1.6f) - 1.0f) * 100f).roundToInt()
+        return if (hz > 0) "+${hz}Hz" else "${hz}Hz"
     }
 
     fun interrupt(onLog: (String) -> Unit) {

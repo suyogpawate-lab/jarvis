@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.ChatMessage
@@ -36,6 +37,8 @@ class JarvisSettingsRepository(private val context: Context) {
         val CUSTOM_BASE_URL = stringPreferencesKey("custom_base_url")
         val CUSTOM_MODEL = stringPreferencesKey("custom_model")
         val TTS_PROVIDER = stringPreferencesKey("tts_provider")
+        val TTS_SPEED = floatPreferencesKey("tts_speed")
+        val TTS_PITCH = floatPreferencesKey("tts_pitch")
         val EDGE_VOICE = stringPreferencesKey("edge_voice_name")
         val KITTEN_VOICE = stringPreferencesKey("kitten_voice")
         val KOKORO_VOICE = stringPreferencesKey("kokoro_voice")
@@ -69,6 +72,8 @@ class JarvisSettingsRepository(private val context: Context) {
             customBaseUrl = prefs[Keys.CUSTOM_BASE_URL] ?: "",
             customModel = prefs[Keys.CUSTOM_MODEL] ?: "",
             ttsProvider = TtsProvider.fromEnv(prefs[Keys.TTS_PROVIDER]),
+            ttsSpeed = (prefs[Keys.TTS_SPEED] ?: 1.0f).coerceIn(0.6f, 1.6f),
+            ttsPitch = (prefs[Keys.TTS_PITCH] ?: 1.0f).coerceIn(0.6f, 1.6f),
             edgeVoiceName = prefs[Keys.EDGE_VOICE]?.takeIf { it.isNotBlank() } ?: "en-GB-RyanNeural",
             kittenVoice = prefs[Keys.KITTEN_VOICE]?.takeIf { it.isNotBlank() } ?: "otis_en",
             kokoroVoice = prefs[Keys.KOKORO_VOICE]?.takeIf { it.isNotBlank() } ?: "am_eric",
@@ -130,6 +135,13 @@ class JarvisSettingsRepository(private val context: Context) {
 
     suspend fun updateTtsProvider(provider: TtsProvider) {
         context.jarvisDataStore.edit { it[Keys.TTS_PROVIDER] = provider.envKey }
+    }
+
+    suspend fun updateTtsParameters(speed: Float, pitch: Float) {
+        context.jarvisDataStore.edit { prefs ->
+            prefs[Keys.TTS_SPEED] = speed.coerceIn(0.6f, 1.6f)
+            prefs[Keys.TTS_PITCH] = pitch.coerceIn(0.6f, 1.6f)
+        }
     }
 
     suspend fun updateEdgeVoiceName(voiceName: String) {

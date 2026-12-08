@@ -296,6 +296,7 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                         onOpenDeviceControls = { context.startActivity(Intent(context, DeviceControlsActivity::class.java)) },
                         onRefreshHealth = { viewModel.refreshHealth(silent = false) },
                         onSelectTtsProvider = viewModel::selectTtsProvider,
+                        onUpdateTtsParameters = viewModel::updateTtsParameters,
                         onSelectEdgeVoice = viewModel::selectEdgeVoice,
                         onSelectKittenVoice = viewModel::selectKittenVoice,
                         onSelectKokoroVoice = viewModel::selectKokoroVoice,

@@ -8,6 +8,7 @@ import ai.onnxruntime.TensorInfo
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.PlaybackParams
 import com.example.model.TtsProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -67,6 +68,14 @@ class OnnxNeuralTtsEngine(
 
     @Volatile
     private var activeTrack: AudioTrack? = null
+    @Volatile private var playbackSpeed: Float = 1.0f
+    @Volatile private var playbackPitch: Float = 1.0f
+
+    fun setPlaybackParameters(speed: Float, pitch: Float) {
+        playbackSpeed = speed.coerceIn(0.6f, 1.6f)
+        playbackPitch = pitch.coerceIn(0.6f, 1.6f)
+    }
+
 
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
@@ -542,6 +551,11 @@ class OnnxNeuralTtsEngine(
 
         activeTrack = track
         try {
+            track.setPlaybackParams(
+                PlaybackParams()
+                    .setSpeed(playbackSpeed)
+                    .setPitch(playbackPitch)
+            )
             track.play()
             var offset = 0
             val step = 2048

@@ -518,6 +518,8 @@ data class JarvisSettings(
     val customBaseUrl: String = "",
     val customModel: String = "",
     val ttsProvider: TtsProvider = TtsProvider.EDGE_NEURAL,
+    val ttsSpeed: Float = 1.0f,
+    val ttsPitch: Float = 1.0f,
     val edgeVoiceName: String = "en-GB-RyanNeural",
     val kittenVoice: String = "otis_en",
     val kokoroVoice: String = "am_eric",

@@ -784,6 +784,19 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun updateTtsParameters(speed: Float, pitch: Float) {
+        val safeSpeed = speed.coerceIn(0.6f, 1.6f)
+        val safePitch = pitch.coerceIn(0.6f, 1.6f)
+        viewModelScope.launch {
+            settingsRepo.updateTtsParameters(safeSpeed, safePitch)
+            appendLog(
+                LogSource.VOICE_TTS,
+                LogLevel.INFO,
+                "TTS parameters -> speed ${"%.1f".format(java.util.Locale.US, safeSpeed)}x, pitch ${"%.1f".format(java.util.Locale.US, safePitch)}x"
+            )
+        }
+    }
+
     fun selectEdgeVoice(voiceId: String) {
         viewModelScope.launch {
             settingsRepo.updateEdgeVoiceName(voiceId)

@@ -53,6 +53,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -173,6 +174,7 @@ fun EngineConfigScreen(
     onOpenDeviceControls: () -> Unit,
     onRefreshHealth: () -> Unit,
     onSelectTtsProvider: (TtsProvider) -> Unit,
+    onUpdateTtsParameters: (Float, Float) -> Unit,
     onSelectEdgeVoice: (String) -> Unit,
     onSelectKittenVoice: (String) -> Unit,
     onSelectKokoroVoice: (String) -> Unit,
@@ -211,6 +213,8 @@ fun EngineConfigScreen(
     var showApiKey by remember { mutableStateOf(false) }
 
     var phononUrlField by rememberSaveable { mutableStateOf(uiState.settings.phononBaseUrl) }
+    var ttsSpeedField by rememberSaveable { mutableStateOf(uiState.settings.ttsSpeed) }
+    var ttsPitchField by rememberSaveable { mutableStateOf(uiState.settings.ttsPitch) }
 
     LaunchedEffect(
         uiState.settings.groqBaseUrl,
@@ -243,6 +247,11 @@ fun EngineConfigScreen(
 
     LaunchedEffect(uiState.settings.phononBaseUrl) {
         phononUrlField = uiState.settings.phononBaseUrl
+    }
+
+    LaunchedEffect(uiState.settings.ttsSpeed, uiState.settings.ttsPitch) {
+        ttsSpeedField = uiState.settings.ttsSpeed
+        ttsPitchField = uiState.settings.ttsPitch
     }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
@@ -1071,6 +1080,56 @@ fun EngineConfigScreen(
                     }
                 }
 
+                Surface(
+                    color = CarbonElevated.copy(alpha = 0.65f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, theme.edge),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "TTS SPEED · ${"%.1f".format(java.util.Locale.US, ttsSpeedField)}x",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = theme.accent,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Slider(
+                            value = ttsSpeedField,
+                            onValueChange = { ttsSpeedField = it },
+                            valueRange = 0.6f..1.6f,
+                            steps = 9,
+                            onValueChangeFinished = {
+                                onUpdateTtsParameters(ttsSpeedField, ttsPitchField)
+                            },
+                            modifier = Modifier.testTag("tts_speed_slider")
+                        )
+                        Text(
+                            text = "TTS PITCH · ${"%.1f".format(java.util.Locale.US, ttsPitchField)}x",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = theme.accent,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Slider(
+                            value = ttsPitchField,
+                            onValueChange = { ttsPitchField = it },
+                            valueRange = 0.6f..1.6f,
+                            steps = 9,
+                            onValueChangeFinished = {
+                                onUpdateTtsParameters(ttsSpeedField, ttsPitchField)
+                            },
+                            modifier = Modifier.testTag("tts_pitch_slider")
+                        )
+                        Text(
+                            text = "Both settings are saved automatically when you release a slider. They apply to Edge, ONNX and Android system speech.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = InkSecondary
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
                 Spacer(Modifier.height(6.dp))
                 ToggleRow(
                     title = "Auto-speak JARVIS replies",
