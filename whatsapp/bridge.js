@@ -1,4 +1,5 @@
 const http = require("http");
+const WebSocket = require("ws");
 
 const {
   default: makeWASocket,
@@ -14,6 +15,48 @@ const MESSAGE_STORE = "./data/incoming_messages.json";
 let sock = null;
 let connectionState = "starting";
 let lastError = null;
+let latestQr = "";
+let latestPairingCode = "";
+const webSocketClients = new Set();
+
+function currentStatusPayload() {
+  return {
+    type: "status",
+    ok: true,
+    connected: connectionState === "open",
+    state: connectionState,
+    lastError,
+    qr: latestQr,
+    pairingCode: latestPairingCode,
+    port: PORT,
+  };
+}
+
+function broadcastStatus() {
+  const payload = JSON.stringify(currentStatusPayload());
+  for (const client of webSocketClients) {
+    if (client.readyState === WebSocket.OPEN) client.send(payload);
+  }
+}
+
+function broadcastMessage(entry) {
+  const payload = JSON.stringify({
+    type: "message",
+    id: entry.id,
+    jid: entry.chatJid,
+    chatJid: entry.chatJid,
+    chatName: entry.groupName || entry.pushName || String(entry.chatJid || "").split("@")[0],
+    senderName: entry.pushName || String(entry.senderJid || "").split("@")[0],
+    senderJid: entry.senderJid,
+    text: entry.text,
+    isGroup: isGroupJid(entry.chatJid),
+    fromMe: entry.fromMe,
+    timestamp: entry.timestamp,
+  });
+  for (const client of webSocketClients) {
+    if (client.readyState === WebSocket.OPEN) client.send(payload);
+  }
+}
 
 function loadIncomingMessages() {
   try {
@@ -111,6 +154,8 @@ function storeIncomingMessage(message, { historical = false } = {}) {
 
   saveIncomingMessages(trimmed);
 
+  if (!historical && !entry.fromMe) broadcastMessage(entry);
+
   console.log(
     `[WHATSAPP] Incoming message stored: ${entry.pushName || entry.senderJid || entry.chatJid}`
   );
@@ -143,6 +188,8 @@ async function handleUnlinked(qr) {
 
     try {
       const code = await sock.requestPairingCode(PAIR_NUMBER);
+      latestPairingCode = String(code);
+      broadcastStatus();
       const pretty = String(code).match(/.{1,4}/g)?.join("-") || code;
       console.log(`[WHATSAPP] PAIRING CODE: ${pretty}`);
       console.log(
@@ -151,6 +198,9 @@ async function handleUnlinked(qr) {
       );
     } catch (error) {
       pairingRequestedAt = 0;
+      latestPairingCode = "";
+      lastError = error?.message || String(error);
+      broadcastStatus();
       console.error("[WHATSAPP] Could not request a pairing code:", error?.message || error);
     }
     return;
@@ -210,28 +260,37 @@ async function connectWhatsApp() {
 
   sock.ev.on("connection.update", async ({ connection, lastDisconnect, qr }) => {
     if (qr) {
+      latestQr = String(qr);
+      latestPairingCode = "";
+      broadcastStatus();
       await handleUnlinked(qr);
     }
 
     if (connection === "connecting") {
       connectionState = "connecting";
+      broadcastStatus();
       console.log("[WHATSAPP] Connecting...");
     }
 
     if (connection === "open") {
       connectionState = "open";
+      latestQr = "";
+      latestPairingCode = "";
       lastError = null;
+      broadcastStatus();
       console.log("[WHATSAPP] Connected.");
     }
 
     if (connection === "close") {
       connectionState = "closed";
+      broadcastStatus();
 
       const statusCode =
         lastDisconnect?.error?.output?.statusCode;
 
       if (statusCode === DisconnectReason.loggedOut) {
         lastError = "WhatsApp session is logged out.";
+        broadcastStatus();
         console.error("[WHATSAPP] Logged out. Auth was not deleted.");
         return;
       }
@@ -315,13 +374,47 @@ function readBody(req, maxBytes = 1024 * 1024) {
 const server = http.createServer(async (req, res) => {
   try {
     if (req.method === "GET" && req.url === "/status") {
-      return sendJson(res, 200, {
-        ok: true,
-        connected: connectionState === "open",
-        state: connectionState,
-        lastError,
-        port: PORT,
-      });
+      return sendJson(res, 200, currentStatusPayload());
+    }
+
+    if (req.method === "POST" && req.url === "/pair") {
+      if (!sock || connectionState !== "open" && connectionState !== "connecting") {
+        return sendJson(res, 503, { ok: false, error: "WhatsApp socket is not ready for pairing." });
+      }
+      const raw = await readBody(req);
+      const data = JSON.parse(raw || "{}");
+      const phone = String(data.phone || data.phoneNumber || "").replace(/\D/g, "");
+      if (phone.length < 8 || phone.length > 16) {
+        return sendJson(res, 400, { ok: false, error: "Provide a phone number with country code." });
+      }
+      try {
+        pairingRequestedAt = Date.now();
+        const code = await sock.requestPairingCode(phone);
+        latestPairingCode = String(code);
+        latestQr = "";
+        lastError = null;
+        broadcastStatus();
+        return sendJson(res, 200, { ok: true, pairingCode: latestPairingCode });
+      } catch (error) {
+        pairingRequestedAt = 0;
+        lastError = error?.message || String(error);
+        broadcastStatus();
+        return sendJson(res, 500, { ok: false, error: lastError });
+      }
+    }
+
+    if (req.method === "GET" && req.url === "/groups") {
+      if (!sock || connectionState !== "open") {
+        return sendJson(res, 503, { ok: false, error: "WhatsApp is not connected." });
+      }
+      const groups = await sock.groupFetchAllParticipating();
+      const items = Object.entries(groups || {}).map(([jid, group]) => ({
+        jid,
+        subject: group?.subject || jid,
+        name: group?.subject || jid,
+        isGroup: true,
+      }));
+      return sendJson(res, 200, { ok: true, groups: items });
     }
 
     if (req.method === "GET" && req.url.startsWith("/messages")) {
@@ -604,6 +697,32 @@ const server = http.createServer(async (req, res) => {
       error: error.message || String(error),
     });
   }
+});
+
+const webSocketServer = new WebSocket.Server({ noServer: true });
+
+server.on("upgrade", (request, socket, head) => {
+  let pathname = "";
+  try {
+    pathname = new URL(request.url || "/", `http://${HOST}:${PORT}`).pathname;
+  } catch (_) {
+    socket.destroy();
+    return;
+  }
+  if (pathname !== "/ws") {
+    socket.destroy();
+    return;
+  }
+  webSocketServer.handleUpgrade(request, socket, head, client => {
+    webSocketServer.emit("connection", client, request);
+  });
+});
+
+webSocketServer.on("connection", client => {
+  webSocketClients.add(client);
+  client.send(JSON.stringify(currentStatusPayload()));
+  client.on("close", () => webSocketClients.delete(client));
+  client.on("error", () => webSocketClients.delete(client));
 });
 
 server.listen(PORT, HOST, () => {
