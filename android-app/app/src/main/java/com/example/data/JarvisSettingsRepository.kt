@@ -66,7 +66,7 @@ class JarvisSettingsRepository(private val context: Context) {
             groqModel = prefs[Keys.GROQ_MODEL]?.takeIf { it.isNotBlank() } ?: "openai/gpt-oss-120b",
             localBaseUrl = prefs[Keys.LOCAL_BASE_URL]?.takeIf { it.isNotBlank() } ?: "http://127.0.0.1:11434/v1",
             localModel = prefs[Keys.LOCAL_MODEL]?.takeIf { it.isNotBlank() } ?: "jarvis-lfm",
-            omniRouteBaseUrl = prefs[Keys.OMNIROUTE_BASE_URL]?.takeIf { it.isNotBlank() } ?: "http://127.0.0.1:20128/v1",
+            omniRouteBaseUrl = prefs[Keys.OMNIROUTE_BASE_URL]?.takeIf { it.isNotBlank() } ?: "",
             omniRouteModel = prefs[Keys.OMNIROUTE_MODEL]?.takeIf { it.isNotBlank() } ?: "auto/best-reasoning",
             customProviderName = prefs[Keys.CUSTOM_PROVIDER_NAME]?.takeIf { it.isNotBlank() } ?: "Custom AI",
             customBaseUrl = prefs[Keys.CUSTOM_BASE_URL] ?: "",
@@ -121,7 +121,7 @@ class JarvisSettingsRepository(private val context: Context) {
             prefs[Keys.GROQ_MODEL] = groqModel.trim().ifEmpty { "openai/gpt-oss-120b" }
             prefs[Keys.LOCAL_BASE_URL] = localBaseUrl.trim().trimEnd('/').ifEmpty { "http://127.0.0.1:11434/v1" }
             prefs[Keys.LOCAL_MODEL] = localModel.trim().ifEmpty { "jarvis-lfm" }
-            prefs[Keys.OMNIROUTE_BASE_URL] = omniRouteBaseUrl.trim().trimEnd('/').ifEmpty { "http://127.0.0.1:20128/v1" }
+            prefs[Keys.OMNIROUTE_BASE_URL] = omniRouteBaseUrl.trim().trimEnd('/').ifEmpty { "" }
             prefs[Keys.OMNIROUTE_MODEL] = omniRouteModel.trim().ifEmpty { "auto/best-reasoning" }
             prefs[Keys.CUSTOM_PROVIDER_NAME] = customProviderName.trim().ifEmpty { "Custom AI" }
             prefs[Keys.CUSTOM_BASE_URL] = customBaseUrl.trim().trimEnd('/')
