@@ -381,9 +381,8 @@ private fun WhatsAppAutoReplySection(
             }
         }
 
-        // 1A. Direct Baileys Bridge Card (visible in BAILEYS_BRIDGE or DUAL mode)
-        if (cfg.transportMode != WhatsAppTransportMode.AUTO_NATIVE) {
-            AutomateCard(
+        // 1A. Embedded / direct Baileys status and pairing
+        AutomateCard(
                 theme = theme,
                 borderColor = if (baileys.connected) StatusOnline.copy(alpha = 0.65f) else theme.edge
             ) {
@@ -404,7 +403,7 @@ private fun WhatsAppAutoReplySection(
                         )
                         Column {
                             Text(
-                                text = "Direct Baileys Bridge",
+                                text = if (cfg.transportMode == WhatsAppTransportMode.AUTO_NATIVE) "Embedded Baileys" else "Direct Baileys Bridge",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = InkPrimary
                             )
@@ -470,8 +469,9 @@ private fun WhatsAppAutoReplySection(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedTextField(
+                if (cfg.transportMode != WhatsAppTransportMode.AUTO_NATIVE) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedTextField(
                     value = bridgeUrlInput,
                     onValueChange = { bridgeUrlInput = it },
                     label = { Text("Baileys Bridge URL (Cloud / VPS / LAN)", color = InkSecondary) },
@@ -503,7 +503,8 @@ private fun WhatsAppAutoReplySection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("wa_baileys_token_input")
-                )
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(
@@ -512,8 +513,10 @@ private fun WhatsAppAutoReplySection(
                 ) {
                     Button(
                         onClick = {
-                            onSaveBaileysConfig(bridgeUrlInput, bridgeTokenInput)
-                            bridgeTokenInput = ""
+                            if (cfg.transportMode != WhatsAppTransportMode.AUTO_NATIVE) {
+                                onSaveBaileysConfig(bridgeUrlInput, bridgeTokenInput)
+                                bridgeTokenInput = ""
+                            }
                             onConnectBaileysBridge()
                         },
                         colors = ButtonDefaults.buttonColors(
@@ -526,7 +529,14 @@ private fun WhatsAppAutoReplySection(
                     ) {
                         Icon(Icons.Outlined.Link, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (baileys.serviceRunning) "Reconnect" else "Save & Connect")
+                        Text(
+                            when {
+                                cfg.transportMode == WhatsAppTransportMode.AUTO_NATIVE && baileys.serviceRunning -> "Restart"
+                                cfg.transportMode == WhatsAppTransportMode.AUTO_NATIVE -> "Start Embedded"
+                                baileys.serviceRunning -> "Reconnect"
+                                else -> "Save & Connect"
+                            }
+                        )
                     }
                     if (baileys.serviceRunning) {
                         OutlinedButton(
@@ -539,7 +549,7 @@ private fun WhatsAppAutoReplySection(
                     }
                     OutlinedButton(
                         onClick = {
-                            if (bridgeUrlInput.isNotBlank()) {
+                            if (cfg.transportMode != WhatsAppTransportMode.AUTO_NATIVE && bridgeUrlInput.isNotBlank()) {
                                 onSaveBaileysConfig(bridgeUrlInput, bridgeTokenInput)
                                 bridgeTokenInput = ""
                             }
@@ -578,7 +588,7 @@ private fun WhatsAppAutoReplySection(
                     )
                     OutlinedButton(
                         onClick = {
-                            if (bridgeUrlInput.isNotBlank()) {
+                            if (cfg.transportMode != WhatsAppTransportMode.AUTO_NATIVE && bridgeUrlInput.isNotBlank()) {
                                 onSaveBaileysConfig(bridgeUrlInput, bridgeTokenInput)
                                 bridgeTokenInput = ""
                             }
@@ -590,7 +600,6 @@ private fun WhatsAppAutoReplySection(
                         Text("Get Code", color = theme.accent)
                     }
                 }
-            }
         }
 
         // 1B. On-Device Notification Access Card (visible in AUTO_NATIVE or DUAL mode)
