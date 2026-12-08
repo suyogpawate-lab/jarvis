@@ -460,12 +460,18 @@ fun EngineConfigScreen(
                             value = omniBaseUrlField,
                             onValueChange = { omniBaseUrlField = it },
                             label = { Text("OmniRoute Base URL", style = MaterialTheme.typography.labelSmall) },
+                            placeholder = { Text("https://your-omniroute-host/v1") },
                             singleLine = true,
                             textStyle = MaterialTheme.typography.bodySmall.copy(color = InkPrimary),
                             colors = fieldColors,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("settings_omni_url_field")
+                        )
+                        Text(
+                            "OmniRoute runs as a separate server. Enter a reachable LAN or HTTPS endpoint; it is not bundled in this APK.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = InkSecondary
                         )
                         Spacer(Modifier.height(8.dp))
                         OutlinedTextField(
