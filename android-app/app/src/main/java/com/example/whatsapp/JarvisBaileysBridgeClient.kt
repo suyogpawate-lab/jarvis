@@ -252,8 +252,8 @@ class JarvisBaileysBridgeClient {
                 base,
                 authToken,
                 listOf(
+                    "/history?chat=$encodedJid&limit=$limit",
                     "/messages?jid=$encodedJid&limit=$limit",
-                    "/history?jid=$encodedJid&limit=$limit",
                     "/api/messages?jid=$encodedJid&limit=$limit"
                 )
             )
@@ -287,6 +287,26 @@ class JarvisBaileysBridgeClient {
                 .toString()
 
             postFirstSuccessful(base, authToken, listOf("/send", "/api/send", "/messages/send"), payload)
+            Unit
+        }
+    }
+
+
+    suspend fun acknowledgeMessages(
+        rawBaseUrl: String,
+        authToken: String,
+        messageIds: List<String>
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val ids = messageIds.map(String::trim).filter(String::isNotEmpty).distinct()
+            if (ids.isEmpty()) return@runCatching
+            val payload = JSONObject().put("ids", JSONArray(ids)).toString()
+            postFirstSuccessful(
+                validateBridgeUrl(rawBaseUrl),
+                authToken,
+                listOf("/messages/ack"),
+                payload
+            )
             Unit
         }
     }
@@ -370,8 +390,10 @@ class JarvisBaileysBridgeClient {
         if (text.isBlank()) return null
 
         val jid = inner.optString("jid")
+            .ifBlank { inner.optString("chatJid") }
             .ifBlank { inner.optString("remoteJid") }
             .ifBlank { inner.optString("from") }
+            .ifBlank { inner.optString("altJid") }
             .trim()
         if (jid.isBlank() || jid == "status@broadcast") return null
 
@@ -386,10 +408,15 @@ class JarvisBaileysBridgeClient {
         val senderName = inner.optString("senderName")
             .ifBlank { inner.optString("pushName") }
             .ifBlank { inner.optString("participant").substringBefore("@") }
+            .ifBlank { inner.optString("senderJid").substringBefore("@") }
             .ifBlank { chatName }
             .trim()
 
-        val rawTs = inner.optLong("timestamp", System.currentTimeMillis())
+        val rawTs = if (inner.has("timestampMs")) {
+            inner.optLong("timestampMs", System.currentTimeMillis())
+        } else {
+            inner.optLong("timestamp", System.currentTimeMillis())
+        }
         val tsMs = if (rawTs < 10_000_000_000L) rawTs * 1000L else rawTs
         val id = inner.optString("id").ifBlank { "${jid}_${tsMs}_${text.hashCode()}" }
 
