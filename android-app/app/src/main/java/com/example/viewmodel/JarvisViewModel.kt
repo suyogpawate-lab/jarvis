@@ -48,6 +48,7 @@ import com.example.voice.TtsModelManager
 import com.example.voice.TtsPackStatus
 import com.example.voice.VoiceSessionMode
 import com.example.voice.WakeWordEngine
+import com.example.voice.WhistleNeedleSttEngine
 import com.example.voice.WakeWordFilter
 import com.example.whatsapp.BaileysBridgeStatus
 import com.example.whatsapp.JarvisBaileysBridgeClient
@@ -150,6 +151,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     private val localClient = JarvisLocalClient()
     private val providerClient = JarvisProviderClient()
     private val audioRecorder = JarvisAudioRecorder()
+    private val whistleNeedle = WhistleNeedleSttEngine(application)
     private val androidSpeech = AndroidSpeechController(application)
     private val automationExecutor = AndroidAutomationExecutor(application)
     private val ttsModelManager = TtsModelManager(application)
@@ -1495,6 +1497,58 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         if (_uiState.value.wakeWordActive) wakeWordEngine.returnToWakeStandby()
                     }
                 )
+            }
+
+            SttEngine.WHISTLE_NEEDLE -> {
+                _uiState.update {
+                    it.copy(
+                        isListening = true,
+                        presenceState = JarvisPresenceState.LISTENING,
+                        partialTranscript = "Recording for offline Whistle transcription…"
+                    )
+                }
+                appendLog(LogSource.VOICE_STT, LogLevel.INFO, "Recording 16kHz audio for on-device Whistle + Needle STT")
+                voiceJob = viewModelScope.launch {
+                    val wavResult = audioRecorder.recordCommandWav(
+                        onRmsLevel = { lvl -> _uiState.update { it.copy(liveAudioLevel = lvl) } }
+                    )
+                    _uiState.update { it.copy(isListening = false, liveAudioLevel = 0f) }
+                    wavResult.onFailure { err ->
+                        appendLog(LogSource.VOICE_STT, LogLevel.ERROR, "Audio capture failed: ${err.message}")
+                        _uiState.update {
+                            it.copy(
+                                partialTranscript = "",
+                                presenceState = JarvisPresenceState.STANDBY,
+                                statusBanner = err.message
+                            )
+                        }
+                        if (_uiState.value.wakeWordActive) wakeWordEngine.returnToWakeStandby()
+                        return@launch
+                    }
+
+                    _uiState.update {
+                        it.copy(
+                            presenceState = JarvisPresenceState.THINKING,
+                            partialTranscript = "Transcribing locally with Whistle + Needle…"
+                        )
+                    }
+                    val sttRes = whistleNeedle.transcribe(wavResult.getOrThrow())
+                    _uiState.update { it.copy(partialTranscript = "") }
+                    sttRes.onSuccess { transcript ->
+                        if (transcript.isNotBlank()) {
+                            appendLog(LogSource.VOICE_STT, LogLevel.SUCCESS, "Whistle + Needle: \"$transcript\"")
+                            sendCommand(transcript, fromVoice = true)
+                        } else {
+                            appendLog(LogSource.VOICE_STT, LogLevel.WARN, "Whistle + Needle returned no speech.")
+                            _uiState.update { it.copy(presenceState = JarvisPresenceState.STANDBY) }
+                            if (_uiState.value.wakeWordActive) wakeWordEngine.returnToWakeStandby()
+                        }
+                    }.onFailure { err ->
+                        _uiState.update { it.copy(presenceState = JarvisPresenceState.ALERT, statusBanner = err.message) }
+                        appendLog(LogSource.VOICE_STT, LogLevel.ERROR, err.message ?: "Whistle + Needle STT failed")
+                        if (_uiState.value.wakeWordActive) wakeWordEngine.returnToWakeStandby()
+                    }
+                }
             }
 
             SttEngine.GROQ_WHISPER -> {

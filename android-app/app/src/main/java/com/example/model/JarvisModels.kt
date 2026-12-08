@@ -421,7 +421,12 @@ enum class SttEngine(
     GROQ_WHISPER(
         id = "groq_whisper",
         displayName = "Groq Whisper Turbo (16kHz PCM)",
-        spec = "16kHz mono WAV -> Groq whisper-large-v3-turbo via GROQ_API_KEYS (no Termux)"
+        spec = "16kHz mono WAV -> Groq whisper-large-v3-turbo via GROQ_API_KEYS"
+    ),
+    WHISTLE_NEEDLE(
+        id = "whistle_needle",
+        displayName = "Whistle + Needle (On-Device)",
+        spec = "Offline English transcription using the bundled Android ARM64 runner and Whistle model"
     );
 
     companion object {
