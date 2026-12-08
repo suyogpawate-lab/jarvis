@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "android-app/**"
+      - "whatsapp/**"
       - ".github/workflows/android-app.yml"
   workflow_dispatch:
 
@@ -40,6 +41,18 @@ jobs:
           npm ci --omit=dev --prefix whatsapp
           mkdir -p android-app/app/src/main/assets
           (cd whatsapp && zip -qr "$GITHUB_WORKSPACE/android-app/app/src/main/assets/whatsapp-runtime.zip" bridge.js package.json package-lock.json node_modules)
+      - name: Verify bundled runtimes
+        run: |
+          test -s android-app/app/libnode/bin/arm64-v8a/libnode.so
+          test -s android-app/app/src/main/assets/whistle/needle
+          test -s android-app/app/src/main/assets/whistle/whistle.cact
+          test -s android-app/app/src/main/assets/whatsapp-runtime.zip
+          unzip -t android-app/app/src/main/assets/whatsapp-runtime.zip
+          if [[ -s android-app/app/src/main/assets/mirage/mirage_worker && -s android-app/app/src/main/assets/mirage/mirage.cact ]]; then
+            echo "Mirage worker and model are bundled."
+          else
+            echo "::warning::Mirage source is integrated, but its worker/model binaries are not bundled yet."
+          fi
       - name: Build debug APK
         working-directory: android-app
         run: |
