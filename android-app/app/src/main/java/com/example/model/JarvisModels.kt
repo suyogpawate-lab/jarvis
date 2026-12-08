@@ -515,7 +515,7 @@ data class JarvisSettings(
     val groqModel: String = "openai/gpt-oss-120b",
     val localBaseUrl: String = "http://127.0.0.1:11434/v1",
     val localModel: String = "jarvis-lfm",
-    val omniRouteBaseUrl: String = "http://127.0.0.1:20128/v1",
+    val omniRouteBaseUrl: String = "",
     val omniRouteModel: String = "auto/best-reasoning",
     val customProviderName: String = "Custom AI",
     val customBaseUrl: String = "",
