@@ -4,6 +4,7 @@
 
 #include <cstdlib>
 #include <string>
+#include <stdexcept>
 #include <vector>
 
 #include "node.h"
