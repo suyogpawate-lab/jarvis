@@ -65,6 +65,7 @@ import com.example.whatsapp.WhatsAppOutgoingDispatcher
 import com.example.whatsapp.WhatsAppOutgoingResult
 import com.example.whatsapp.WhatsAppTransportMode
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
@@ -74,6 +75,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.net.URI
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -965,9 +967,8 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val s = _uiState.value.settings
             val groqKeys = secretStore.currentKeys().groqKeyCount
-            val omniPort = extractLocalPort(s.omniRouteBaseUrl, 20128)
             val localAiUp = false
-            val omniUp = omniPort != null && localPortIsReachable(omniPort)
+            val omniUp = withContext(Dispatchers.IO) { endpointIsReachable(s.omniRouteBaseUrl) }
 
             _uiState.update { cur ->
                 cur.copy(
@@ -2205,10 +2206,14 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun localPortIsReachable(port: Int): Boolean {
+    private fun endpointIsReachable(rawUrl: String): Boolean {
+        val uri = runCatching { URI(rawUrl.trim()) }.getOrNull() ?: return false
+        val host = uri.host?.takeIf { it.isNotBlank() } ?: return false
+        if (uri.scheme !in setOf("http", "https")) return false
+        val port = uri.port.takeIf { it > 0 } ?: if (uri.scheme == "https") 443 else 80
         return runCatching {
             java.net.Socket().use { socket ->
-                socket.connect(java.net.InetSocketAddress("127.0.0.1", port), 350)
+                socket.connect(java.net.InetSocketAddress(host, port), 650)
                 true
             }
         }.getOrDefault(false)
