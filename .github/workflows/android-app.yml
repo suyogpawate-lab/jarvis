@@ -1,4 +1,4 @@
-name: Build and publish standalone JARVIS Android APK (install fix)
+name: Build and publish standalone JARVIS Android APK (com.jarvis)
 
 on:
   push:
