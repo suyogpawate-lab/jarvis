@@ -384,6 +384,7 @@ fun HudConsoleScreen(
             sttLabel = when (uiState.settings.sttEngine) {
                 SttEngine.ANDROID_LIVE -> "LIVE"
                 SttEngine.GROQ_WHISPER -> "WHISPER"
+                SttEngine.WHISTLE_NEEDLE -> "WHISTLE"
             },
             ttsLabel = when (uiState.settings.ttsProvider) {
                 TtsProvider.EDGE_NEURAL -> "EDGE"
