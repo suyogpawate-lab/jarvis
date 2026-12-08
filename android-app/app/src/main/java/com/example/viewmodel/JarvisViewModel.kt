@@ -1209,7 +1209,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
             // 4. All requests, including coding requests, use the selected native AI provider.
             //    This app does not execute shell commands or require an external terminal runtime.
-            val isCodingTask = CodingTaskClassifier.isCodingOrTermuxTask(processed)
+            val isCodingTask = CodingTaskClassifier.isCodingTask(processed)
             val nativePrompt = if (isCodingTask) CodingTaskClassifier.stripExplicitPrefix(processed) else processed
             runNativeAiProvider(nativePrompt, isCodingFallback = isCodingTask, startMs = startMs, fromVoice = fromVoice)
         }
