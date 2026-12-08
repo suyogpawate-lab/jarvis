@@ -20,7 +20,7 @@ let latestQr = "";
 let latestPairingCode = "";
 const webSocketClients = new Set();
 
-const EXPECTED_TOKEN = String(process.env.JARVIS_BAILEYS_TOKEN || "").trim();
+const EXPECTED_TOKEN = String(process.argv[2] || "").trim();
 
 function isAuthorized(request) {
   const authorization = String(request.headers.authorization || "");
