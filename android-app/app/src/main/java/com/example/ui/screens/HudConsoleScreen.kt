@@ -152,7 +152,7 @@ fun HudConsoleScreen(
             .background(ObsidianBg)
             .padding(horizontal = 14.dp)
     ) {
-        // Top Brand, Standalone/Termux Telemetry & Wake-Word Toggle
+        // Top Brand, Standalone AI Telemetry & Wake-Word Toggle
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -186,7 +186,7 @@ fun HudConsoleScreen(
                 }
                 val statusLabel = when {
                     provider == JarvisAiProvider.GROQ && uiState.health.groqKeyCount > 0 ->
-                        "GROQ (${uiState.health.groqKeyCount} KEYS) · ${activeModel.substringAfterLast('/')} · CODE→TERMUX"
+                        "GROQ (${uiState.health.groqKeyCount} KEYS) · ${activeModel.substringAfterLast('/')} · CODE→AI"
                     provider == JarvisAiProvider.GROQ ->
                         "GROQ · ADD API KEY IN ENGINE"
                     provider == JarvisAiProvider.CUSTOM ->
