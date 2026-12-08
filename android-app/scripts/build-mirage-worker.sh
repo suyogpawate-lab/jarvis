@@ -33,6 +33,7 @@ echo "${MODEL_SHA256}  ${ASSETS}/mirage.cact" | sha256sum --check -
 
 "${CXX}" \
   -std=c++17 -O2 -fPIE -fexceptions -frtti \
+  -I"${WORK}" \
   "${APP}/src/main/cpp/mirage_worker.cpp" \
   "${WORK}/libcactus.a" \
   -Wl,--no-undefined -Wl,-z,relro -Wl,-z,now \
