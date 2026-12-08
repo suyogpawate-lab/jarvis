@@ -298,7 +298,7 @@ class JarvisBaileysBridgeClient {
         messageIds: List<String>
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val ids = messageIds.map(String::trim).filter(String::isNotEmpty).distinct()
+            val ids = messageIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             if (ids.isEmpty()) return@runCatching
             val payload = JSONObject().put("ids", JSONArray(ids)).toString()
             postFirstSuccessful(
