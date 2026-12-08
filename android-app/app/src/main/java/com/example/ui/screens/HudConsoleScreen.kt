@@ -190,9 +190,9 @@ fun HudConsoleScreen(
                     provider == JarvisAiProvider.GROQ ->
                         "GROQ · ADD API KEY IN ENGINE"
                     provider == JarvisAiProvider.CUSTOM ->
-                        "${uiState.settings.customProviderName.uppercase()} · ${activeModel.substringAfterLast('/')} · CODE→TERMUX"
+                        "${uiState.settings.customProviderName.uppercase()} · ${activeModel.substringAfterLast('/')} · CODE→AI"
                     else ->
-                        "${provider.envKey.uppercase()} · ${activeModel.substringAfterLast('/')} · CODE→TERMUX"
+                        "${provider.envKey.uppercase()} · ${activeModel.substringAfterLast('/')} · CODE→AI"
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
