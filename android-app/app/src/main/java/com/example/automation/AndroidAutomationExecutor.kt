@@ -505,7 +505,6 @@ class AndroidAutomationExecutor(private val context: Context) {
             "messages" to "com.google.android.apps.messaging",
             "settings" to "com.android.settings",
             "clock" to "com.google.android.deskclock",
-            "termux" to "com.termux"
         )
     }
 }
