@@ -298,7 +298,7 @@ enum class JarvisAiProvider(
         displayName = "Groq Fast Agent (Default)",
         defaultBaseUrl = "https://api.groq.com/openai/v1",
         defaultModel = "openai/gpt-oss-120b",
-        description = "Exact Termux default · multi-key rotation pool + SSE streaming"
+        description = "Groq hosted inference · multi-key rotation pool + SSE streaming"
     ),
     LOCAL(
         envKey = "local",
@@ -312,7 +312,7 @@ enum class JarvisAiProvider(
         displayName = "OmniRoute Reasoning",
         defaultBaseUrl = "http://127.0.0.1:20128/v1",
         defaultModel = "auto/best-reasoning",
-        description = "Exact Termux OmniRoute OpenAI-compatible router endpoint"
+        description = "Private OmniRoute OpenAI-compatible reasoning router endpoint"
     ),
     CUSTOM(
         envKey = "custom",
@@ -324,7 +324,10 @@ enum class JarvisAiProvider(
 
     companion object {
         fun fromEnv(value: String?): JarvisAiProvider =
-            entries.firstOrNull { it.envKey.equals(value?.trim(), ignoreCase = true) } ?: GROQ
+            when (value?.trim()?.lowercase()) {
+                "omniroute" -> OMNIROUTE
+                else -> GROQ
+            }
     }
 }
 
