@@ -11,11 +11,18 @@ plugins {
 android {
   namespace = "com.example"
   compileSdk = 36
+  ndkVersion = "26.3.11579264"
 
   defaultConfig {
     applicationId = "com.aistudio.jarvistermux.vkmqrx"
     minSdk = 29
     ndk { abiFilters += listOf("arm64-v8a") }
+    externalNativeBuild {
+      cmake {
+        cppFlags += "-std=c++17"
+        arguments += "-DANDROID_STL=c++_shared"
+      }
+    }
     targetSdk = 36
     versionCode = 1
     versionName = "1.0"
@@ -47,6 +54,17 @@ android {
     debug {
       // Use Gradle's generated default debug keystore; no repository-local keystore is required.
       signingConfig = signingConfigs.getByName("debug")
+    }
+  }
+  externalNativeBuild {
+    cmake {
+      path = file("src/main/cpp/CMakeLists.txt")
+      version = "3.22.1"
+    }
+  }
+  sourceSets {
+    getByName("main") {
+      jniLibs.srcDirs("libnode/bin")
     }
   }
   compileOptions {
