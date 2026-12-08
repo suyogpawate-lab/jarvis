@@ -6,11 +6,11 @@ A personal assistant built for Android and Termux. JARVIS combines natural-langu
 
 ## Install
 
-## Android APK
+## Standalone Android APK
 
-[**Open the latest Android screen-cast APK build**](https://github.com/suyogpawate-lab/jarvis/actions/workflows/android-screen-cast.yml)
+[**⬇ Download JARVIS for Android (ARM64)**](https://github.com/suyogpawate-lab/jarvis/releases/download/android-latest/JARVIS.apk)
 
-The workflow builds the Android screen-cast companion APK. Open the latest successful run and download the `jarvis-screen-cast-debug-apk` artifact. This is the screen-cast companion, not a standalone APK for the full Termux-based JARVIS runtime.
+One-click direct APK download. Requires Android 10 or newer on an ARM64 device. The release asset is rebuilt by GitHub Actions from the preserved Android source branch; the Android source tree is intentionally not kept on `main`. The original Termux JARVIS project and its installation instructions remain below.
 
 
 Use **Termux on Android**. Install [Termux](https://f-droid.org/packages/com.termux/) and the [Termux:API Android app](https://f-droid.org/packages/com.termux.api/) from F-Droid. The installer also installs the Termux-side `termux-api` package.

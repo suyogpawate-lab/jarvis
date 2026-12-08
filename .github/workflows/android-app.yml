@@ -1,68 +1,89 @@
-name: Build integrated JARVIS Android app
+name: Build and publish standalone JARVIS Android APK
 
 on:
   push:
+    branches: [main]
     paths:
-      - "android-app/**"
-      - "whatsapp/**"
+      - "README.md"
       - ".github/workflows/android-app.yml"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  build-debug-apk:
+  build-and-publish:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout archived Android source
         uses: actions/checkout@v4
+        with:
+          ref: archive/android-app-source-2026-12-08
+          path: source
+
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
+
       - name: Set up Node.js 24
         uses: actions/setup-node@v4
         with:
           node-version: "24.20.0"
           cache: npm
-          cache-dependency-path: whatsapp/package-lock.json
+          cache-dependency-path: source/whatsapp/package-lock.json
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
+
       - name: Install Android SDK packages
         run: |
           yes | sdkmanager --licenses
           sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;26.3.11579264" "cmake;3.22.1"
+
       - name: Fetch pinned Node.js Mobile runtime
-        run: bash android-app/scripts/fetch-libnode.sh
+        run: bash source/android-app/scripts/fetch-libnode.sh
+
       - name: Build checksum-pinned Mirage ARM64 worker and fetch model
-        run: bash android-app/scripts/build-mirage-worker.sh
+        run: bash source/android-app/scripts/build-mirage-worker.sh
+
       - name: Install Baileys production dependencies
         run: |
-          npm ci --omit=dev --prefix whatsapp
-          mkdir -p android-app/app/src/main/assets
-          (cd whatsapp && zip -qr "$GITHUB_WORKSPACE/android-app/app/src/main/assets/whatsapp-runtime.zip" bridge.js package.json package-lock.json node_modules)
+          npm ci --omit=dev --prefix source/whatsapp
+          mkdir -p source/android-app/app/src/main/assets
+          (cd source/whatsapp && zip -qr "$GITHUB_WORKSPACE/source/android-app/app/src/main/assets/whatsapp-runtime.zip" bridge.js package.json package-lock.json node_modules)
+
       - name: Verify bundled runtimes
         run: |
-          test -s android-app/app/libnode/bin/arm64-v8a/libnode.so
-          test -s android-app/app/src/main/assets/whistle/needle
-          test -s android-app/app/src/main/assets/whistle/whistle.cact
-          test -s android-app/app/src/main/assets/whatsapp-runtime.zip
-          unzip -t android-app/app/src/main/assets/whatsapp-runtime.zip
-          test -s android-app/app/src/main/assets/mirage/mirage_worker
-          test -s android-app/app/src/main/assets/mirage/mirage.cact
-          sha256sum android-app/app/src/main/assets/mirage/mirage.cact
-          readelf -h android-app/app/src/main/assets/mirage/mirage_worker | grep AArch64
-      - name: Build debug APK
-        working-directory: android-app
+          test -s source/android-app/app/libnode/bin/arm64-v8a/libnode.so
+          test -s source/android-app/app/src/main/assets/whistle/needle
+          test -s source/android-app/app/src/main/assets/whistle/whistle.cact
+          test -s source/android-app/app/src/main/assets/whatsapp-runtime.zip
+          unzip -t source/android-app/app/src/main/assets/whatsapp-runtime.zip
+          test -s source/android-app/app/src/main/assets/mirage/mirage_worker
+          test -s source/android-app/app/src/main/assets/mirage/mirage.cact
+          echo "Mirage model SHA-256:"
+          sha256sum source/android-app/app/src/main/assets/mirage/mirage.cact
+          readelf -h source/android-app/app/src/main/assets/mirage/mirage_worker | grep AArch64
+
+      - name: Build standalone APK
+        working-directory: source/android-app
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace :app:assembleDebug
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: JARVIS-Android-debug
-          path: android-app/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/JARVIS.apk"
+          sha256sum "$GITHUB_WORKSPACE/JARVIS.apk"
+
+      - name: Publish one-click APK release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view android-latest >/dev/null 2>&1; then
+            gh release create android-latest \
+              --target main \
+              --title "JARVIS Android APK" \
+              --notes "Standalone ARM64 Android APK for Android 10+. Built from the archived Android source branch with checksum-pinned Mirage model/runtime assets."
+          fi
+          gh release upload android-latest "$GITHUB_WORKSPACE/JARVIS.apk" --clobber
+          echo "Direct download: https://github.com/suyogpawate-lab/jarvis/releases/download/android-latest/JARVIS.apk"
