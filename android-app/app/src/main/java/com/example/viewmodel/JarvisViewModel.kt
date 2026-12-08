@@ -34,7 +34,6 @@ import com.example.model.ServiceHealth
 import com.example.model.SttEngine
 import com.example.model.TerminalLogEntry
 import com.example.model.TtsProvider
-import com.example.network.JarvisLocalClient
 import com.example.overlay.BubbleUiSnapshot
 import com.example.overlay.JarvisBubbleBus
 import com.example.rag.LocalRagKnowledgeHub
@@ -151,7 +150,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     private val settingsRepo = JarvisSettingsRepository(application)
     private val secretStore = ProviderSecretStore(application)
-    private val localClient = JarvisLocalClient()
     private val providerClient = JarvisProviderClient()
     private val audioRecorder = JarvisAudioRecorder()
     private val whistleNeedle = WhistleNeedleSttEngine(application)
@@ -967,10 +965,9 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val s = _uiState.value.settings
             val groqKeys = secretStore.currentKeys().groqKeyCount
-            val localPort = extractLocalPort(s.localBaseUrl, 11434)
             val omniPort = extractLocalPort(s.omniRouteBaseUrl, 20128)
-            val localAiUp = localPort != null && localClient.probeTcpPort(localPort)
-            val omniUp = omniPort != null && localClient.probeTcpPort(omniPort)
+            val localAiUp = false
+            val omniUp = omniPort != null && localPortIsReachable(omniPort)
 
             _uiState.update { cur ->
                 cur.copy(
@@ -2206,6 +2203,15 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             val updated = (cur.logs + entry).takeLast(500)
             cur.copy(logs = updated)
         }
+    }
+
+    private fun localPortIsReachable(port: Int): Boolean {
+        return runCatching {
+            java.net.Socket().use { socket ->
+                socket.connect(java.net.InetSocketAddress("127.0.0.1", port), 350)
+                true
+            }
+        }.getOrDefault(false)
     }
 
     private fun extractLocalPort(url: String, defaultPort: Int): Int? {
