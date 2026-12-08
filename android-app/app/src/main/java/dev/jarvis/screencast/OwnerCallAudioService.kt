@@ -216,10 +216,13 @@ class OwnerCallAudioService : Service() {
                     memories = memories,
                     onPartialText = { }
                 )
-                val answer = aiResult.getOrElse { error ->
-                    android.util.Log.e("JARVIS-CALL", "AI request failed.", error)
-                    "I couldn't reach the configured AI provider just now. Please try again."
-                }.text.trim().ifBlank {
+                val answer = aiResult.fold(
+                    onSuccess = { result -> result.text.trim() },
+                    onFailure = { error ->
+                        android.util.Log.e("JARVIS-CALL", "AI request failed.", error)
+                        "I couldn't reach the configured AI provider just now. Please try again."
+                    }
+                ).ifBlank {
                     "I'm sorry, I don't have a response for that."
                 }
 
