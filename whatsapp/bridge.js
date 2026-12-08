@@ -19,6 +19,18 @@ let latestQr = "";
 let latestPairingCode = "";
 const webSocketClients = new Set();
 
+const EXPECTED_TOKEN = String(process.env.JARVIS_BAILEYS_TOKEN || "").trim();
+
+function isAuthorized(request) {
+  const authorization = String(request.headers.authorization || "");
+  const bearer = authorization.replace(/^Bearer\\s+/i, "").trim();
+  if (EXPECTED_TOKEN) return bearer === EXPECTED_TOKEN;
+
+  // Legacy local-only mode for manually started bridge instances.
+  const peer = String(request.socket?.remoteAddress || "");
+  return peer === "127.0.0.1" || peer === "::1" || peer === "::ffff:127.0.0.1";
+}
+
 function currentStatusPayload() {
   return {
     type: "status",
@@ -373,6 +385,10 @@ function readBody(req, maxBytes = 1024 * 1024) {
 
 const server = http.createServer(async (req, res) => {
   try {
+    if (!isAuthorized(req)) {
+      return sendJson(res, 401, { ok: false, error: "unauthorized" });
+    }
+
     if (req.method === "GET" && req.url === "/status") {
       return sendJson(res, 200, currentStatusPayload());
     }
@@ -706,6 +722,12 @@ const server = http.createServer(async (req, res) => {
 const webSocketServer = new WebSocket.Server({ noServer: true });
 
 server.on("upgrade", (request, socket, head) => {
+  if (!isAuthorized(request)) {
+    socket.write("HTTP/1.1 401 Unauthorized\\r\\nConnection: close\\r\\n\\r\\n");
+    socket.destroy();
+    return;
+  }
+
   let pathname = "";
   try {
     pathname = new URL(request.url || "/", `http://${HOST}:${PORT}`).pathname;
