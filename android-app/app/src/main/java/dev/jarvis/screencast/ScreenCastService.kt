@@ -13,10 +13,6 @@ import android.media.projection.MediaProjectionManager
 import android.os.*
 import android.util.DisplayMetrics
 import android.view.WindowManager
-import java.io.BufferedOutputStream
-import java.io.DataOutputStream
-import java.net.InetSocketAddress
-import java.net.Socket
 
 class ScreenCastService : Service() {
     companion object {
@@ -29,8 +25,6 @@ class ScreenCastService : Service() {
     private var display: VirtualDisplay? = null
     private var reader: ImageReader? = null
     private var thread: HandlerThread? = null
-    private var socket: Socket? = null
-    private var output: DataOutputStream? = null
     @Volatile private var lastSent = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -86,27 +80,16 @@ class ScreenCastService : Service() {
         display = projection?.createVirtualDisplay("JARVIS Live Screen", w, h, metrics.densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader?.surface, null, handler)
     }
 
-    @Synchronized private fun sendFrame(frame: ByteArray) {
-        try {
-            if (socket == null || socket?.isClosed != false) {
-                socket = Socket().also { it.connect(InetSocketAddress("127.0.0.1", 21340), 1000); it.tcpNoDelay = true }
-                output = DataOutputStream(BufferedOutputStream(socket!!.getOutputStream()))
-            }
-            output?.writeInt(frame.size)
-            output?.write(frame)
-            output?.flush()
-        } catch (_: Exception) {
-            try { socket?.close() } catch (_: Exception) {}
-            socket = null
-            output = null
-        }
+    private fun sendFrame(frame: ByteArray) {
+        // Keep screen frames inside the app process. No Termux TCP listener or external server.
+        ScreenFrameBus.publish(frame)
     }
 
     override fun onDestroy() {
         try { display?.release() } catch (_: Exception) {}
         try { reader?.close() } catch (_: Exception) {}
         try { projection?.stop() } catch (_: Exception) {}
-        try { socket?.close() } catch (_: Exception) {}
+        ScreenFrameBus.clear()
         thread?.quitSafely()
         stopForeground(true)
         super.onDestroy()
