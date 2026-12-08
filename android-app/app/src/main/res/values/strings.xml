@@ -34,4 +34,5 @@
     <string name="bubble_notif_text">Tap the floating orb anytime for voice or quick commands.</string>
     <string name="assistant_service_label">JARVIS Assistant</string>
     <string name="assistant_tile_label">Ask JARVIS</string>
+    <string name="accessibility_description">Allows JARVIS to inspect visible UI elements and perform user-requested screen actions.</string>
 </resources>
