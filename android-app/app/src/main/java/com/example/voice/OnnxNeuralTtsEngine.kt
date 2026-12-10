@@ -74,6 +74,7 @@ class OnnxNeuralTtsEngine(
     private val generation = AtomicInteger(0)
     private val piperWarmupLock = Any()
     private val warmedPiperKeys = mutableSetOf<String>()
+    private val warmedKokoroKeys = mutableSetOf<String>()
     private val kittenWarmupMutex = Mutex()
     private val warmedKittenKeys = mutableSetOf<String>()
 
@@ -118,6 +119,7 @@ class OnnxNeuralTtsEngine(
             cachedVoiceKey = null
         }
         synchronized(piperWarmupLock) { warmedPiperKeys.clear() }
+        synchronized(voiceLock) { warmedKokoroKeys.clear() }
         kittenWarmupMutex.tryLock().let { locked ->
             if (locked) {
                 warmedKittenKeys.clear()
@@ -147,6 +149,38 @@ class OnnxNeuralTtsEngine(
                     inferStyleTts2(session, warmupTokens, styleTable, 0.88f)
                 }
                 warmedKittenKeys.add(key)
+            }
+        }
+    }
+
+    suspend fun prewarmKokoro(voiceId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val modelFile = modelManager.kokoroModelFile()
+            val voicesFile = modelManager.kokoroVoicesFile()
+            val g2pFile = modelManager.sharedG2pLexiconFile()
+            require(modelFile.isFile && voicesFile.isFile && g2pFile.isFile) {
+                "Kokoro ONNX pack is not downloaded yet."
+            }
+            val actualVoice = if (voiceId.equals("jarvis_whisper", ignoreCase = true)) "am_eric"
+                else voiceId.trim().ifBlank { "am_eric" }
+            val key = "${modelFile.absolutePath}:$actualVoice"
+            synchronized(voiceLock) {
+                if (key !in warmedKokoroKeys) {
+                    val session = getOrLoadSession(modelFile)
+                    val metaVocab = session.metadata.customMetadata["kokoro_config"]
+                    val vocab = if (!metaVocab.isNullOrBlank()) {
+                        parseVocabObject(JSONObject(metaVocab).getJSONObject("vocab"))
+                    } else {
+                        loadVocabJson(modelManager.kittenVocabFile())
+                    }
+                    val styleTable = getOrLoadVoice(voicesFile, actualVoice)
+                    val ipa = phonemizer.toMisakiIpa("JARVIS is ready.", g2pFile)
+                    val tokens = encodeIpaTokens(ipa, vocab, maxTokens = 480)
+                    require(tokens.isNotEmpty()) { "Kokoro warm-up produced no phoneme tokens." }
+                    val pcm = inferStyleTts2(session, tokens, styleTable, 1.0f)
+                    require(pcm.isNotEmpty()) { "Kokoro warm-up inference returned no audio." }
+                    warmedKokoroKeys.add(key)
+                }
             }
         }
     }
@@ -468,41 +502,49 @@ class OnnxNeuralTtsEngine(
      * ONNX, parses the voice configuration and warms the CPU kernels before the
      * first user-facing utterance.
      */
-    suspend fun prewarmPiper(voiceId: String): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val voiceKey = resolvePiperVoiceKey(TtsProvider.PIPER, voiceId)
-            synchronized(piperWarmupLock) {
-                if (!warmedPiperKeys.contains(voiceKey)) {
-                    val modelFile = modelManager.piperModelFile(voiceKey)
-                    val configFile = modelManager.piperConfigFile(voiceKey)
-                    val g2pFile = modelManager.sharedG2pLexiconFile()
-                    require(modelFile.isFile && configFile.isFile && g2pFile.isFile) {
-                        "Piper voice pack is incomplete; download the selected voice first."
+    suspend fun prewarmPiper(voiceId: String): Result<Unit> =
+        prewarmVits(TtsProvider.PIPER, voiceId)
+
+    suspend fun prewarmSherpa(voiceId: String): Result<Unit> =
+        prewarmVits(TtsProvider.SHERPA, voiceId)
+
+    private suspend fun prewarmVits(provider: TtsProvider, voiceId: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val voiceKey = resolvePiperVoiceKey(provider, voiceId)
+                synchronized(piperWarmupLock) {
+                    val cacheKey = "${provider.envKey}:$voiceKey"
+                    if (!warmedPiperKeys.contains(cacheKey)) {
+                        val modelFile = modelManager.piperModelFile(voiceKey)
+                        val configFile = modelManager.piperConfigFile(voiceKey)
+                        val g2pFile = modelManager.sharedG2pLexiconFile()
+                        require(modelFile.isFile && configFile.isFile && g2pFile.isFile) {
+                            "${provider.displayName} voice pack is incomplete; download the selected voice first."
+                        }
+                        val cfg = JSONObject(configFile.readText(Charsets.UTF_8))
+                        val inf = cfg.optJSONObject("inference")
+                        val noiseScale = inf?.optDouble("noise_scale", 0.667)?.toFloat() ?: 0.667f
+                        val lengthScale = inf?.optDouble("length_scale", 1.0)?.toFloat() ?: 1.0f
+                        val noiseW = inf?.optDouble("noise_w", 0.8)?.toFloat() ?: 0.8f
+                        val idMap = cfg.getJSONObject("phoneme_id_map")
+                        val phonemeMap = HashMap<String, List<Long>>(idMap.length())
+                        val keys = idMap.keys()
+                        while (keys.hasNext()) {
+                            val symbol = keys.next()
+                            val array = idMap.getJSONArray(symbol)
+                            phonemeMap[symbol] = List(array.length()) { index -> array.getLong(index) }
+                        }
+                        val session = getOrLoadSession(modelFile)
+                        val ipa = phonemizer.toPiperIpa("JARVIS is ready.", g2pFile)
+                        val ids = encodePiperIds(ipa, phonemeMap)
+                        require(ids.size > 2) { "${provider.displayName} warm-up produced no phoneme IDs." }
+                        val pcm = inferPiperVits(session, ids, noiseScale, lengthScale, noiseW)
+                        require(pcm.isNotEmpty()) { "${provider.displayName} warm-up inference returned no audio." }
+                        warmedPiperKeys.add(cacheKey)
                     }
-                    val cfg = JSONObject(configFile.readText(Charsets.UTF_8))
-                    val inf = cfg.optJSONObject("inference")
-                    val noiseScale = inf?.optDouble("noise_scale", 0.667)?.toFloat() ?: 0.667f
-                    val lengthScale = inf?.optDouble("length_scale", 1.0)?.toFloat() ?: 1.0f
-                    val noiseW = inf?.optDouble("noise_w", 0.8)?.toFloat() ?: 0.8f
-                    val idMap = cfg.getJSONObject("phoneme_id_map")
-                    val phonemeMap = HashMap<String, List<Long>>(idMap.length())
-                    val keys = idMap.keys()
-                    while (keys.hasNext()) {
-                        val symbol = keys.next()
-                        val array = idMap.getJSONArray(symbol)
-                        phonemeMap[symbol] = List(array.length()) { index -> array.getLong(index) }
-                    }
-                    val session = getOrLoadSession(modelFile)
-                    val ipa = phonemizer.toPiperIpa("JARVIS is ready.", g2pFile)
-                    val ids = encodePiperIds(ipa, phonemeMap)
-                    require(ids.size > 2) { "Piper warm-up produced no phoneme IDs." }
-                    val pcm = inferPiperVits(session, ids, noiseScale, lengthScale, noiseW)
-                    require(pcm.isNotEmpty()) { "Piper warm-up inference returned no audio." }
-                    warmedPiperKeys.add(voiceKey)
                 }
             }
         }
-    }
 
     private fun inferStyleTts2(
         session: OrtSession,
@@ -924,12 +966,10 @@ class OnnxNeuralTtsEngine(
                 "en_GB-alan-medium"
             }
         }
-        else -> when (voiceId.trim()) {
-            "en_GB-northern_english_male-medium" -> "en_GB-northern_english_male-medium"
-            "en_GB-cori-medium" -> "en_GB-cori-medium"
-            "en_US-bryce-medium" -> "en_US-bryce-medium"
-            else -> "en_GB-alan-medium"
-        }
+        TtsProvider.PIPER -> voiceId.trim()
+            .takeIf { Regex("^[A-Za-z]{2,3}_[A-Za-z]{2,3}-[A-Za-z0-9_]+-(low|medium|high|x_low)$").matches(it) }
+            ?: "en_GB-alan-medium"
+        else -> "en_GB-alan-medium"
     }
 
     private fun validateHttpUrl(raw: String): String {
