@@ -228,7 +228,8 @@ object WhatsAppAutoReplyBus {
         val chatTitle: String,
         val senderName: String,
         val action: NotificationCompat.Action,
-        val cachedAtMs: Long
+        val cachedAtMs: Long,
+        val isGroup: Boolean = false
     )
 
     private val cachedReplyHandles = ConcurrentHashMap<String, CachedReplyHandle>()
@@ -426,7 +427,8 @@ object WhatsAppAutoReplyBus {
     fun cacheLiveReplyAction(
         chatTitle: String,
         senderName: String,
-        action: NotificationCompat.Action
+        action: NotificationCompat.Action,
+        isGroup: Boolean = false
     ) {
         val key = chatTitle.trim().lowercase(Locale.US)
         if (key.isEmpty()) return
@@ -434,7 +436,8 @@ object WhatsAppAutoReplyBus {
             chatTitle = chatTitle.trim(),
             senderName = senderName.trim(),
             action = action,
-            cachedAtMs = System.currentTimeMillis()
+            cachedAtMs = System.currentTimeMillis(),
+            isGroup = isGroup
         )
         cachedReplyHandles[key] = handle
         if (cachedReplyHandles.size > 40) {
