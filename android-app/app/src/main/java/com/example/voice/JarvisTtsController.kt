@@ -2,7 +2,6 @@ package com.example.voice
 
 import android.content.Context
 import android.speech.tts.TextToSpeech
-import android.provider.Settings
 import android.speech.tts.UtteranceProgressListener
 import com.example.model.JarvisSettings
 import com.example.model.TtsProvider
@@ -43,10 +42,6 @@ class JarvisTtsController(
 
     private val localTts: TextToSpeech = run {
         val appContext = context.applicationContext
-        val configuredEngine = Settings.Secure.getString(
-            appContext.contentResolver,
-            Settings.Secure.TTS_DEFAULT_SYNTH
-        )?.takeIf { it.isNotBlank() }
         val listener = TextToSpeech.OnInitListener { status ->
             localReady = (status == TextToSpeech.SUCCESS)
             if (localReady) {
@@ -54,13 +49,10 @@ class JarvisTtsController(
             }
             if (!localReadySignal.isCompleted) localReadySignal.complete(localReady)
         }
-        // Bind explicitly to Android's selected default TTS engine. The engine's own
-        // configured voice/language/rate remain untouched; JARVIS applies no voice profile.
-        if (configuredEngine != null) {
-            TextToSpeech(appContext, listener, configuredEngine)
-        } else {
-            TextToSpeech(appContext, listener)
-        }
+        // Use Android's default-engine constructor rather than pinning an engine package.
+        // This lets the platform apply its current Text-to-speech output configuration,
+        // including the engine/voice selected in Android Settings.
+        TextToSpeech(appContext, listener)
     }
 
     suspend fun fetchEdgeVoiceCatalog(): List<EdgeVoiceOption> = edgeClient.fetchVoiceCatalog()
@@ -215,6 +207,7 @@ class JarvisTtsController(
         runCatching { localTts.stop() }
 
         val provider = settings.ttsProvider
+        onLog("Selected TTS engine: ${provider.displayName}.", false)
         onnxEngine.setPlaybackParameters(settings.ttsSpeed, settings.ttsPitch)
 
         // Ensure ONNX pack is downloaded on-demand if needed
@@ -388,7 +381,7 @@ class JarvisTtsController(
             onSpeakingChanged(false, "tts-failed")
             return
         }
-        onLog("Falling back to the Android system TTS engine…", true)
+        onLog("Selected engine failed; falling back to Android system TTS (not Edge).", true)
         if (!speakLocal(clean, settings, onLog)) {
             onSpeakingChanged(false, "tts-failed")
         }
@@ -409,7 +402,7 @@ class JarvisTtsController(
         // For the Android-system provider, leave the engine's own configured
         // pitch/rate untouched. The app's neural-engine sliders must not reset
         // the user's Android Text-to-Speech settings.
-        onLog("Speaking via Android configured TTS engine ($activeName)", false)
+        onLog("Speaking via Android system-selected TTS voice ($activeName)", false)
         val utteranceId = "jarvis_${UUID.randomUUID()}"
         val status = localTts.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
         if (status != TextToSpeech.SUCCESS) {
