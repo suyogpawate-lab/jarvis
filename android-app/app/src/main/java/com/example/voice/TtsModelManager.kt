@@ -261,23 +261,24 @@ class TtsModelManager(context: Context) {
             TtsProvider.KOKORO -> {
                 val voice = voiceHint.trim().ifBlank { "am_eric" }
                 val modelName = if (usesKokoroV11Model(voice)) "kokoro-v1.1-zh.int8.onnx" else "kokoro-v1.0.int8.onnx"
-                val voicePackName = if (voice.startsWith("zf_") || voice.startsWith("zm_") ||
-                    voice in setOf("af_maple", "af_sol", "bf_vale")) "voices-v1.1-zh.bin" else "voices-v1.0.bin"
-                val voicePackMin = if (voicePackName == "voices-v1.1-zh.bin") 25_000_000L else 10_000_000L
                 val modelMin = if (modelName == "kokoro-v1.1-zh.int8.onnx") 100_000_000L else 50_000_000L
-                val voiceUrl = "$KOKORO_RELEASE_BASE/$voicePackName"
-                val modelUrl = "$KOKORO_RELEASE_BASE/$modelName"
                 listOf(
                     sharedG2p,
                     AssetSpec(
-                        relativePath = "kokoro/$voicePackName",
-                        url = voiceUrl,
-                        minBytes = voicePackMin,
-                        label = if (voicePackName == "voices-v1.1-zh.bin") "Kokoro v1.1-zh voice archive" else "Kokoro v1.0 voice archive"
+                        relativePath = "kokoro/voices-v1.0.bin",
+                        url = "$KOKORO_RELEASE_BASE/voices-v1.0.bin",
+                        minBytes = 10_000_000L,
+                        label = "Kokoro v1.0 54-voice archive"
+                    ),
+                    AssetSpec(
+                        relativePath = "kokoro/voices-v1.1-zh.bin",
+                        url = "$KOKORO_RELEASE_BASE/voices-v1.1-zh.bin",
+                        minBytes = 25_000_000L,
+                        label = "Kokoro v1.1-zh 103-voice archive"
                     ),
                     AssetSpec(
                         relativePath = "kokoro/$modelName",
-                        url = modelUrl,
+                        url = "$KOKORO_RELEASE_BASE/$modelName",
                         minBytes = modelMin,
                         label = "Kokoro-82M $modelName"
                     )
