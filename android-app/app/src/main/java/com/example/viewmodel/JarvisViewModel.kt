@@ -1560,6 +1560,46 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
         return try {
             when (name) {
+                "whatsapp_send" -> {
+                    val to = args.optString("to").trim()
+                    val message = args.optString("message").trim()
+                    if (to.isBlank() || message.isBlank()) return fail("WhatsApp send requires a recipient and message.")
+                    when (val result = whatsAppOutgoing.tryHandleOutgoingCommand(
+                        "WhatsApp $to saying $message",
+                        _uiState.value.memories
+                    )) {
+                        is WhatsAppOutgoingResult.Handled -> ok(result.reply)
+                        is WhatsAppOutgoingResult.ConfirmationRequired -> {
+                            pendingOutgoingGroupSend = result.pending
+                            JSONObject()
+                                .put("ok", true)
+                                .put("final_reply", "I found the WhatsApp group \"${result.pending.displayName}\". I have not sent anything. Send this exact message? \"${result.pending.message}\" Reply YES to send or NO to cancel.")
+                        }
+                        WhatsAppOutgoingResult.NotMatched -> fail("The WhatsApp recipient could not be resolved. No message was sent.")
+                    }
+                }
+
+                "whatsapp_read_chat" -> {
+                    val contact = args.optString("contact").trim()
+                    if (contact.isBlank()) return fail("A WhatsApp contact or group is required.")
+                    val cached = WhatsAppAutoReplyBus.findCachedBaileysJid(contact)
+                    val digits = contact.filter { it.isDigit() }
+                    val jid = cached?.second
+                        ?: contact.takeIf { it.endsWith("@s.whatsapp.net") || it.endsWith("@g.us") }
+                        ?: digits.takeIf { it.length in 7..15 }?.let { "$it@s.whatsapp.net" }
+                        ?: return fail("No cached WhatsApp chat could be resolved for '$contact'.")
+                    val limit = args.optInt("limit", 12).coerceIn(1, 30)
+                    val turns = WhatsAppAutoReplyBus.getChatHistory(getApplication(), jid).takeLast(limit)
+                    if (turns.isEmpty()) {
+                        fail("No locally cached WhatsApp messages are available for '$contact'.")
+                    } else {
+                        val transcript = turns.joinToString("\n") { turn ->
+                            "${if (turn.isOutgoing) "You" else turn.sender}: ${turn.text}"
+                        }
+                        ok("Recent WhatsApp conversation with ${cached?.first ?: contact}:\n$transcript")
+                    }
+                }
+
                 "delegate_to_omniroute" -> {
                     val task = args.optString("task").trim()
                     if (task.isEmpty()) return fail("A delegation task is required.")
