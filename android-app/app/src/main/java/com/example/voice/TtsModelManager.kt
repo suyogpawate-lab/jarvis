@@ -200,7 +200,7 @@ class TtsModelManager(context: Context) {
             val legacyKey = PHONON_VOICE_IDS.entries.firstOrNull { it.value == voiceId }?.key
             val key = legacyKey ?: "phonon_" + voiceId.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "_")
             ids[key] = voiceId
-            val localeLabel = entry.optString("locale").ifBlank { "English" }
+            val localeLabel = locale
             options.add(VoicePresetOption(key, "$name · $localeLabel"))
         }
         val all = (listOf(VoicePresetOption("default", "Default (bundled)")) + options)
@@ -367,10 +367,11 @@ class TtsModelManager(context: Context) {
                 val common = listOf(
                     AssetSpec("phonon/config.json", "$PHONON_MODEL_BASE/config.json", 100L, "Phonon model config"),
                     AssetSpec("phonon/tokenizer.json", "$PHONON_MODEL_BASE/tokenizer.json", 100L, "Phonon tokenizer"),
-                    AssetSpec("phonon/default-voice.safetensors", "$PHONON_MODEL_BASE/default-voice.safetensors", 1_000L, "Phonon default voice"),
                     AssetSpec("phonon/model.q8.gguf", "$PHONON_MODEL_BASE/model.q8.gguf", 50_000_000L, "Phonon 31M Q8 model")
                 )
-                if (voice == "default") common else {
+                if (voice == "default") {
+                    common + AssetSpec("phonon/default-voice.safetensors", "$PHONON_MODEL_BASE/default-voice.safetensors", 1_000L, "Phonon default voice")
+                } else {
                     val voiceId = PHONON_VOICE_IDS[voice] ?: phononVoiceMap()[voice]
                         ?: error("Unsupported Phonon voice: $voice")
                     common + AssetSpec("phonon/voices/$voice.safetensors", "$PHONON_VOICE_BASE/$voiceId.safetensors", 1_000L, "Phonon $voice voice")
@@ -405,18 +406,21 @@ class TtsModelManager(context: Context) {
                 val modelMin = if (modelName == "kokoro-v1.1-zh.int8.onnx") 100_000_000L else 50_000_000L
                 listOf(
                     sharedG2p,
-                    AssetSpec(
-                        relativePath = "kokoro/voices-v1.0.bin",
-                        url = "$KOKORO_RELEASE_BASE/voices-v1.0.bin",
-                        minBytes = 10_000_000L,
-                        label = "Kokoro v1.0 54-voice archive"
-                    ),
-                    AssetSpec(
-                        relativePath = "kokoro/voices-v1.1-zh.bin",
-                        url = "$KOKORO_RELEASE_BASE/voices-v1.1-zh.bin",
-                        minBytes = 25_000_000L,
-                        label = "Kokoro v1.1-zh 103-voice archive"
-                    ),
+                    if (modelName == "kokoro-v1.1-zh.int8.onnx") {
+                        AssetSpec(
+                            relativePath = "kokoro/voices-v1.1-zh.bin",
+                            url = "$KOKORO_RELEASE_BASE/voices-v1.1-zh.bin",
+                            minBytes = 25_000_000L,
+                            label = "Kokoro v1.1-zh voice archive"
+                        )
+                    } else {
+                        AssetSpec(
+                            relativePath = "kokoro/voices-v1.0.bin",
+                            url = "$KOKORO_RELEASE_BASE/voices-v1.0.bin",
+                            minBytes = 10_000_000L,
+                            label = "Kokoro v1.0 voice archive"
+                        )
+                    },
                     AssetSpec(
                         relativePath = "kokoro/$modelName",
                         url = "$KOKORO_RELEASE_BASE/$modelName",
