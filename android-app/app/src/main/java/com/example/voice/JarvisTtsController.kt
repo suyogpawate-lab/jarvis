@@ -271,6 +271,9 @@ class JarvisTtsController(
             TtsProvider.PHONON -> {
                 val voice = settings.phononVoice.ifBlank { "edwin" }
                 onLog("Speaking locally via Phonon 31M ARM64 worker ($voice · Q8)", false)
+                phononEngine.prewarm(voice).onFailure { error ->
+                    onLog("Phonon pre-warm failed: ${error.message ?: error.javaClass.simpleName}", true)
+                }
                 phononEngine.speak(
                     text = clean,
                     voice = voice,
