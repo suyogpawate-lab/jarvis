@@ -76,6 +76,33 @@ class NativeScreenPerceptionEngine(
         askGroq(prompt, settings, keys)
     }
 
+    suspend fun describeScreenForTool(
+        question: String,
+        settings: JarvisSettings,
+        keys: ProviderApiKeys
+    ): Result<String> = runCatching {
+        val description = describeScreen(question, settings, keys).getOrThrow()
+        val snapshot = accessibility.snapshot().getOrElse {
+            error("The visual analysis completed, but the Accessibility hierarchy is unavailable: ${it.message ?: "service unavailable"}")
+        }
+        "SCREEN DESCRIPTION:\\n${description.take(7000)}\\n\\nCURRENT ACCESSIBILITY ELEMENTS (sensitive fields redacted):\\n${redactedSnapshot(snapshot)}"
+    }
+
+    private fun redactedSnapshot(snapshot: JSONObject): String {
+        val safe = JSONObject(snapshot.toString())
+        val elements = safe.optJSONArray("elements") ?: JSONArray()
+        val sensitive = Regex("""\\b(password|passcode|one[- ]time password|OTP|verification code|security code)\\b""", RegexOption.IGNORE_CASE)
+        for (index in 0 until elements.length()) {
+            val item = elements.optJSONObject(index) ?: continue
+            val label = item.optString("text") + " " + item.optString("description")
+            if (item.optBoolean("password", false) || sensitive.containsMatchIn(label)) {
+                item.put("text", "[REDACTED]")
+                item.put("description", "[REDACTED]")
+            }
+        }
+        return safe.toString().take(14_000)
+    }
+
     private suspend fun handle(
         request: String,
         settings: JarvisSettings,
