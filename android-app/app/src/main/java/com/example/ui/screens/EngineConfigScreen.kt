@@ -789,8 +789,8 @@ fun EngineConfigScreen(
                             badgeColor = StatusOnline
                         }
                         provider == TtsProvider.PHONON -> {
-                            badgeText = "HTTP"
-                            badgeColor = StatusWarn
+                            badgeText = "LOCAL ARM64"
+                            badgeColor = StatusOnline
                         }
                         packStatus?.installed == true -> {
                             val mb = String.format(Locale.US, "%.1f MB", packStatus.sizeMb)
@@ -877,7 +877,7 @@ fun EngineConfigScreen(
                                 text = when {
                                     downloadingThis -> "Downloading…"
                                     installed -> "Re-verify ${activeTts.displayName}"
-                                    else -> "Download ONNX Pack (${activeTts.approxSizeLabel})"
+                                    else -> if (activeTts == TtsProvider.PHONON) "Download Phonon model (${activeTts.approxSizeLabel})" else "Download ONNX Pack (${activeTts.approxSizeLabel})"
                                 },
                                 style = MaterialTheme.typography.labelMedium
                             )
