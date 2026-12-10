@@ -92,10 +92,16 @@ class JarvisTtsController(
             }.onFailure {
                 onLog("Edge Neural TTS warm-up failed: ${it.message ?: it.javaClass.simpleName}", true)
             }
-            TtsProvider.PHONON -> phononEngine.prewarm(settings.phononVoice).onSuccess {
-                onLog("Phonon model, voice embeddings and first synthesis are warmed in the background.", false)
-            }.onFailure {
-                onLog("Phonon background warm-up unavailable: ${it.message ?: it.javaClass.simpleName}", true)
+            TtsProvider.PHONON -> {
+                if (modelManager.isPackInstalled(TtsProvider.PHONON, settings.phononVoice)) {
+                    phononEngine.prewarm(settings.phononVoice).onSuccess {
+                        onLog("Phonon model, voice embeddings and first synthesis are warmed in the background.", false)
+                    }.onFailure {
+                        onLog("Phonon background warm-up unavailable: ${it.message ?: it.javaClass.simpleName}", true)
+                    }
+                } else {
+                    onLog("Phonon warm-up deferred until its model and selected voice are downloaded.", false)
+                }
             }
         }
     }
