@@ -155,6 +155,20 @@ Rules:
             } catch (error: Exception) {
                 Result.failure(error)
             }
+            val cancelledDuringStep = read(taskId)
+            if (cancelledDuringStep?.optString("status") == "CANCELLED") {
+                if (result.isSuccess) {
+                    step.put("status", "COMPLETED")
+                    step.put("result", result.getOrThrow().take(1600))
+                } else {
+                    step.put("status", "FAILED")
+                    step.put("result", (result.exceptionOrNull()?.message ?: "Step stopped during cancellation.").take(1000))
+                }
+                step.put("finished_at_ms", System.currentTimeMillis())
+                task.put("status", "CANCELLED")
+                save(task)
+                return render(task)
+            }
             if (result.isFailure) {
                 val message = result.exceptionOrNull()?.message ?: "Native step failed."
                 step.put("status", "FAILED")
