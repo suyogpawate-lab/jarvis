@@ -178,7 +178,13 @@ class NativeScreenPerceptionEngine(
             "click_element" -> {
                 val index = plan.opt("element_index")
                 if (index !is Int || index !in 0..249) return null
-                if ((0 until elements.length()).none { elements.optJSONObject(it)?.optInt("element_index", -1) == index }) return null
+                val target = (0 until elements.length())
+                    .mapNotNull { elements.optJSONObject(it) }
+                    .firstOrNull { it.optInt("element_index", -1) == index }
+                    ?: return null
+                if (!target.optBoolean("clickable", false)) return null
+                val label = target.optString("text") + " " + target.optString("description")
+                if (Regex("""\\b(send|post|publish|submit|purchase|buy|pay|transfer|delete|remove|share|invite|block|unfollow)\\b""", RegexOption.IGNORE_CASE).containsMatchIn(label)) return null
                 command.put("element_index", index)
             }
             "tap" -> {
