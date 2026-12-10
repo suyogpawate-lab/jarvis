@@ -369,7 +369,7 @@ class OnnxNeuralTtsEngine(
         maxTokens: Int
     ): List<List<Long>> {
         val result = ArrayList<List<Long>>()
-        val sentences = splitSentences(text, maxWords = Int.MAX_VALUE)
+        val sentences = splitSentences(text, maxWords = 1_000_000)
         for (sentence in sentences) {
             val words = sentence.split(Regex("\\s+")).filter { it.isNotBlank() }
             var currentText = ""
