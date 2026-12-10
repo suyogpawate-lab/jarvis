@@ -1,4 +1,4 @@
-name: Build integrated JARVIS Android app
+name: Build and publish JARVIS Android APK (com.jarvis v1.3)
 
 on:
   push:
@@ -9,42 +9,55 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: jarvis-android-apk-release
+  cancel-in-progress: true
 
 jobs:
-  build-debug-apk:
+  build-and-publish:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout source
         uses: actions/checkout@v4
+
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
+
       - name: Set up Node.js 24
         uses: actions/setup-node@v4
         with:
           node-version: "24.20.0"
           cache: npm
           cache-dependency-path: whatsapp/package-lock.json
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
+
       - name: Install Android SDK packages
         run: |
           yes | sdkmanager --licenses
           sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;26.3.11579264" "cmake;3.22.1"
+
       - name: Fetch pinned Node.js Mobile runtime
         run: bash android-app/scripts/fetch-libnode.sh
+
       - name: Build checksum-pinned Mirage ARM64 worker and fetch model
         run: bash android-app/scripts/build-mirage-worker.sh
+
       - name: Install Baileys production dependencies
         run: |
           npm ci --omit=dev --prefix whatsapp
           mkdir -p android-app/app/src/main/assets
           (cd whatsapp && zip -qr "$GITHUB_WORKSPACE/android-app/app/src/main/assets/whatsapp-runtime.zip" bridge.js package.json package-lock.json node_modules)
+
       - name: Verify bundled runtimes
         run: |
+          set -euo pipefail
           test -s android-app/app/libnode/bin/arm64-v8a/libnode.so
           test -s android-app/app/src/main/assets/whistle/needle
           test -s android-app/app/src/main/assets/whistle/whistle.cact
@@ -54,15 +67,49 @@ jobs:
           test -s android-app/app/src/main/assets/mirage/mirage.cact
           sha256sum android-app/app/src/main/assets/mirage/mirage.cact
           readelf -h android-app/app/src/main/assets/mirage/mirage_worker | grep AArch64
-      - name: Build debug APK
+
+      - name: Build and validate standalone APK
         working-directory: android-app
         run: |
+          set -euo pipefail
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace :app:assembleDebug
-      - name: Upload APK
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | tee "$GITHUB_WORKSPACE/apk-badging.txt"
+          grep -F "package: name='com.jarvis' versionCode='6'" "$GITHUB_WORKSPACE/apk-badging.txt"
+          grep -F "sdkVersion:'29'" "$GITHUB_WORKSPACE/apk-badging.txt"
+          grep -F "targetSdkVersion:'35'" "$GITHUB_WORKSPACE/apk-badging.txt"
+          cp "$APK" "$GITHUB_WORKSPACE/JARVIS.apk"
+          sha256sum "$GITHUB_WORKSPACE/JARVIS.apk"
+
+      - name: Publish latest source build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          SOURCE_SHA="$(git rev-parse HEAD)"
+          LATEST_SOURCE_SHA="$(git ls-remote origin refs/heads/archive/android-app-source-2026-12-08 | awk '{print $1}')"
+          if [[ -z "$LATEST_SOURCE_SHA" || "$SOURCE_SHA" != "$LATEST_SOURCE_SHA" ]]; then
+            echo "Skipping stale APK publish for $SOURCE_SHA; latest source is $LATEST_SOURCE_SHA"
+            exit 0
+          fi
+          if ! gh release view android-latest --repo suyogpawate-lab/jarvis >/dev/null 2>&1; then
+            gh release create android-latest \
+              --repo suyogpawate-lab/jarvis \
+              --target main \
+              --title "JARVIS Android APK" \
+              --notes "Standalone ARM64 Android APK for Android 10+. Source branch: archive/android-app-source-2026-12-08."
+          fi
+          gh release upload android-latest "$GITHUB_WORKSPACE/JARVIS.apk" --repo suyogpawate-lab/jarvis --clobber
+          echo "Direct download: https://github.com/suyogpawate-lab/jarvis/releases/download/android-latest/JARVIS.apk"
+
+      - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-Android-debug
-          path: android-app/app/build/outputs/apk/debug/app-debug.apk
+          name: JARVIS-Android-v1.3
+          path: JARVIS.apk
           if-no-files-found: error
           retention-days: 14
