@@ -11,6 +11,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: jarvis-android-apk-release
+  cancel-in-progress: true
+
 jobs:
   build-and-publish:
     runs-on: ubuntu-latest
@@ -88,6 +92,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          LATEST_MAIN_SHA="$(gh api repos/suyogpawate-lab/jarvis/commits/main --jq .sha)"
+          if [[ "$GITHUB_SHA" != "$LATEST_MAIN_SHA" ]]; then
+            echo "Skipping stale APK publish for $GITHUB_SHA; current main is $LATEST_MAIN_SHA"
+            exit 0
+          fi
           if ! gh release view android-latest --repo suyogpawate-lab/jarvis >/dev/null 2>&1; then
             gh release create android-latest \
               --repo suyogpawate-lab/jarvis \
