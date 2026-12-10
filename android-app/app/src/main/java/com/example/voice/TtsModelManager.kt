@@ -48,6 +48,7 @@ class TtsModelManager(context: Context) {
     )
 
     fun sharedG2pLexiconFile(): File = File(rootDir, "shared/cmu_misaki_us.json")
+    fun phononModelDir(): File = File(rootDir, "phonon")
 
     fun kittenModelFile(): File = File(rootDir, "kitten/kitten_tts_2_pico_en.onnx")
     fun kittenVoicesFile(): File = File(rootDir, "kitten/voices_en.npz")
@@ -104,7 +105,6 @@ class TtsModelManager(context: Context) {
                     val id = keys.next()
                     val item = catalog.optJSONObject(id) ?: continue
                     val language = item.optJSONObject("language") ?: continue
-                    if (!language.optString("family").equals("en", ignoreCase = true)) continue
                     val files = item.optJSONObject("files") ?: continue
                     val fileKeys = files.keys()
                     var hasOnnx = false
@@ -146,6 +146,7 @@ class TtsModelManager(context: Context) {
             val hint = when (p) {
                 TtsProvider.SHERPA, TtsProvider.SAY -> sherpaVoice
                 TtsProvider.PIPER -> piperVoice
+                TtsProvider.PHONON -> "edwin"
                 TtsProvider.KOKORO -> kokoroVoice
                 else -> ""
             }
@@ -220,6 +221,7 @@ class TtsModelManager(context: Context) {
             TtsProvider.KITTEN -> "kitten"
             TtsProvider.KOKORO -> "kokoro"
             TtsProvider.SHERPA, TtsProvider.PIPER, TtsProvider.SAY -> "piper"
+            TtsProvider.PHONON -> "phonon"
             else -> return
         }
         val dir = safeChild(dirName)
@@ -238,8 +240,19 @@ class TtsModelManager(context: Context) {
 
         return when (provider) {
             TtsProvider.EDGE_NEURAL,
-            TtsProvider.PHONON,
             TtsProvider.ANDROID_NEURAL -> emptyList()
+
+            TtsProvider.PHONON -> {
+                val voice = voiceHint.trim().lowercase(Locale.US).ifBlank { "edwin" }
+                val voiceId = PHONON_VOICE_IDS[voice] ?: error("Unsupported Phonon voice: $voice")
+                listOf(
+                    AssetSpec("phonon/config.json", "$PHONON_MODEL_BASE/config.json", 100L, "Phonon model config"),
+                    AssetSpec("phonon/tokenizer.json", "$PHONON_MODEL_BASE/tokenizer.json", 100L, "Phonon tokenizer"),
+                    AssetSpec("phonon/default-voice.safetensors", "$PHONON_MODEL_BASE/default-voice.safetensors", 1_000L, "Phonon default voice"),
+                    AssetSpec("phonon/model.q8.gguf", "$PHONON_MODEL_BASE/model.q8.gguf", 50_000_000L, "Phonon 31M Q8 model"),
+                    AssetSpec("phonon/voices/$voice.safetensors", "$PHONON_VOICE_BASE/$voiceId.safetensors", 1_000L, "Phonon $voice voice")
+                )
+            }
 
             TtsProvider.KITTEN -> listOf(
                 sharedG2p,
@@ -399,5 +412,16 @@ class TtsModelManager(context: Context) {
         private const val KITTEN_HF_BASE = "https://huggingface.co/KittenML/kitten-tts-2-pico/resolve/main"
         private const val KOKORO_RELEASE_BASE = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1"
         private const val PIPER_HF_BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0"
+        private const val PHONON_MODEL_BASE = "https://huggingface.co/gradium/phonon-31m-en/resolve/main"
+        private const val PHONON_VOICE_BASE = "https://huggingface.co/gradium/phonon-voices/resolve/main/voices"
+        private val PHONON_VOICE_IDS = mapOf(
+            "edwin" to "zUCxzrOrugTSis03",
+            "toby" to "dME3IWyZBvmh1n1q",
+            "aldric" to "gSgG5Tor0GPEnqzC",
+            "trevor" to "0zLApsZfVLLNaEGl",
+            "hugh" to "YyKcxPG7iIgS3jsK",
+            "spencer" to "JOW0vchyswkQUMDS",
+            "bramwell" to "y2eiKxtQo2B67deU"
+        )
     }
 }
