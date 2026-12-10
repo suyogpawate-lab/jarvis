@@ -39,7 +39,7 @@ internal object DiscussionModelRegistry {
             "give me names", "name my", "names for my", "design an",
             "design a", "creative ideas", "invent", "imagine", "plot ideas"
         )
-        if (creative.any(text::contains)) return "creative"
+        if (creative.any { phrase -> text.contains(phrase) }) return "creative"
 
         val complexDomains = listOf(
             "physics", "quantum", "relativity", "mechanics", "mathematics", "math",
@@ -51,14 +51,14 @@ internal object DiscussionModelRegistry {
             "inflation", "black hole", "dark matter", "dark energy", "spacetime",
             "gravity", "biology", "genetics", "photosynthesis", "research"
         )
-        if (complexDomains.any(text::contains)) return "complex"
+        if (complexDomains.any { domain -> text.contains(domain) }) return "complex"
 
         val simple = listOf(
             "what is ", "who is ", "where is ", "when is ", "define ",
             "meaning of ", "meaning?", "how many ", "how much ",
             "what does ", "what are "
         )
-        if (simple.any(text::contains)) return "simple"
+        if (simple.any { phrase -> text.contains(phrase) }) return "simple"
         return "complex"
     }
 
