@@ -25,7 +25,7 @@ data class NativeVoiceOption(
  *  - `PIPER`: On-device ONNX Runtime (Piper VITS UK/US neural voices, 22.05kHz)
  *  - `SAY`: On-device ONNX Runtime chunked ZIP-Say streaming pipeline
  *  - `PHONON`: Direct Phonon HTTP client (`edwin`, `toby`, `aldric`, …)
- *  - `ANDROID_NEURAL`: Built-in offline Android `TextToSpeech` (`en-GB`, pitch 0.85, rate 0.94)
+ *  - `ANDROID_NEURAL`: Android's configured default TextToSpeech engine/voice (user override optional)
  */
 class JarvisTtsController(
     context: Context,
@@ -41,9 +41,13 @@ class JarvisTtsController(
     @Volatile
     private var preferredNativeVoiceName: String = ""
 
+    @Volatile
+    private var systemDefaultVoice: Voice? = null
+
     private val localTts: TextToSpeech = TextToSpeech(context.applicationContext) { status ->
         localReady = (status == TextToSpeech.SUCCESS)
         if (localReady) {
+            systemDefaultVoice = localTts.voice
             applyJarvisVoiceProfile()
         }
     }
@@ -97,6 +101,8 @@ class JarvisTtsController(
                 localTts.voices
                     ?.firstOrNull { it.name == preferredNativeVoiceName }
                     ?.let { localTts.voice = it }
+            } else {
+                systemDefaultVoice?.let { localTts.voice = it }
             }
 
             localTts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -356,6 +362,6 @@ class JarvisTtsController(
             .replace(Regex("[*_`#>]"), "")
             .replace(Regex("\\s+"), " ")
             .trim()
-            .take(1200)
+            .take(12000)
     }
 }
