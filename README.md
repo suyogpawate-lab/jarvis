@@ -10,7 +10,7 @@ A personal assistant built for Android and Termux. JARVIS combines natural-langu
 
 [**⬇ Download JARVIS for Android (ARM64)**](https://github.com/suyogpawate-lab/jarvis/releases/download/android-latest/JARVIS.apk)
 
-One-click direct APK download. Requires Android 10 or newer on an ARM64 device. The Android package ID is `com.suyogpawate.jarvis.standalone` (installable alongside older JARVIS builds). The release asset is rebuilt by GitHub Actions from the preserved Android source branch; the Android source tree is intentionally not kept on `main`. The original Termux JARVIS project and its installation instructions remain below.
+One-click direct APK download. Requires Android 10 or newer on an ARM64 device. The Android package ID is `com.jarvis`, preserving the established JARVIS app identity. The release asset is rebuilt by GitHub Actions from the preserved Android source branch; the Android source tree is intentionally not kept on `main`. The original Termux JARVIS project and its installation instructions remain below.
 
 
 Use **Termux on Android**. Install [Termux](https://f-droid.org/packages/com.termux/) and the [Termux:API Android app](https://f-droid.org/packages/com.termux.api/) from F-Droid. The installer also installs the Termux-side `termux-api` package.
