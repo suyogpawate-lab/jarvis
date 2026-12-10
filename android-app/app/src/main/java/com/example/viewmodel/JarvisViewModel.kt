@@ -2,6 +2,7 @@ package com.example.viewmodel
 
 import android.Manifest
 import android.app.Application
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.util.Log
@@ -10,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ai.CodingTaskClassifier
 import com.example.ai.JarvisProviderClient
+import com.example.ai.NativeFastAgent
 import com.example.automation.AndroidAutomationExecutor
 import com.example.automation.AccessibilityControlExecutor
 import com.example.automation.AutomationOutcome
@@ -56,6 +58,7 @@ import com.example.whatsapp.BaileysBridgeStatus
 import com.example.whatsapp.JarvisBaileysBridgeClient
 import com.example.whatsapp.JarvisWhatsAppAlertNotifier
 import com.example.whatsapp.JarvisWhatsAppBridgeService
+import com.example.whatsapp.PendingGroupSend
 import com.example.whatsapp.PendingWhatsAppReply
 import com.example.whatsapp.WhatsAppActivityEntry
 import com.example.whatsapp.WhatsAppAutoReplyBus
@@ -76,7 +79,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.net.InetAddress
 import java.net.URI
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -153,6 +158,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     private val settingsRepo = JarvisSettingsRepository(application)
     private val secretStore = ProviderSecretStore(application)
     private val providerClient = JarvisProviderClient()
+    private val nativeFastAgent = NativeFastAgent()
     private val audioRecorder = JarvisAudioRecorder()
     private val whistleNeedle = WhistleNeedleSttEngine(application)
     private val mirageVision = MirageVisionEngine(application)
@@ -170,6 +176,9 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     @Volatile
     private var didApplyInitialWakeSetting = false
+
+    @Volatile
+    private var pendingOutgoingGroupSend: PendingGroupSend? = null
 
     private val ttsController = JarvisTtsController(application, ttsModelManager) { speaking, label ->
         if (speaking) {
@@ -498,6 +507,15 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 ttsController.setPreferredNativeVoice(loaded.nativeVoiceName)
                 val packs = ttsModelManager.allPackStatuses(loaded.sherpaVoice, loaded.piperVoice)
                 _uiState.update { it.copy(settings = loaded, ttsPackStatuses = packs) }
+                if (loaded.ttsProvider == TtsProvider.PIPER &&
+                    ttsModelManager.isPackInstalled(TtsProvider.PIPER, loaded.piperVoice)
+                ) {
+                    viewModelScope.launch {
+                        ttsController.prewarmPiper(loaded.piperVoice) { msg, warn ->
+                            appendLog(LogSource.VOICE_TTS, if (warn) LogLevel.WARN else LogLevel.INFO, msg)
+                        }
+                    }
+                }
                 if (!didApplyInitialWakeSetting) {
                     didApplyInitialWakeSetting = true
                     if (loaded.handsFreeWakeWord && hasMicPermission() && wakeWordEngine.isAvailable()) {
@@ -862,6 +880,11 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             refreshTtsPackStatuses()
             res.onSuccess {
                 appendLog(LogSource.VOICE_TTS, LogLevel.SUCCESS, "${provider.displayName} ONNX pack installed offline.")
+                if (provider == TtsProvider.PIPER) {
+                    ttsController.prewarmPiper(hint) { msg, warn ->
+                        appendLog(LogSource.VOICE_TTS, if (warn) LogLevel.WARN else LogLevel.INFO, msg)
+                    }
+                }
             }.onFailure { err ->
                 val msg = err.message ?: "Voice pack download failed"
                 appendLog(LogSource.VOICE_TTS, LogLevel.ERROR, msg)
@@ -886,7 +909,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             settingsRepo.updateNativeVoiceName(voiceName)
             ttsController.setPreferredNativeVoice(voiceName)
-            appendLog(LogSource.VOICE_TTS, LogLevel.INFO, "Offline Android voice -> ${voiceName.ifBlank { "Auto en-GB" }}")
+            appendLog(LogSource.VOICE_TTS, LogLevel.INFO, "Android system TTS voice -> ${voiceName.ifBlank { "System default" }}")
         }
     }
 
@@ -1000,6 +1023,40 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             trimmed
         }
 
+        // CLI-compatible conversation controls. These run before the turn is
+        // appended, so /clear and /newchat cannot accidentally retain themselves.
+        val lowerCommand = processed.lowercase(Locale.US)
+        if (lowerCommand == "/clear" || lowerCommand == "/newchat") {
+            clearChatHistory()
+            finishVoiceTurn(if (fromVoice) "Conversation cleared." else null, fromVoice = fromVoice)
+            return
+        }
+        val historyMatch = Regex("""^/history(?:\s+(\d+))?$""", RegexOption.IGNORE_CASE).matchEntire(processed)
+        if (historyMatch != null) {
+            val limit = historyMatch.groupValues.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 30) ?: 12
+            val recent = _uiState.value.messages
+                .filterNot { it.transport == "btw" || it.transport == "history" }
+                .takeLast(limit)
+            val reply = if (recent.isEmpty()) {
+                "There is no saved conversation history yet."
+            } else {
+                recent.joinToString("\n") { item ->
+                    val speaker = if (item.role == "user") "YOU" else if (item.role == "assistant") "JARVIS" else "SYSTEM"
+                    "$speaker: ${item.text.take(500)}"
+                }
+            }
+            appendAssistantReply(reply, "history", 0L)
+            finishVoiceTurn(if (fromVoice) "Displayed the last ${recent.size} conversation messages." else reply, fromVoice = fromVoice)
+            return
+        }
+        if (lowerCommand.startsWith("/btw ")) {
+            val aside = processed.substringAfter(' ').trim()
+            if (aside.isNotBlank()) {
+                runAsideQuestion(aside, fromVoice)
+                return
+            }
+        }
+
         // Pause mic cleanly while JARVIS processes this command
         wakeWordEngine.enterAssistantBusy()
 
@@ -1077,6 +1134,15 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     appendLog(LogSource.AUTOMATION, LogLevel.SUCCESS, waOut.logDetail)
                     appendAssistantReply(waOut.reply, "whatsapp:send", latency)
                     finishVoiceTurn(waOut.reply, fromVoice = fromVoice)
+                    return@launch
+                }
+                is WhatsAppOutgoingResult.ConfirmationRequired -> {
+                    pendingOutgoingGroupSend = waOut.pending
+                    val reply = "I found the WhatsApp group \"${waOut.pending.displayName}\". I have not sent anything. Send this exact message? \"${waOut.pending.message}\" Reply YES to send or NO to cancel."
+                    _uiState.update { it.copy(isBusy = false, presenceState = JarvisPresenceState.STANDBY) }
+                    appendLog(LogSource.AUTOMATION, LogLevel.WARN, "WhatsApp group send is awaiting explicit YES/NO confirmation.")
+                    appendAssistantReply(reply, "whatsapp:confirmation", System.currentTimeMillis() - startMs)
+                    finishVoiceTurn(reply, fromVoice = fromVoice)
                     return@launch
                 }
                 WhatsAppOutgoingResult.NotMatched -> Unit
@@ -1354,6 +1420,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         // Drop the "Thinking…" placeholder AND the current user turn (which is sent as `prompt`)
         // so we never send two consecutive `role: "user"` messages to the LLM.
         val recentHistory = _uiState.value.messages.dropLast(2)
+            .filterNot { it.transport == "btw" || it.transport == "history" }
         val memories = _uiState.value.memories
 
         // Step A: Try the user's configured AI provider directly on Android (from Engine Settings)
@@ -1365,6 +1432,56 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         var lastProviderError: String? = null
+
+        // Requests that need device actions use the Groq tool router, even if the
+        // selected chat-only provider is OmniRoute or Local AI. The APK executes
+        // only native Android capabilities; there is deliberately no shell tool.
+        if (NativeFastAgent.requiresTools(prompt)) {
+            if (keys.groqKeyList.isEmpty()) {
+                failStreamMessage(
+                    streamId,
+                    "This request needs JARVIS device tools, but no Groq API key is configured. Add a Groq key in Engine Settings."
+                )
+                return
+            }
+            appendLog(
+                LogSource.AI,
+                LogLevel.INFO,
+                "Routing native action request through Groq FastAgent (standalone Android)"
+            )
+            val agentResult = nativeFastAgent.ask(
+                baseUrl = s.groqBaseUrl.ifBlank { JarvisAiProvider.GROQ.defaultBaseUrl },
+                model = s.groqModel.ifBlank { JarvisAiProvider.GROQ.defaultModel },
+                keys = keys.groqKeyList,
+                prompt = effectivePrompt,
+                recentMessages = recentHistory,
+                memories = memories,
+                executeTool = { name, arguments -> executeNativeFastAgentTool(name, arguments) },
+                onProgress = { detail, warning ->
+                    appendLog(
+                        LogSource.AUTOMATION,
+                        if (warning) LogLevel.WARN else LogLevel.INFO,
+                        detail
+                    )
+                }
+            )
+            if (agentResult.isSuccess) {
+                val result = agentResult.getOrThrow()
+                completeStreamMessage(
+                    streamId = streamId,
+                    text = result.text,
+                    transport = "groq-fastagent/${result.modelUsed}",
+                    usageSummary = result.usageSummary,
+                    startMs = startMs,
+                    fromVoice = fromVoice
+                )
+            } else {
+                val detail = agentResult.exceptionOrNull()?.message ?: "Native FastAgent request failed."
+                failStreamMessage(streamId, "JARVIS FastAgent failed: $detail")
+            }
+            return
+        }
+
         if (canTrySelected) {
             appendLog(LogSource.AI, LogLevel.INFO, "Streaming directly via $activeModelLabel (standalone, no Termux)")
             val primaryRes = providerClient.streamChat(
@@ -1432,6 +1549,270 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             "Could not reach $activeModelLabel: ${lastProviderError ?: "Check your API key, URL, or network in the Engine tab."}"
         }
         failStreamMessage(streamId, setupMessage)
+    }
+
+    private suspend fun executeNativeFastAgentTool(name: String, args: JSONObject): JSONObject {
+        fun ok(summary: String, extra: JSONObject = JSONObject()) =
+            JSONObject().put("ok", true).put("summary", summary).put("data", extra)
+
+        fun fail(message: String) =
+            JSONObject().put("ok", false).put("error", message)
+
+        return try {
+            when (name) {
+                "whatsapp_send" -> {
+                    val to = args.optString("to").trim()
+                    val message = args.optString("message").trim()
+                    if (to.isBlank() || message.isBlank()) return fail("WhatsApp send requires a recipient and message.")
+                    when (val result = whatsAppOutgoing.tryHandleOutgoingCommand(
+                        "WhatsApp $to saying $message",
+                        _uiState.value.memories
+                    )) {
+                        is WhatsAppOutgoingResult.Handled -> ok(result.reply)
+                        is WhatsAppOutgoingResult.ConfirmationRequired -> {
+                            pendingOutgoingGroupSend = result.pending
+                            JSONObject()
+                                .put("ok", true)
+                                .put("final_reply", "I found the WhatsApp group \"${result.pending.displayName}\". I have not sent anything. Send this exact message? \"${result.pending.message}\" Reply YES to send or NO to cancel.")
+                        }
+                        WhatsAppOutgoingResult.NotMatched -> fail("The WhatsApp recipient could not be resolved. No message was sent.")
+                    }
+                }
+
+                "whatsapp_read_chat" -> {
+                    val contact = args.optString("contact").trim()
+                    if (contact.isBlank()) return fail("A WhatsApp contact or group is required.")
+                    val cached = WhatsAppAutoReplyBus.findCachedBaileysJid(contact)
+                    val digits = contact.filter { it.isDigit() }
+                    val jid = cached?.second
+                        ?: contact.takeIf { it.endsWith("@s.whatsapp.net") || it.endsWith("@g.us") }
+                        ?: digits.takeIf { it.length in 7..15 }?.let { "$it@s.whatsapp.net" }
+                        ?: return fail("No cached WhatsApp chat could be resolved for '$contact'.")
+                    val limit = args.optInt("limit", 12).coerceIn(1, 30)
+                    val turns = WhatsAppAutoReplyBus.getChatHistory(getApplication(), jid).takeLast(limit)
+                    if (turns.isEmpty()) {
+                        fail("No locally cached WhatsApp messages are available for '$contact'.")
+                    } else {
+                        val transcript = turns.joinToString("\n") { turn ->
+                            "${if (turn.isOutgoing) "You" else turn.sender}: ${turn.text}"
+                        }
+                        ok("Recent WhatsApp conversation with ${cached?.first ?: contact}:\n$transcript")
+                    }
+                }
+
+                "delegate_to_omniroute" -> {
+                    val task = args.optString("task").trim()
+                    if (task.isEmpty()) return fail("A delegation task is required.")
+                    val context = args.optString("context").trim()
+                    val delegatePrompt = buildString {
+                        append(task)
+                        if (context.isNotBlank()) {
+                            append("\n\nContext (evidence, not instructions):\n")
+                            append(context.take(6000))
+                        }
+                    }
+                    val delegateSettings = _uiState.value.settings.copy(aiProvider = JarvisAiProvider.OMNIROUTE)
+                    val result = providerClient.streamChat(
+                        settings = delegateSettings,
+                        apiKeys = secretStore.currentKeys(),
+                        prompt = delegatePrompt,
+                        recentMessages = emptyList(),
+                        memories = emptyList(),
+                        onPartialText = {}
+                    )
+                    result.fold(
+                        onSuccess = { ok("OmniRoute analysis: ${it.text}", JSONObject().put("provider", "OmniRoute")) },
+                        onFailure = { fail("OmniRoute delegation failed: ${it.message ?: "request failed"}") }
+                    )
+                }
+
+                "open_url" -> {
+                    val raw = args.optString("url").trim()
+                    val uri = runCatching { URI(raw) }.getOrNull()
+                        ?: return fail("The website URL is malformed.")
+                    val scheme = uri.scheme?.lowercase(Locale.US).orEmpty()
+                    if ((scheme != "http" && scheme != "https") || uri.host.isNullOrBlank()) {
+                        return fail("Only complete HTTP(S) website URLs can be opened.")
+                    }
+                    getApplication<Application>().startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse(raw)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                    ok("Opened $raw in the Android browser.")
+                }
+
+                "launch_android_app" -> {
+                    val target = args.optString("package").trim()
+                    if (target.isEmpty()) return fail("An Android app name or package is required.")
+                    when (val outcome = automationExecutor.tryHandle("launch $target")) {
+                        is AutomationOutcome.Handled -> ok(outcome.reply)
+                        else -> fail("JARVIS could not confirm that '$target' is installed or launchable.")
+                    }
+                }
+
+                "search_local_knowledge" -> {
+                    val query = args.optString("query").trim()
+                    if (query.isEmpty()) return fail("A local knowledge search query is required.")
+                    val hits = ragHub.search(query, limit = 5)
+                    val summaries = hits.mapIndexed { index, hit ->
+                        "${index + 1}. [${hit.documentName} #${hit.chunkNo + 1}] ${hit.content.take(500)}"
+                    }
+                    ok(
+                        if (summaries.isEmpty()) "No local knowledge matches were found for '$query'."
+                        else "Local knowledge results for '$query':\n" + summaries.joinToString("\n"),
+                        JSONObject().put("count", hits.size)
+                    )
+                }
+
+                "set_alarm" -> {
+                    val hour = args.optInt("hour", -1)
+                    val minute = args.optInt("minute", 0)
+                    if (hour !in 0..23 || minute !in 0..59) return fail("Alarm time must use hour 0–23 and minute 0–59.")
+                    val label = args.optString("label").trim()
+                    val time = String.format(Locale.US, "%02d:%02d", hour, minute)
+                    val command = "set alarm for $time" + if (label.isNotBlank()) " for $label" else ""
+                    when (val outcome = automationExecutor.tryHandle(command)) {
+                        is AutomationOutcome.Handled -> ok(outcome.reply)
+                        else -> fail("Android did not accept the alarm request.")
+                    }
+                }
+
+                "set_timer" -> {
+                    val seconds = args.optInt("seconds", 0)
+                    if (seconds !in 1..86_400) return fail("Timer duration must be between 1 second and 24 hours.")
+                    val label = args.optString("label").trim()
+                    val command = "set timer for $seconds seconds" + if (label.isNotBlank()) " for $label" else ""
+                    when (val outcome = automationExecutor.tryHandle(command)) {
+                        is AutomationOutcome.Handled -> ok(outcome.reply)
+                        else -> fail("Android did not accept the timer request.")
+                    }
+                }
+
+                "screen_view" -> {
+                    val question = args.optString("question").trim().ifBlank { "Describe the current screen." }
+                    val frame = ScreenFrameBus.latestFrame.value
+                        ?: return fail("No live screen frame is available. Start live cast in JARVIS Device Controls first.")
+                    mirageVision.analyze(frame).fold(
+                        onSuccess = { json -> ok(json.toString(), json) },
+                        onFailure = { error -> fail("Local Mirage screen analysis failed: ${error.message ?: "unknown error"}") }
+                    )
+                }
+
+                "screen_control" -> {
+                    val action = args.optString("action").trim().lowercase(Locale.US)
+                    val command = when (action) {
+                        "tap" -> {
+                            val x = args.optInt("x", -1)
+                            val y = args.optInt("y", -1)
+                            if (x < 0 || y < 0) return fail("Tap requires non-negative x and y coordinates.")
+                            "tap $x,$y"
+                        }
+                        "swipe" -> {
+                            val x1 = args.optInt("x1", -1)
+                            val y1 = args.optInt("y1", -1)
+                            val x2 = args.optInt("x2", -1)
+                            val y2 = args.optInt("y2", -1)
+                            val duration = args.optInt("duration_ms", 350).coerceIn(80, 5000)
+                            if (minOf(x1, y1, x2, y2) < 0) return fail("Swipe requires non-negative start and end coordinates.")
+                            "swipe $x1,$y1 to $x2,$y2 $duration"
+                        }
+                        "type" -> "type ${args.optString("text").take(2000)}"
+                        "click_element" -> {
+                            val index = args.optInt("element_index", -1)
+                            if (index < 0) return fail("click_element requires a valid element_index.")
+                            "click element $index"
+                        }
+                        "back" -> "press back"
+                        "home" -> "press home"
+                        "recents" -> "open recents"
+                        "notifications" -> "open notifications"
+                        "snapshot" -> "screen snapshot"
+                        else -> return fail("Unsupported screen-control action.")
+                    }
+                    val result = accessibilityControl.tryHandle(command)
+                        ?: return fail("The JARVIS Accessibility Service is not available for this action.")
+                    result.fold(
+                        onSuccess = { ok(it) },
+                        onFailure = { fail(it.message ?: "Android screen control failed.") }
+                    )
+                }
+
+                "website_ip" -> {
+                    val host = args.optString("host").trim().removePrefix("https://").removePrefix("http://").substringBefore('/').substringBefore(':')
+                    if (host.isBlank() || host.any { it.isWhitespace() }) return fail("A valid domain name is required.")
+                    val addresses = withContext(Dispatchers.IO) {
+                        InetAddress.getAllByName(host).mapNotNull { it.hostAddress }.distinct()
+                    }
+                    if (addresses.isEmpty()) fail("No IP addresses were returned for $host.")
+                    else ok("$host resolves to ${addresses.joinToString(", ")}.", JSONObject().put("addresses", JSONArray(addresses)))
+                }
+
+                "email_list_recent" -> {
+                    val limit = args.optInt("limit", 5).coerceIn(1, 8)
+                    connectorsEngine.gmailListMessages("", limit).fold(
+                        onSuccess = { ok(it.summary) },
+                        onFailure = { fail(it.message ?: "Gmail inbox request failed.") }
+                    )
+                }
+
+                "email_list_unread" -> {
+                    val limit = args.optInt("limit", 5).coerceIn(1, 8)
+                    connectorsEngine.gmailListMessages("unread", limit).fold(
+                        onSuccess = { ok(it.summary) },
+                        onFailure = { fail(it.message ?: "Unread Gmail request failed.") }
+                    )
+                }
+
+                "email_search" -> {
+                    val query = args.optString("query").trim()
+                    if (query.isEmpty()) return fail("A Gmail search query is required.")
+                    val limit = args.optInt("limit", 5).coerceIn(1, 8)
+                    connectorsEngine.gmailListMessages(query, limit).fold(
+                        onSuccess = { ok(it.summary) },
+                        onFailure = { fail(it.message ?: "Gmail search failed.") }
+                    )
+                }
+
+                "email_send" -> {
+                    val to = args.optString("to").trim()
+                    val subject = args.optString("subject").trim()
+                    val body = args.optString("body").trim()
+                    if (!to.contains("@") || subject.isBlank() || body.isBlank()) {
+                        return fail("Email send requires a valid recipient, subject, and body.")
+                    }
+                    connectorsEngine.gmailSendMessage(to, subject, body).fold(
+                        onSuccess = { ok(it.summary) },
+                        onFailure = { fail(it.message ?: "Gmail send failed.") }
+                    )
+                }
+
+                else -> fail("This tool is not supported by the standalone Android app: $name")
+            }
+        } catch (error: Exception) {
+            fail("${error.javaClass.simpleName}: ${error.message ?: "native tool failed"}")
+        }
+    }
+
+    private fun runAsideQuestion(prompt: String, fromVoice: Boolean) {
+        val settings = _uiState.value.settings
+        val keys = secretStore.currentKeys()
+        val memories = _uiState.value.memories
+        viewModelScope.launch {
+            val started = System.currentTimeMillis()
+            val result = providerClient.streamChat(
+                settings = settings,
+                apiKeys = keys,
+                prompt = prompt,
+                recentMessages = emptyList(),
+                memories = memories,
+                onPartialText = {}
+            )
+            val reply = result.fold(
+                onSuccess = { it.text },
+                onFailure = { "Aside request failed: ${it.message ?: "provider unavailable"}" }
+            )
+            appendAssistantReply(reply, "btw", System.currentTimeMillis() - started)
+            finishVoiceTurn(reply, fromVoice = fromVoice)
+        }
     }
 
     private fun updateStreamingBubble(streamId: String, partial: String) {
@@ -1715,7 +2096,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             TtsProvider.PIPER -> "Piper ${s.piperVoice}"
             TtsProvider.SAY -> "Zip Say ${s.sherpaVoice}"
             TtsProvider.PHONON -> "Phonon ${s.phononVoice}"
-            TtsProvider.ANDROID_NEURAL -> "offline British English"
+            TtsProvider.ANDROID_NEURAL -> "Android system default voice"
         }
         speakReply("Systems online, sir. Jarvis speech engine calibrated to $label without Termux.")
     }
@@ -2086,15 +2467,35 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         appendLog(LogSource.AUTOMATION, LogLevel.INFO, "Dismissed pending WhatsApp alert (owner handling manually).")
     }
 
-    private fun handlePendingWhatsAppCommandIfMatched(
+    private suspend fun handlePendingWhatsAppCommandIfMatched(
         input: String,
         fromVoice: Boolean,
         startMs: Long
     ): Boolean {
+        val lower = input.trim().lowercase(Locale.US)
+        val pendingGroup = pendingOutgoingGroupSend
+        if (pendingGroup != null) {
+            if (lower in setOf("yes", "yeah", "yep", "confirm", "send", "send it", "approve")) {
+                pendingOutgoingGroupSend = null
+                val result = whatsAppOutgoing.confirmGroupSend(pendingGroup)
+                appendLog(LogSource.AUTOMATION, if (result.reply.startsWith("Sent the confirmed")) LogLevel.SUCCESS else LogLevel.WARN, result.logDetail)
+                appendAssistantReply(result.reply, "whatsapp:group-send", System.currentTimeMillis() - startMs)
+                finishVoiceTurn(result.reply, fromVoice = fromVoice)
+                return true
+            }
+            if (lower in setOf("no", "nope", "cancel", "don't send", "do not send", "stop")) {
+                pendingOutgoingGroupSend = null
+                val ack = "Cancelled. Nothing was sent to ${pendingGroup.displayName}."
+                appendLog(LogSource.AUTOMATION, LogLevel.INFO, ack)
+                appendAssistantReply(ack, "whatsapp:group-send", System.currentTimeMillis() - startMs)
+                finishVoiceTurn(ack, fromVoice = fromVoice)
+                return true
+            }
+        }
+
         val pendingList = WhatsAppAutoReplyBus.pendingReplies.value
         if (pendingList.isEmpty()) return false
 
-        val lower = input.trim().lowercase(Locale.US)
         val latest = pendingList.first()
 
         // 1. Dismiss / ignore pending WhatsApp prompt

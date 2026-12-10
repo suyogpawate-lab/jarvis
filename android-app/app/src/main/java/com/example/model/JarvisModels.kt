@@ -397,9 +397,9 @@ enum class TtsProvider(
     ),
     ANDROID_NEURAL(
         envKey = "android_native",
-        displayName = "Offline Android Voice (Instant)",
-        spec = "Built-in offline Android TextToSpeech · en-GB · pitch 0.85 · rate 0.94",
-        defaultVoice = "en-GB"
+        displayName = "Android System TTS (Device Default)",
+        spec = "Android-configured TextToSpeech engine, voice, language, pitch and rate",
+        defaultVoice = "system-default"
     );
 
     companion object {

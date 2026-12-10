@@ -7,8 +7,15 @@ import com.example.data.ProviderSecretStore
 import com.example.model.MemoryFact
 import java.util.Locale
 
+data class PendingGroupSend(
+    val displayName: String,
+    val jid: String,
+    val message: String
+)
+
 sealed interface WhatsAppOutgoingResult {
     data object NotMatched : WhatsAppOutgoingResult
+    data class ConfirmationRequired(val pending: PendingGroupSend) : WhatsAppOutgoingResult
     data class Handled(
         val reply: String,
         val logDetail: String
@@ -81,6 +88,13 @@ class WhatsAppOutgoingDispatcher(
 
             if (baileysTarget != null) {
                 val (displayName, jid) = baileysTarget
+                // Match the CLI's YES/NO gate: never send to a WhatsApp group
+                // merely because the model resolved a group JID.
+                if (jid.endsWith("@g.us")) {
+                    return WhatsAppOutgoingResult.ConfirmationRequired(
+                        PendingGroupSend(displayName = displayName, jid = jid, message = message)
+                    )
+                }
                 val sendRes = bridgeClient.sendMessage(
                     rawBaseUrl = cfg.baileysBridgeUrl,
                     authToken = token,
@@ -162,6 +176,41 @@ class WhatsAppOutgoingDispatcher(
             WhatsAppOutgoingResult.Handled(
                 reply = "WhatsApp isn't installed or couldn't be opened. $tip",
                 logDetail = "WhatsApp unavailable for outgoing -> $recipientRaw"
+            )
+        }
+    }
+
+    suspend fun confirmGroupSend(pending: PendingGroupSend): WhatsAppOutgoingResult.Handled {
+        val cfg = WhatsAppAutoReplyBus.ensureLoaded(context)
+        if (cfg.baileysBridgeUrl.isBlank()) {
+            return WhatsAppOutgoingResult.Handled(
+                reply = "The WhatsApp bridge is no longer connected. I did not send the group message.",
+                logDetail = "Group send confirmation failed: bridge unavailable"
+            )
+        }
+        val sendRes = bridgeClient.sendMessage(
+            rawBaseUrl = cfg.baileysBridgeUrl,
+            authToken = secretStore.getBaileysBridgeToken(),
+            jid = pending.jid,
+            text = pending.message
+        )
+        return if (sendRes.isSuccess) {
+            recordOutgoing(
+                chatKey = pending.jid,
+                chatTitle = pending.displayName,
+                ownerName = cfg.ownerName,
+                message = pending.message,
+                isGroup = true,
+                status = "SENT_BAILEYS_CONFIRMED"
+            )
+            WhatsAppOutgoingResult.Handled(
+                reply = "Sent the confirmed WhatsApp group message to ${pending.displayName}: \"${pending.message}\"",
+                logDetail = "Confirmed Baileys group outgoing -> ${pending.displayName} (${pending.jid})"
+            )
+        } else {
+            WhatsAppOutgoingResult.Handled(
+                reply = "I could not send the confirmed group message: ${sendRes.exceptionOrNull()?.message ?: "bridge request failed"}.",
+                logDetail = "Confirmed Baileys group send failed"
             )
         }
     }

@@ -1032,7 +1032,7 @@ fun EngineConfigScreen(
 
                     TtsProvider.ANDROID_NEURAL -> {
                         Text(
-                            text = "OFFLINE ANDROID SYSTEM TTS ACTIVE (SELECT FALLBACK VOICE BELOW)",
+                            text = "ANDROID SYSTEM TTS ACTIVE (DEVICE CONFIGURED ENGINE / VOICE)",
                             style = MaterialTheme.typography.labelSmall,
                             color = StatusOnline,
                             fontWeight = FontWeight.Bold
@@ -1044,7 +1044,7 @@ fun EngineConfigScreen(
                 if (uiState.availableNativeVoices.isNotEmpty()) {
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "OFFLINE ON-DEVICE VOICE / FALLBACK",
+                        text = "OPTIONAL DEVICE VOICE OVERRIDE",
                         style = MaterialTheme.typography.labelSmall,
                         color = theme.accent,
                         fontWeight = FontWeight.Bold
@@ -1060,7 +1060,7 @@ fun EngineConfigScreen(
                                 border = BorderStroke(1.dp, if (autoSel) theme.accent else theme.edge)
                             ) {
                                 Text(
-                                    text = "Auto en-GB",
+                                    text = "System default",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (autoSel) theme.onAccent else InkPrimary,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
