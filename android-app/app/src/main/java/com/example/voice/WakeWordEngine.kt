@@ -357,22 +357,28 @@ class WakeWordEngine(
         val generation = ++wakeDetectorGeneration
         wakeDetectorRunning = true
         runCatching {
-            detector.start { score ->
-                if (generation != wakeDetectorGeneration ||
-                    !wakeStandbyEnabled ||
-                    mode != VoiceSessionMode.WAKEWORD_STANDBY
-                ) return@start
+            detector.start(
+                { score ->
+                    if (generation != wakeDetectorGeneration ||
+                        !wakeStandbyEnabled ||
+                        mode != VoiceSessionMode.WAKEWORD_STANDBY
+                    ) return@start
 
-                wakeDetectorGeneration++
-                wakeDetectorRunning = false
-                runCatching { detector.stop() }
-                onLog("OpenWakeWord detected Hey Jarvis (confidence ${"%.2f".format(Locale.US, score)}).")
-                onRmsLevel(0f)
-                onPartialText("")
-                mode = VoiceSessionMode.CONVO_ASSISTANT_BUSY
-                emitState(VoiceSessionMode.CONVO_ASSISTANT_BUSY, 0)
-                onWakeDetected(null)
-            }
+                    wakeDetectorGeneration++
+                    wakeDetectorRunning = false
+                    runCatching { detector.stop() }
+                    onLog("OpenWakeWord detected Hey Jarvis (confidence ${"%.2f".format(Locale.US, score)}).")
+                    onRmsLevel(0f)
+                    onPartialText("")
+                    mode = VoiceSessionMode.CONVO_ASSISTANT_BUSY
+                    emitState(VoiceSessionMode.CONVO_ASSISTANT_BUSY, 0)
+                    onWakeDetected(null)
+                },
+                { error ->
+                    wakeDetectorRunning = false
+                    onLog("OpenWakeWord processing failed: ${error.message ?: error.javaClass.simpleName}")
+                }
+            )
             onLog("OpenWakeWord listener started; waiting for Hey Jarvis.")
         }.onFailure { error ->
             wakeDetectorRunning = false
