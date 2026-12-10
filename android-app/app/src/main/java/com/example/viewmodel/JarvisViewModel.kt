@@ -1973,7 +1973,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                             appendLog(LogSource.AUTOMATION, LogLevel.INFO, detail)
                         }
                     ).fold(
-                        onSuccess = { ok(it, JSONObject().put("participants", 3).put("synthesis", "OmniRoute")) },
+                        onSuccess = { ok(it) },
                         onFailure = { fail("Multi-agent discussion failed: ${it.message ?: "provider unavailable"}") }
                     )
                 }
