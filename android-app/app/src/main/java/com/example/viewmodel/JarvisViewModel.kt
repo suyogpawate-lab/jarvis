@@ -2256,7 +2256,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                                     return fail("That Accessibility element is not marked clickable.")
                                 }
                                 val label = target.optString("text") + " " + target.optString("description")
-                                if (Regex("""\\b(send|post|publish|submit|purchase|buy|pay|transfer|delete|remove|share|invite|block|unfollow)\\b""", RegexOption.IGNORE_CASE).containsMatchIn(label)) {
+                                if (Regex("""\b(send|post|publish|submit|purchase|buy|pay|transfer|delete|remove|share|invite|block|unfollow)\b""", RegexOption.IGNORE_CASE).containsMatchIn(label)) {
                                     return fail("The generic screen controller will not activate a consequential action.")
                                 }
                             }
