@@ -29,6 +29,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.coroutineContext
@@ -111,7 +112,9 @@ class OwnerCallAudioService : Service() {
 
             val initialSettings = settingsRepo.settingsFlow.first()
             JarvisConnectionService.onAudioReady(JarvisConnectionService.activeConnection)
-            scope.launch(Dispatchers.IO) {
+            // Complete the selected JARVIS TTS warm-up before the first call utterance.
+            // Launching this asynchronously allowed the greeting to race model loading.
+            withContext(Dispatchers.IO) {
                 ttsController.prewarmSelected(initialSettings) { message, warning ->
                     if (warning) android.util.Log.w("JARVIS-CALL-TTS", message)
                     else android.util.Log.i("JARVIS-CALL-TTS", message)
