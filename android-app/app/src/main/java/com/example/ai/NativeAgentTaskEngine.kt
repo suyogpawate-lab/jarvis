@@ -60,17 +60,9 @@ Rules:
             memories = emptyList(),
             onPartialText = {}
         )
-        val raw = if (omni.isSuccess) omni.getOrThrow().text else {
-            if (keys.groqKeyList.isEmpty()) error("OmniRoute planning failed and no Groq fallback key is configured: ${omni.exceptionOrNull()?.message}")
-            providerClient.streamChat(
-                settings = settings.copy(aiProvider = JarvisAiProvider.GROQ),
-                apiKeys = keys,
-                prompt = prompt,
-                recentMessages = emptyList(),
-                memories = emptyList(),
-                onPartialText = {}
-            ).getOrElse { error("Task planning failed: ${it.message ?: "provider unavailable"}") }.text
-        }
+        val raw = omni.getOrElse {
+            error("OmniRoute task planning failed; no Groq substitution was made: ${it.message ?: "provider unavailable"}")
+        }.text
         val parsed = extractObject(raw)
         val rawSteps = parsed.optJSONArray("steps") ?: error("Planner returned no steps array.")
         require(rawSteps.length() in 1..MAX_STEPS) { "Planner must return between 1 and $MAX_STEPS steps." }
@@ -98,7 +90,7 @@ Rules:
         val task = JSONObject()
             .put("id", id)
             .put("goal", cleanGoal)
-            .put("planner", if (omni.isSuccess) "OmniRoute" else "Groq fallback")
+            .put("planner", "OmniRoute")
             .put("status", "PLANNED")
             .put("current_step", 0)
             .put("steps", steps)
