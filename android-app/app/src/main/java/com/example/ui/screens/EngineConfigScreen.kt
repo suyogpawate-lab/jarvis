@@ -1067,6 +1067,7 @@ fun EngineConfigScreen(
                             color = InkSecondary
                         )
                     }
+                    TtsProvider.SHERPA, TtsProvider.SAY -> Unit // Legacy provider IDs are hidden; retained for settings migration.
                 }
 
                 Surface(
