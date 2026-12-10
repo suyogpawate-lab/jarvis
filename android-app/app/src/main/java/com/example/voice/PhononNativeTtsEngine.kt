@@ -34,6 +34,7 @@ internal class PhononNativeTtsEngine(
     private var input: BufferedWriter? = null
     private var output: BufferedReader? = null
     private var workerVoice: String = ""
+    private var warmedVoice: String = ""
     @Volatile private var player: MediaPlayer? = null
 
     suspend fun prewarm(voice: String): Result<Unit> = withContext(Dispatchers.IO) {
@@ -41,8 +42,11 @@ internal class PhononNativeTtsEngine(
             lock.withLock {
                 val selected = normalizeVoice(voice)
                 ensureWorker(selected)
-                val wav = synthesize("JARVIS is ready.", selected)
-                wav.delete()
+                if (warmedVoice != selected) {
+                    val wav = synthesize("JARVIS is ready.", selected)
+                    wav.delete()
+                    warmedVoice = selected
+                }
                 Unit
             }
         }
@@ -208,6 +212,7 @@ internal class PhononNativeTtsEngine(
         runCatching { process?.destroyForcibly() }
         process = null
         workerVoice = ""
+        warmedVoice = ""
     }
 
     companion object {
