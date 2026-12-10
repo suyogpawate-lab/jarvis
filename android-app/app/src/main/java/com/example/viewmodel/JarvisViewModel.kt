@@ -197,6 +197,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     @Volatile private var lastTtsWarmupKey = ""
     @Volatile private var cachedPiperVoiceCatalog: List<VoicePresetOption>? = null
     @Volatile private var piperCatalogFetchStarted = false
+    @Volatile private var ttsCatalogLoadStarted = false
 
     private val ttsController = JarvisTtsController(application, ttsModelManager) { speaking, label ->
         if (speaking) {
@@ -511,7 +512,9 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun refreshTtsVoiceCatalogs() {
+    private fun refreshTtsVoiceCatalogs(force: Boolean = false) {
+        if (!force && ttsCatalogLoadStarted) return
+        ttsCatalogLoadStarted = true
         viewModelScope.launch(Dispatchers.IO) {
             val kitten = runCatching {
                 NpzVoiceReader.listVoiceNames(ttsModelManager.kittenVoicesFile()).map { id ->
@@ -932,7 +935,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             refreshTtsPackStatuses()
             res.onSuccess {
                 lastTtsWarmupKey = ""
-                refreshTtsVoiceCatalogs()
+                refreshTtsVoiceCatalogs(force = true)
                 appendLog(LogSource.VOICE_TTS, LogLevel.SUCCESS, "${provider.displayName} ONNX pack installed offline.")
                 ttsController.prewarmSelected(_uiState.value.settings) { msg, warn ->
                     appendLog(LogSource.VOICE_TTS, if (warn) LogLevel.WARN else LogLevel.INFO, msg)
