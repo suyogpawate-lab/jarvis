@@ -86,8 +86,18 @@ internal class PhononNativeTtsEngine(
         stopWorker()
 
         val modelDir = modelManager.phononModelDir()
-        require(File(modelDir, "model.q8.gguf").isFile) {
-            "Phonon model is not downloaded. Download the Phonon pack in Engine Settings."
+        require(
+            File(modelDir, "config.json").isFile &&
+                File(modelDir, "tokenizer.json").isFile &&
+                File(modelDir, "model.q8.gguf").isFile
+        ) {
+            "Phonon checkpoint is incomplete (config, tokenizer, or Q8 weights missing). Re-download the Phonon pack."
+        }
+        if (voice != "default") {
+            val voiceFile = File(modelDir, "voices/$voice.safetensors")
+            require(voiceFile.isFile && voiceFile.length() >= 1_000L) {
+                "Phonon voice '$voice' is missing or incomplete. Re-download the selected Phonon voice."
+            }
         }
 
         val binary = File(app.filesDir, "phonon-worker/jarvis-phonon-worker")
