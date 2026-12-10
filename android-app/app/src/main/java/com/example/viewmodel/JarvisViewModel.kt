@@ -1926,7 +1926,11 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 completeStreamMessage(
                     streamId = streamId,
                     text = result.text,
-                    transport = "groq-fastagent/${result.modelUsed}",
+                    transport = if (omniReasoningContext.isNotBlank()) {
+                        "omniroute-reasoning+groq-tools/${result.modelUsed}"
+                    } else {
+                        "groq-fastagent/${result.modelUsed}"
+                    },
                     usageSummary = result.usageSummary,
                     startMs = startMs,
                     fromVoice = fromVoice
