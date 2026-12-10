@@ -516,6 +516,15 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 ttsController.setPreferredNativeVoice(loaded.nativeVoiceName)
                 val packs = ttsModelManager.allPackStatuses(loaded.sherpaVoice, loaded.piperVoice)
                 _uiState.update { it.copy(settings = loaded, ttsPackStatuses = packs) }
+                if (loaded.ttsProvider == TtsProvider.KITTEN &&
+                    ttsModelManager.isPackInstalled(TtsProvider.KITTEN, loaded.kittenVoice)
+                ) {
+                    viewModelScope.launch {
+                        ttsController.prewarmKitten(loaded.kittenVoice) { msg, warn ->
+                            appendLog(LogSource.VOICE_TTS, if (warn) LogLevel.WARN else LogLevel.INFO, msg)
+                        }
+                    }
+                }
                 if (loaded.ttsProvider == TtsProvider.PIPER &&
                     ttsModelManager.isPackInstalled(TtsProvider.PIPER, loaded.piperVoice)
                 ) {
