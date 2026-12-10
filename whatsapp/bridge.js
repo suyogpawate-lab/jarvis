@@ -395,8 +395,16 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === "POST" && req.url === "/pair") {
-      if (!sock || connectionState !== "open" && connectionState !== "connecting") {
-        return sendJson(res, 503, { ok: false, error: "WhatsApp socket is not ready for pairing." });
+      if (!sock || connectionState !== "connecting") {
+        return sendJson(res, 503, { ok: false, error: "WhatsApp socket is not connecting. Start the bridge and wait for its QR event." });
+      }
+      if (sock.authState?.creds?.registered) {
+        return sendJson(res, 409, { ok: false, error: "This WhatsApp session is already linked." });
+      }
+      // Baileys only accepts requestPairingCode after it has emitted the initial QR.
+      // The Android UI waits for this exact state before POSTing /pair.
+      if (!latestQr) {
+        return sendJson(res, 409, { ok: false, error: "Baileys has not emitted its pairing QR yet. Wait a moment and retry." });
       }
       const raw = await readBody(req);
       const data = JSON.parse(raw || "{}");
