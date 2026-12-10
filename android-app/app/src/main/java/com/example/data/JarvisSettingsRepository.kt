@@ -36,6 +36,7 @@ class JarvisSettingsRepository(private val context: Context) {
         val CUSTOM_PROVIDER_NAME = stringPreferencesKey("custom_provider_name")
         val CUSTOM_BASE_URL = stringPreferencesKey("custom_base_url")
         val CUSTOM_MODEL = stringPreferencesKey("custom_model")
+        val SYSTEM_PROMPT = stringPreferencesKey("system_prompt")
         val TTS_PROVIDER = stringPreferencesKey("tts_provider")
         val TTS_SPEED = floatPreferencesKey("tts_speed")
         val TTS_PITCH = floatPreferencesKey("tts_pitch")
@@ -71,6 +72,7 @@ class JarvisSettingsRepository(private val context: Context) {
             customProviderName = prefs[Keys.CUSTOM_PROVIDER_NAME]?.takeIf { it.isNotBlank() } ?: "Custom AI",
             customBaseUrl = prefs[Keys.CUSTOM_BASE_URL] ?: "",
             customModel = prefs[Keys.CUSTOM_MODEL] ?: "",
+            systemPrompt = prefs[Keys.SYSTEM_PROMPT]?.takeIf { it.isNotBlank() } ?: com.example.model.DEFAULT_JARVIS_SYSTEM_PROMPT,
             ttsProvider = TtsProvider.fromEnv(prefs[Keys.TTS_PROVIDER]),
             ttsSpeed = (prefs[Keys.TTS_SPEED] ?: 1.0f).coerceIn(0.6f, 1.6f),
             ttsPitch = (prefs[Keys.TTS_PITCH] ?: 1.0f).coerceIn(0.6f, 1.6f),
@@ -134,6 +136,13 @@ class JarvisSettingsRepository(private val context: Context) {
             prefs[Keys.CUSTOM_BASE_URL] = customBaseUrl.trim().trimEnd('/')
             prefs[Keys.CUSTOM_MODEL] = customModel.trim()
         }
+    }
+
+    suspend fun updateSystemPrompt(prompt: String) {
+        val clean = prompt.trim()
+        require(clean.isNotBlank()) { "System prompt cannot be empty." }
+        require(clean.length <= 20000) { "System prompt must be 20,000 characters or fewer." }
+        context.jarvisDataStore.edit { it[Keys.SYSTEM_PROMPT] = clean }
     }
 
     suspend fun updateTheme(theme: JarvisThemeId) {
