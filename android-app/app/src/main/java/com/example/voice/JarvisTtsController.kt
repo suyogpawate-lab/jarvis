@@ -131,6 +131,7 @@ class JarvisTtsController(
             val voiceHint = when (provider) {
                 TtsProvider.SHERPA, TtsProvider.SAY -> settings.sherpaVoice
                 TtsProvider.PIPER -> settings.piperVoice
+                TtsProvider.KOKORO -> settings.kokoroVoice
                 else -> ""
             }
             if (!modelManager.isPackInstalled(provider, voiceHint)) {
