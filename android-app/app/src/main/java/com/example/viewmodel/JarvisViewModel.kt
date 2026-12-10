@@ -915,7 +915,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     fun savePhononConfig(voice: String, baseUrl: String) {
         viewModelScope.launch {
             settingsRepo.updatePhononConfig(voice, baseUrl)
-            appendLog(LogSource.VOICE_TTS, LogLevel.SUCCESS, "Phonon config -> $voice @ $baseUrl")
+            appendLog(LogSource.VOICE_TTS, LogLevel.SUCCESS, "Phonon local voice selected -> $voice")
         }
     }
 
@@ -938,7 +938,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             res.onSuccess {
                 lastTtsWarmupKey = ""
                 refreshTtsVoiceCatalogs(force = true)
-                appendLog(LogSource.VOICE_TTS, LogLevel.SUCCESS, "${provider.displayName} ONNX pack installed offline.")
+                appendLog(LogSource.VOICE_TTS, LogLevel.SUCCESS, "${provider.displayName} model pack installed for offline use.")
                 ttsController.prewarmSelected(_uiState.value.settings) { msg, warn ->
                     appendLog(LogSource.VOICE_TTS, if (warn) LogLevel.WARN else LogLevel.INFO, msg)
                 }
