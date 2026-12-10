@@ -2237,6 +2237,49 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         "snapshot" -> "screen snapshot"
                         else -> return fail("Unsupported screen-control action.")
                     }
+                    if (action != "snapshot") {
+                        val current = accessibilityControl.snapshot().getOrElse {
+                            return fail("A fresh Accessibility snapshot is required before screen control: ${it.message ?: "service unavailable"}")
+                        }
+                        val screen = current.optJSONObject("screen")
+                        val width = screen?.optInt("width", 0) ?: 0
+                        val height = screen?.optInt("height", 0) ?: 0
+                        val elements = current.optJSONArray("elements") ?: JSONArray()
+                        when (action) {
+                            "click_element" -> {
+                                val index = args.optInt("element_index", -1)
+                                if ((0 until elements.length()).none { elements.optJSONObject(it)?.optInt("element_index", -1) == index }) {
+                                    return fail("That element index is not present in the current screen snapshot.")
+                                }
+                            }
+                            "tap" -> {
+                                val x = args.optInt("x", -1)
+                                val y = args.optInt("y", -1)
+                                if (width <= 0 || height <= 0 || x !in 0 until width || y !in 0 until height) {
+                                    return fail("Tap coordinates are outside the current display bounds.")
+                                }
+                            }
+                            "swipe" -> {
+                                val coordinates = listOf("x1", "x2").map { args.optInt(it, -1) }
+                                val vertical = listOf("y1", "y2").map { args.optInt(it, -1) }
+                                if (width <= 0 || height <= 0 ||
+                                    coordinates.any { it !in 0 until width } ||
+                                    vertical.any { it !in 0 until height }) {
+                                    return fail("Swipe coordinates are outside the current display bounds.")
+                                }
+                            }
+                            "type" -> {
+                                val focusedEditable = (0 until elements.length()).any { index ->
+                                    val item = elements.optJSONObject(index)
+                                    item?.optBoolean("focused", false) == true && item.optBoolean("editable", false)
+                                }
+                                val text = args.optString("text")
+                                if (!focusedEditable || text.isBlank() || text.length > 500) {
+                                    return fail("Typing requires a focused editable field and user-provided text of at most 500 characters.")
+                                }
+                            }
+                        }
+                    }
                     val result = accessibilityControl.tryHandle(command)
                         ?: return fail("The JARVIS Accessibility Service is not available for this action.")
                     result.fold(
