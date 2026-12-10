@@ -774,7 +774,7 @@ fun EngineConfigScreen(
                     }
                 }
 
-                TtsProvider.entries.filter { it != TtsProvider.PHONON }.forEach { provider ->
+                TtsProvider.entries.forEach { provider ->
                     val selected = activeTts == provider
                     val packStatus = uiState.ttsPackStatuses[provider]
                     val badgeText: String
@@ -936,7 +936,7 @@ fun EngineConfigScreen(
                     TtsProvider.KITTEN -> {
                         VoicePresetStrip(
                             title = "KITTEN TTS 2 PICO VOICE (24kHz · SPEED 0.88x)",
-                            presets = OnnxNeuralTtsEngine.KITTEN_VOICES,
+                            presets = uiState.availableKittenVoices.ifEmpty { OnnxNeuralTtsEngine.KITTEN_VOICES },
                             selectedId = uiState.settings.kittenVoice,
                             accent = theme.accent,
                             onAccent = theme.onAccent,
@@ -949,7 +949,7 @@ fun EngineConfigScreen(
                     TtsProvider.KOKORO -> {
                         VoicePresetStrip(
                             title = "KOKORO-82M INT8 VOICE (24kHz · JARVIS PRESETS)",
-                            presets = OnnxNeuralTtsEngine.KOKORO_VOICES,
+                            presets = uiState.availableKokoroVoices.ifEmpty { OnnxNeuralTtsEngine.KOKORO_VOICES },
                             selectedId = uiState.settings.kokoroVoice,
                             accent = theme.accent,
                             onAccent = theme.onAccent,
@@ -979,7 +979,7 @@ fun EngineConfigScreen(
                     TtsProvider.PIPER -> {
                         VoicePresetStrip(
                             title = "PIPER VITS NEURAL MODEL (22.05kHz ON-DEVICE)",
-                            presets = OnnxNeuralTtsEngine.PIPER_VOICES,
+                            presets = uiState.availablePiperVoices.ifEmpty { OnnxNeuralTtsEngine.PIPER_VOICES },
                             selectedId = uiState.settings.piperVoice,
                             accent = theme.accent,
                             onAccent = theme.onAccent,
@@ -1032,10 +1032,15 @@ fun EngineConfigScreen(
 
                     TtsProvider.ANDROID_NEURAL -> {
                         Text(
-                            text = "ANDROID SYSTEM TTS ACTIVE (DEVICE CONFIGURED ENGINE / VOICE)",
+                            text = "ANDROID SYSTEM TTS ACTIVE",
                             style = MaterialTheme.typography.labelSmall,
                             color = StatusOnline,
                             fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "JARVIS uses the exact Text-to-Speech engine and voice selected in Android Settings → Accessibility → Text-to-speech output. No in-app voice override is applied.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkSecondary
                         )
                     }
                 }
