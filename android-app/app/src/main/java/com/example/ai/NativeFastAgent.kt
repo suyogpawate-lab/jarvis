@@ -46,18 +46,32 @@ class NativeFastAgent {
         .build()
 
     companion object {
-        fun requiresAgentTask(prompt: String): Boolean =
-            Regex(
+        fun requiresAgentTask(prompt: String): Boolean {
+            val explicitWorkflow = Regex(
                 """\b(multi-step workflow|end-to-end workflow|plan and execute|execute the (whole|entire) (task|workflow|project|app)|carry out the following steps|do all the steps|complete the full workflow|complete the whole (task|workflow|project|app|feature)|finish the whole (task|workflow|project|app)|build the complete (app|project|feature)|do the entire (task|workflow|project|app))\b""",
                 RegexOption.IGNORE_CASE
             ).containsMatchIn(prompt)
+            val broadWholeTask = Regex(
+                """\b(fix|implement|integrate|merge|refactor|migrate|build|finish|complete|repair|update|replace|rewrite)\b.{0,120}\b(all|every|entire|whole|end[- ]to[- ]end|full)\b""",
+                setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+            ).containsMatchIn(prompt)
+            return explicitWorkflow || broadWholeTask
+        }
         fun requiresDiscussion(prompt: String): Boolean =
             Regex("""\b(multi[- ]agent|agent discussion|discussion with agents|discuss with agents|multiple agents|panel of experts|debate this|run a discussion|discussion|discuss)\b""", RegexOption.IGNORE_CASE)
                 .containsMatchIn(prompt)
 
-        fun requiresOmniRouteReasoning(prompt: String): Boolean =
-            Regex("""\b(deep analysis|in[- ]depth|complex reasoning|complex tasks?|complex problem|complicated tasks?|think deeply|think through|reason through|architecture|architect|system design|debug(?:ging)?|root cause|trade[- ]offs|formal proof|derive|prove|compare and contrast|investigate thoroughly|technical analysis)\b""", RegexOption.IGNORE_CASE)
-                .containsMatchIn(prompt)
+        fun requiresOmniRouteReasoning(prompt: String): Boolean {
+            val explicitComplexity = Regex(
+                """\b(deep analysis|in[- ]depth|complex reasoning|complex tasks?|complex problem|complicated tasks?|think deeply|think through|reason through|architecture|architect|system design|debug(?:ging)?|root cause|trade[- ]offs|formal proof|derive|prove|compare and contrast|investigate thoroughly|technical analysis)\b""",
+                RegexOption.IGNORE_CASE
+            ).containsMatchIn(prompt)
+            val implementationReasoning = Regex(
+                """\b(fix|implement|integrate|merge|refactor|migrate|build|rewrite|redesign|optimize)\b.{0,160}\b(app|project|feature|system|architecture|workflow|bugs?|issues?|modules?|components?)\b""",
+                setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+            ).containsMatchIn(prompt)
+            return explicitComplexity || implementationReasoning
+        }
 
         fun requiresTools(prompt: String): Boolean {
             val text = prompt.trim()
