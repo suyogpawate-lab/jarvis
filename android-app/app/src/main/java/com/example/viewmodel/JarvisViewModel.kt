@@ -1386,11 +1386,18 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
      */
     private suspend fun runNativeAiProvider(prompt: String, isCodingFallback: Boolean, startMs: Long, fromVoice: Boolean) {
         val s = _uiState.value.settings
+        val keys = secretStore.currentKeys()
+        val useGroqFastAgent = keys.groqKeyList.isNotEmpty() &&
+            (s.aiProvider == JarvisAiProvider.GROQ || s.aiProvider == JarvisAiProvider.OMNIROUTE)
         val streamId = "ai_${System.currentTimeMillis()}"
         val activeModelLabel = when (s.aiProvider) {
             JarvisAiProvider.GROQ -> "groq/${s.groqModel}"
             JarvisAiProvider.LOCAL -> "local/${s.localModel}"
-            JarvisAiProvider.OMNIROUTE -> "omniroute/${s.omniRouteModel}"
+            JarvisAiProvider.OMNIROUTE -> if (useGroqFastAgent) {
+                "groq/${s.groqModel} (OmniRoute delegated)"
+            } else {
+                "omniroute/${s.omniRouteModel}"
+            }
             JarvisAiProvider.CUSTOM -> "custom/${s.customModel.ifBlank { "model" }}"
         }
 
@@ -1426,7 +1433,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         val memories = _uiState.value.memories
 
         // Step A: Try the user's configured AI provider directly on Android (from Engine Settings)
-        val keys = secretStore.currentKeys()
         val canTrySelected = when (s.aiProvider) {
             JarvisAiProvider.GROQ -> keys.groqKeyCount > 0
             JarvisAiProvider.CUSTOM -> s.customBaseUrl.isNotBlank() && s.customModel.isNotBlank()
@@ -1435,10 +1441,11 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
         var lastProviderError: String? = null
 
-        // Requests that need device actions use the Groq tool router, even if the
-        // selected chat-only provider is OmniRoute or Local AI. The APK executes
-        // only native Android capabilities; there is deliberately no shell tool.
-        if (NativeFastAgent.requiresTools(prompt)) {
+        // Groq is the primary FastAgent when Groq or OmniRoute is selected.
+        // OmniRoute is available only as a delegated reasoning tool. Local/Custom
+        // remain explicit direct-provider choices; action requests still route to Groq.
+        // All exposed actions are native Android capabilities; there is no shell tool.
+        if (useGroqFastAgent || NativeFastAgent.requiresTools(prompt)) {
             if (keys.groqKeyList.isEmpty()) {
                 failStreamMessage(
                     streamId,
@@ -1449,7 +1456,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             appendLog(
                 LogSource.AI,
                 LogLevel.INFO,
-                "Routing native action request through Groq FastAgent (standalone Android)"
+                "Routing through Groq FastAgent; OmniRoute remains a delegated reasoning provider"
             )
             val agentResult = nativeFastAgent.ask(
                 baseUrl = s.groqBaseUrl.ifBlank { JarvisAiProvider.GROQ.defaultBaseUrl },
