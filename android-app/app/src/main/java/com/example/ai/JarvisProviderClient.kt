@@ -85,7 +85,7 @@ class JarvisProviderClient {
                 prompt = prompt,
                 recentMessages = recentMessages,
                 memories = memories,
-                systemPrompt = systemPrompt,
+                systemPrompt = settings.systemPrompt,
                 onPartialText = onPartialText
             )
 
@@ -98,6 +98,7 @@ class JarvisProviderClient {
                 prompt = prompt,
                 recentMessages = recentMessages,
                 memories = memories,
+                systemPrompt = settings.systemPrompt,
                 onPartialText = onPartialText
             )
 
