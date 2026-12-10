@@ -222,18 +222,6 @@ class TtsModelManager(context: Context) {
                 url = "$KITTEN_HF_BASE/voices_en.npz",
                 minBytes = 100_000L,
                 label = "KittenTTS Pico voice index"
-            ),
-            AssetSpec(
-                relativePath = "kokoro/voices-v1.0.bin",
-                url = "$KOKORO_RELEASE_BASE/voices-v1.0.bin",
-                minBytes = 10_000_000L,
-                label = "Kokoro v1.0 voice index"
-            ),
-            AssetSpec(
-                relativePath = "kokoro/voices-v1.1-zh.bin",
-                url = "$KOKORO_RELEASE_BASE/voices-v1.1-zh.bin",
-                minBytes = 25_000_000L,
-                label = "Kokoro v1.1 voice index"
             )
         )
         catalogAssets.forEach { spec ->
