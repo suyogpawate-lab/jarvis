@@ -46,6 +46,8 @@ class AccessibilityControlExecutor(context: Context) {
         runCatching { execute(request) }
     }
 
+    fun parseExplicitAction(rawInput: String): JSONObject? = parse(rawInput.trim())
+
     private fun parse(input: String): JSONObject? {
         val lower = input.lowercase()
         if (lower in setOf("screen snapshot", "read screen", "read the screen", "what is on screen", "what's on screen")) {
