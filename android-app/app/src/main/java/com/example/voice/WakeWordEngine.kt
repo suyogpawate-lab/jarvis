@@ -33,7 +33,7 @@ enum class VoiceSessionMode {
  *
  * Exact flow:
  *  1. Starts in [VoiceSessionMode.WAKEWORD_STANDBY] listening for "Hey Jarvis".
- *  2. Wake word detected -> enters conversation mode (inline command runs immediately, or JARVIS acknowledges).
+ *  2. OpenWakeWord detects the built-in Hey Jarvis phrase; JARVIS acknowledges, then Android SpeechRecognizer captures the command.
  *  3. While user is speaking -> [VoiceSessionMode.CONVO_USER_SPEAKING] (no timeout ticking).
  *  4. When user stops talking (and after JARVIS replies) -> [VoiceSessionMode.CONVO_TIMEOUT_WINDOW]
  *     starts a fresh 15-second timeout (`15..1`) where the user can keep talking freely without the wake word.
