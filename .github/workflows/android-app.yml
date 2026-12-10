@@ -12,7 +12,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: jarvis-android-apk-release
+  group: jarvis-android-apk-release-v8
   cancel-in-progress: true
 
 jobs:
