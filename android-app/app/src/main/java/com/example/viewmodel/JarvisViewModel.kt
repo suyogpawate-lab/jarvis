@@ -542,7 +542,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     availablePiperVoices = piper
                 )
             }
-            if (piper.isEmpty() || (catalogAssetsReady && (kitten.isEmpty() || kokoro.isEmpty()))) {
+            if (!catalogAssetsReady || piper.isEmpty() || kitten.isEmpty() || kokoro.isEmpty()) {
                 ttsCatalogLoadStarted = false
             }
         }
