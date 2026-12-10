@@ -3,7 +3,6 @@ package com.example.automation
 import android.content.ComponentName
 import android.content.Context
 import android.provider.Settings
-import com.example.screencast.BuildConfig
 import dev.jarvis.screencast.ControlAccessibilityService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
