@@ -55,6 +55,16 @@ class JarvisTtsController(
         }
     }
 
+    suspend fun prewarmPiper(voiceId: String, onLog: (String, Boolean) -> Unit = {}) {
+        if (!modelManager.isPackInstalled(TtsProvider.PIPER, voiceId)) return
+        val result = onnxEngine.prewarmPiper(voiceId)
+        result.onSuccess {
+            onLog("Piper VITS model and ONNX kernels are warmed for $voiceId.", false)
+        }.onFailure { error ->
+            onLog("Piper warm-up failed: ${error.message ?: error.javaClass.simpleName}", true)
+        }
+    }
+
     fun getAvailableEnglishVoices(): List<NativeVoiceOption> {
         if (!localReady) return emptyList()
         return runCatching {
@@ -153,6 +163,15 @@ class JarvisTtsController(
                     }
                     return
                 }
+            }
+        }
+
+        if (provider == TtsProvider.PIPER) {
+            // A just-downloaded model must be loaded and inferred once before
+            // the actual reply; later calls are cache hits.
+            val warmup = onnxEngine.prewarmPiper(settings.piperVoice)
+            warmup.onFailure { error ->
+                onLog("Piper pre-warm failed: ${error.message ?: error.javaClass.simpleName}", true)
             }
         }
 
