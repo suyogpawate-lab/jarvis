@@ -421,7 +421,7 @@ enum class SttEngine(
     ANDROID_LIVE(
         id = "android_live",
         displayName = "Native Live STT (On-Device)",
-        spec = "Real-time Android SpeechRecognizer + partial transcripts & 'Hey Jarvis' wake word"
+        spec = "OpenWakeWord Hey Jarvis trigger + Android SpeechRecognizer command transcription"
     ),
     GROQ_WHISPER(
         id = "groq_whisper",
