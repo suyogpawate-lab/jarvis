@@ -526,10 +526,9 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     VoicePresetOption(id, id)
                 }
             }.getOrDefault(emptyList())
-            val piper = cachedPiperVoiceCatalog ?: if (!piperCatalogFetchStarted) {
-                piperCatalogFetchStarted = true
-                ttsModelManager.fetchPiperVoiceCatalog().also { cachedPiperVoiceCatalog = it }
-            } else emptyList()
+            val piper = cachedPiperVoiceCatalog ?: ttsModelManager.fetchPiperVoiceCatalog().also { fetched ->
+                if (fetched.isNotEmpty()) cachedPiperVoiceCatalog = fetched
+            }
             _uiState.update { state ->
                 state.copy(
                     availableKittenVoices = kitten,
