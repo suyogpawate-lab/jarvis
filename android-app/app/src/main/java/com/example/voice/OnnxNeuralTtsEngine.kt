@@ -843,13 +843,18 @@ class OnnxNeuralTtsEngine(
             cachedSession = null
             cachedModelPath = null
 
+            // Keep inference bounded on low-memory mobile devices. More worker threads
+            // increase contention and native scratch-buffer memory without helping this small model.
             val opts = OrtSession.SessionOptions().apply {
-                val cpus = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
-                setIntraOpNumThreads(cpus)
+                setIntraOpNumThreads(2)
                 setInterOpNumThreads(1)
                 setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
             }
-            val session = env.createSession(path, opts)
+            val session = try {
+                env.createSession(path, opts)
+            } finally {
+                opts.close()
+            }
             cachedSession = session
             cachedModelPath = path
             return session
