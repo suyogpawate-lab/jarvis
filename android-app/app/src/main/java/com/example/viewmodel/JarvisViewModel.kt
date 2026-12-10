@@ -1052,6 +1052,8 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         if (lowerCommand.startsWith("/btw ")) {
             val aside = processed.substringAfter(' ').trim()
             if (aside.isNotBlank()) {
+                wakeWordEngine.enterAssistantBusy()
+                _uiState.update { it.copy(isBusy = true, presenceState = JarvisPresenceState.THINKING) }
                 runAsideQuestion(aside, fromVoice)
                 return
             }
@@ -1810,6 +1812,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 onSuccess = { it.text },
                 onFailure = { "Aside request failed: ${it.message ?: "provider unavailable"}" }
             )
+            _uiState.update { it.copy(isBusy = false, presenceState = JarvisPresenceState.STANDBY) }
             appendAssistantReply(reply, "btw", System.currentTimeMillis() - started)
             finishVoiceTurn(reply, fromVoice = fromVoice)
         }
