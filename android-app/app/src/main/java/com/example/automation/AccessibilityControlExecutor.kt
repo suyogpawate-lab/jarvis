@@ -64,14 +64,14 @@ class AccessibilityControlExecutor(context: Context) {
             return JSONObject().put("action", "notifications")
         }
 
-        Regex("""^(?:tap|touch)(?:\\s+at)?\\s+(\\d{1,5})\\s*[, ]\\s*(\\d{1,5})$""", RegexOption.IGNORE_CASE)
+        Regex("""^(?:tap|touch)(?:\s+at)?\s+(\d{1,5})\s*[, ]\s*(\d{1,5})$""", RegexOption.IGNORE_CASE)
             .matchEntire(input)?.let { m ->
                 return JSONObject().put("action", "tap")
                     .put("x", m.groupValues[1].toInt())
                     .put("y", m.groupValues[2].toInt())
             }
 
-        Regex("""^swipe\\s+(\\d{1,5})\\s*[, ]\\s*(\\d{1,5})\\s+(?:to|->)\\s+(\\d{1,5})\\s*[, ]\\s*(\\d{1,5})(?:\\s+(\\d{1,4}))?$""", RegexOption.IGNORE_CASE)
+        Regex("""^swipe\s+(\d{1,5})\s*[, ]\s*(\d{1,5})\s+(?:to|->)\s+(\d{1,5})\s*[, ]\s*(\d{1,5})(?:\s+(\d{1,4}))?$""", RegexOption.IGNORE_CASE)
             .matchEntire(input)?.let { m ->
                 return JSONObject().put("action", "swipe")
                     .put("x1", m.groupValues[1].toInt())
@@ -81,7 +81,7 @@ class AccessibilityControlExecutor(context: Context) {
                     .put("duration_ms", m.groupValues[5].toLongOrNull() ?: 350L)
             }
 
-        Regex("""^click\\s+element\\s+(\\d{1,3})$""", RegexOption.IGNORE_CASE)
+        Regex("""^click\s+element\s+(\d{1,3})$""", RegexOption.IGNORE_CASE)
             .matchEntire(input)?.let { m ->
                 return JSONObject().put("action", "click_element")
                     .put("element_index", m.groupValues[1].toInt())
@@ -121,7 +121,7 @@ class AccessibilityControlExecutor(context: Context) {
     private fun execute(request: JSONObject): String {
         val result = send(request)
         if (request.optString("action") == "snapshot") {
-            return "Screen accessibility snapshot:\\n" + result.toString(2).take(12000)
+            return "Screen accessibility snapshot:\n" + result.toString(2).take(12000)
         }
         return "Screen action '${request.optString("action")}' completed."
     }
