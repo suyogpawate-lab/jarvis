@@ -391,7 +391,7 @@ enum class TtsProvider(
     ),
     PHONON(
         envKey = "phonon",
-        displayName = "Phonon 31M (HTTP / Local Server)",
+        displayName = "Phonon 31M (Local ARM64)",
         spec = "Local Android ARM64 Phonon 31M Q8 worker · downloadable checkpoint and 7 selectable voice embeddings",
         defaultVoice = "edwin",
         requiresOnnxPack = true,
