@@ -43,6 +43,7 @@ internal class PhononNativeTtsEngine(
                 ensureWorker(selected)
                 val wav = synthesize("JARVIS is ready.", selected)
                 wav.delete()
+                Unit
             }
         }
     }
