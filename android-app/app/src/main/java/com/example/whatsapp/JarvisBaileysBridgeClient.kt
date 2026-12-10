@@ -76,10 +76,15 @@ class JarvisBaileysBridgeClient {
                 val base = validateBridgeUrl(rawBaseUrl)
                 val body = getFirstSuccessful(base, authToken, listOf("/status", "/health", "/api/status"))
                 val obj = JSONObject(body)
+                val state = obj.optString("state")
                 val connected = obj.optBoolean("connected", false) ||
                     obj.optBoolean("ready", false) ||
-                    obj.optString("state").equals("open", ignoreCase = true) ||
+                    state.equals("open", ignoreCase = true) ||
                     obj.optString("status").equals("connected", ignoreCase = true)
+                val socketReady = obj.optBoolean(
+                    "socketReady",
+                    state.equals("connecting", ignoreCase = true) || state.equals("open", ignoreCase = true)
+                )
 
                 val userObj = obj.optJSONObject("user") ?: obj.optJSONObject("me")
                 val linkedAccount = userObj?.optString("name")?.ifBlank { userObj.optString("id") }
@@ -102,7 +107,8 @@ class JarvisBaileysBridgeClient {
                     pairingCode = pairingCode,
                     qrRaw = qrRaw,
                     statusMessage = message,
-                    lastSyncedMs = System.currentTimeMillis()
+                    lastSyncedMs = System.currentTimeMillis(),
+                    socketReady = socketReady
                 )
             }
         }
