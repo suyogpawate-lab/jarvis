@@ -50,6 +50,7 @@ import com.example.rag.RagSearchHit
 import com.example.voice.AndroidSpeechController
 import com.example.voice.JarvisAudioRecorder
 import com.example.voice.JarvisTtsController
+import com.example.voice.EdgeNeuralTtsClient
 import com.example.voice.NativeVoiceOption
 import com.example.voice.TtsDownloadProgress
 import com.example.voice.TtsModelManager
@@ -112,6 +113,7 @@ data class JarvisUiState(
     val memories: List<MemoryFact> = emptyList(),
     val scheduledTasks: List<ScheduledTaskItem> = emptyList(),
     val availableNativeVoices: List<NativeVoiceOption> = emptyList(),
+    val availableEdgeVoices: List<com.example.voice.EdgeVoiceOption> = emptyList(),
     val availableKittenVoices: List<VoicePresetOption> = emptyList(),
     val availableKokoroVoices: List<VoicePresetOption> = emptyList(),
     val availablePiperVoices: List<VoicePresetOption> = emptyList(),
