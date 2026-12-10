@@ -62,6 +62,7 @@ class NativeWebSearchEngine {
         val seen = HashSet<String>()
         val selected = gathered.asSequence()
             .filter { it.url.startsWith("https://") && it.title.isNotBlank() }
+            .filter { runCatching { rejectRestrictedSearch("${it.title} ${it.snippet} ${it.url}") }.isSuccess }
             .filter { seen.add(normalizeForDedupe(it.url)) }
             .take(cap)
             .toList()
