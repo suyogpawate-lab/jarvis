@@ -195,6 +195,8 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     private var pendingOutgoingGroupSend: PendingGroupSend? = null
 
     @Volatile private var lastTtsWarmupKey = ""
+    @Volatile private var activeTtsWarmupKey = ""
+    private var ttsWarmupJob: Job? = null
     @Volatile private var cachedPiperVoiceCatalog: List<VoicePresetOption>? = null
     @Volatile private var piperCatalogFetchStarted = false
     @Volatile private var ttsCatalogLoadStarted = false
@@ -516,6 +518,10 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         if (!force && ttsCatalogLoadStarted) return
         ttsCatalogLoadStarted = true
         viewModelScope.launch(Dispatchers.IO) {
+            val catalogAssetsReady = runCatching {
+                ttsModelManager.ensureVoiceCatalogAssets()
+                true
+            }.getOrDefault(false)
             val kitten = runCatching {
                 NpzVoiceReader.listVoiceNames(ttsModelManager.kittenVoicesFile()).map { id ->
                     VoicePresetOption("${id}_en", id.replaceFirstChar { it.uppercase() } + " (Kitten Pico)")
@@ -536,7 +542,52 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     availablePiperVoices = piper
                 )
             }
-            if (piper.isEmpty()) ttsCatalogLoadStarted = false
+            if (piper.isEmpty() || (catalogAssetsReady && (kitten.isEmpty() || kokoro.isEmpty()))) {
+                ttsCatalogLoadStarted = false
+            }
+        }
+    }
+
+    private fun scheduleTtsWarmup(settings: JarvisSettings) {
+        val provider = settings.ttsProvider
+        val voiceHint = when (provider) {
+            TtsProvider.KITTEN -> settings.kittenVoice
+            TtsProvider.KOKORO -> settings.kokoroVoice
+            TtsProvider.PIPER -> settings.piperVoice
+            TtsProvider.SHERPA, TtsProvider.SAY -> settings.sherpaVoice
+            TtsProvider.PHONON -> settings.phononVoice
+            else -> ""
+        }
+        if (provider.requiresOnnxPack && !ttsModelManager.isPackInstalled(provider, voiceHint)) {
+            return
+        }
+
+        val key = when (provider) {
+            TtsProvider.KITTEN -> "${provider.envKey}:${settings.kittenVoice}"
+            TtsProvider.KOKORO -> "${provider.envKey}:${settings.kokoroVoice}"
+            TtsProvider.PIPER -> "${provider.envKey}:${settings.piperVoice}"
+            TtsProvider.SHERPA, TtsProvider.SAY -> "${provider.envKey}:${settings.sherpaVoice}"
+            TtsProvider.EDGE_NEURAL -> "${provider.envKey}:${settings.edgeVoiceName}:${settings.ttsPitch}:${settings.ttsSpeed}"
+            TtsProvider.PHONON -> "${provider.envKey}:${settings.phononBaseUrl}:${settings.phononVoice}"
+            TtsProvider.ANDROID_NEURAL -> provider.envKey
+        }
+        if (lastTtsWarmupKey == key || activeTtsWarmupKey == key) return
+
+        ttsWarmupJob?.cancel()
+        activeTtsWarmupKey = key
+        ttsWarmupJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val warmed = ttsController.prewarmSelected(settings) { message, warning ->
+                    appendLog(LogSource.VOICE_TTS, if (warning) LogLevel.WARN else LogLevel.INFO, message)
+                }
+                if (warmed) {
+                    lastTtsWarmupKey = key
+                } else {
+                    appendLog(LogSource.VOICE_TTS, LogLevel.WARN, "Selected TTS engine did not finish its background warm-up; it will retry on the next settings or app-start event.")
+                }
+            } finally {
+                if (activeTtsWarmupKey == key) activeTtsWarmupKey = ""
+            }
         }
     }
 
@@ -554,23 +605,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 ttsController.setPreferredNativeVoice(loaded.nativeVoiceName)
                 val packs = ttsModelManager.allPackStatuses(loaded.sherpaVoice, loaded.piperVoice, loaded.kokoroVoice, loaded.phononVoice)
                 _uiState.update { it.copy(settings = loaded, ttsPackStatuses = packs) }
-                val warmupKey = when (loaded.ttsProvider) {
-                    TtsProvider.KITTEN -> "${loaded.ttsProvider.envKey}:${loaded.kittenVoice}"
-                    TtsProvider.KOKORO -> "${loaded.ttsProvider.envKey}:${loaded.kokoroVoice}"
-                    TtsProvider.PIPER -> "${loaded.ttsProvider.envKey}:${loaded.piperVoice}"
-                    TtsProvider.SHERPA, TtsProvider.SAY -> "${loaded.ttsProvider.envKey}:${loaded.sherpaVoice}"
-                    TtsProvider.EDGE_NEURAL -> "${loaded.ttsProvider.envKey}:${loaded.edgeVoiceName}:${loaded.ttsPitch}:${loaded.ttsSpeed}"
-                    TtsProvider.PHONON -> "${loaded.ttsProvider.envKey}:${loaded.phononBaseUrl}:${loaded.phononVoice}"
-                    else -> loaded.ttsProvider.envKey
-                }
-                if (lastTtsWarmupKey != warmupKey) {
-                    lastTtsWarmupKey = warmupKey
-                    viewModelScope.launch(Dispatchers.IO) {
-                        ttsController.prewarmSelected(loaded) { msg, warn ->
-                            appendLog(LogSource.VOICE_TTS, if (warn) LogLevel.WARN else LogLevel.INFO, msg)
-                        }
-                    }
-                }
+                scheduleTtsWarmup(loaded)
                 refreshTtsVoiceCatalogs()
                 if (!didApplyInitialWakeSetting) {
                     didApplyInitialWakeSetting = true
@@ -940,9 +975,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 lastTtsWarmupKey = ""
                 refreshTtsVoiceCatalogs(force = true)
                 appendLog(LogSource.VOICE_TTS, LogLevel.SUCCESS, "${provider.displayName} model pack installed for offline use.")
-                ttsController.prewarmSelected(_uiState.value.settings) { msg, warn ->
-                    appendLog(LogSource.VOICE_TTS, if (warn) LogLevel.WARN else LogLevel.INFO, msg)
-                }
+                scheduleTtsWarmup(_uiState.value.settings)
             }.onFailure { err ->
                 val msg = err.message ?: "Voice pack download failed"
                 appendLog(LogSource.VOICE_TTS, LogLevel.ERROR, msg)
