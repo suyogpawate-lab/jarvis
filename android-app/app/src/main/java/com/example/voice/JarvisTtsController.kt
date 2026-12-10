@@ -59,7 +59,7 @@ class JarvisTtsController(
         }
     }
 
-    suspend fun prewarmPiper(voiceId: String, onLog: (String, Boolean) -> Unit = {}) {
+    suspend fun prewarmPiper(voiceId: String, onLog: (String, Boolean) -> Unit = { _, _ -> }) {
         if (!modelManager.isPackInstalled(TtsProvider.PIPER, voiceId)) return
         val result = onnxEngine.prewarmPiper(voiceId)
         result.onSuccess {
