@@ -902,6 +902,14 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun saveSystemPrompt(prompt: String) {
+        viewModelScope.launch {
+            runCatching { settingsRepo.updateSystemPrompt(prompt) }
+                .onSuccess { appendLog(LogSource.AI, LogLevel.SUCCESS, "System prompt saved.") }
+                .onFailure { appendLog(LogSource.AI, LogLevel.ERROR, "System prompt not saved: ${it.message}") }
+        }
+    }
+
     fun updateTtsParameters(speed: Float, pitch: Float) {
         val safeSpeed = speed.coerceIn(0.6f, 1.6f)
         val safePitch = pitch.coerceIn(0.6f, 1.6f)
@@ -1613,6 +1621,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 "Do not use shell, Termux, Python, arbitrary scripts, or unsupported capabilities.",
             recentMessages = emptyList(),
             memories = _uiState.value.memories,
+            systemPrompt = settings.systemPrompt,
             executeTool = { name, arguments -> executeNativeFastAgentTool(name, arguments) },
             onProgress = { detail, warning ->
                 appendLog(LogSource.AUTOMATION, if (warning) LogLevel.WARN else LogLevel.INFO, detail)
