@@ -35,6 +35,7 @@ class JarvisTtsController(
 ) {
     private val edgeClient = EdgeNeuralTtsClient(context.applicationContext)
     private val onnxEngine = OnnxNeuralTtsEngine(modelManager)
+    private val phononEngine = PhononNativeTtsEngine(context.applicationContext, modelManager)
 
     @Volatile
     private var localReady = false
@@ -91,8 +92,8 @@ class JarvisTtsController(
             }.onFailure {
                 onLog("Edge Neural TTS warm-up failed: ${it.message ?: it.javaClass.simpleName}", true)
             }
-            TtsProvider.PHONON -> onnxEngine.prewarmPhonon(settings.phononBaseUrl).onSuccess {
-                onLog("Phonon service health and model warm-up verified.", false)
+            TtsProvider.PHONON -> phononEngine.prewarm(settings.phononVoice).onSuccess {
+                onLog("Phonon model, voice embeddings and first synthesis are warmed in the background.", false)
             }.onFailure {
                 onLog("Phonon background warm-up unavailable: ${it.message ?: it.javaClass.simpleName}", true)
             }
@@ -140,6 +141,7 @@ class JarvisTtsController(
                 TtsProvider.SHERPA, TtsProvider.SAY -> settings.sherpaVoice
                 TtsProvider.PIPER -> settings.piperVoice
                 TtsProvider.KOKORO -> settings.kokoroVoice
+                TtsProvider.PHONON -> settings.phononVoice
                 else -> ""
             }
             if (!modelManager.isPackInstalled(provider, voiceHint)) {
@@ -262,10 +264,9 @@ class JarvisTtsController(
 
             TtsProvider.PHONON -> {
                 val voice = settings.phononVoice.ifBlank { "edwin" }
-                onLog("Synthesizing via Phonon HTTP (${settings.phononBaseUrl} · $voice)", false)
-                onnxEngine.speakPhononHttp(
+                onLog("Speaking locally via Phonon 31M ARM64 worker ($voice · Q8)", false)
+                phononEngine.speak(
                     text = clean,
-                    baseUrl = settings.phononBaseUrl,
                     voice = voice,
                     onPlaybackStarted = { onSpeakingChanged(true, "phonon:$voice") },
                     onPlaybackFinished = { onSpeakingChanged(false, "phonon:$voice") }
@@ -350,6 +351,7 @@ class JarvisTtsController(
     fun interrupt(onLog: (String) -> Unit) {
         edgeClient.interrupt()
         onnxEngine.interrupt()
+        phononEngine.interrupt()
         runCatching { localTts.stop() }
         onSpeakingChanged(false, "interrupted")
         onLog("Stopped speech playback.")
@@ -358,6 +360,7 @@ class JarvisTtsController(
     fun release() {
         edgeClient.interrupt()
         onnxEngine.release()
+        phononEngine.release()
         runCatching {
             localTts.stop()
             localTts.shutdown()
