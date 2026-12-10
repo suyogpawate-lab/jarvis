@@ -2196,7 +2196,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
                 "screen_view" -> {
                     val question = args.optString("question").trim().ifBlank { "Describe the current screen." }
-                    screenPerception.describeScreen(
+                    screenPerception.describeScreenForTool(
                         question,
                         _uiState.value.settings,
                         secretStore.currentKeys()
