@@ -300,7 +300,7 @@ class NativeWebSearchEngine {
 
     private fun rejectRestrictedSearch(value: String) {
         val restricted = Regex(
-            """(?i)\\b(weapon|firearm|gun|ammunition|knife|knives|blade|switchblade|sword|taser|pepper\\s+spray|explosive|firework|bomb|poison|toxin|pesticide|radioactive|drug|cannabis|marijuana|THC|CBD|cocaine|methamphetamine|opioid|fentanyl|magic\\s+mushroom|steroid|diet\\s+pill|alcohol|beer|wine|liquor|nicotine|vape|cigarette|gambling|betting|casino|sportsbook|prediction\\s+market|dangerous\\s+challenge|stunt)\\b"""
+            """(?i)\b(weapon|firearm|gun|ammunition|knife|knives|blade|switchblade|sword|taser|pepper\s+spray|explosive|firework|bomb|poison|toxin|pesticide|radioactive|drug|cannabis|marijuana|THC|CBD|cocaine|methamphetamine|opioid|fentanyl|magic\s+mushroom|steroid|diet\s+pill|alcohol|beer|wine|liquor|nicotine|vape|cigarette|gambling|betting|casino|sportsbook|prediction\s+market|dangerous\s+challenge|stunt)\b"""
         )
         require(!restricted.containsMatchIn(value)) {
             "This search is not available. I can provide general, factual safety-focused information instead."
