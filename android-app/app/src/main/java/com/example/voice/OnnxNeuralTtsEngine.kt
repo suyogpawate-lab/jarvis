@@ -651,7 +651,7 @@ class OnnxNeuralTtsEngine(
                 // AudioTrack.write() only queues PCM. Wait for the playback head
                 // to consume every frame before stopping/releasing the track.
                 val expectedFrames = pcm16.size.toLong()
-                val audioDurationMs = (expectedFrames * 1000L / sampleRate.coerceAtLeast(1)).coerceAtLeast(1L)
+                val audioDurationMs = (expectedFrames * 1000L / sampleRate.coerceAtLeast(1) / playbackSpeed.coerceAtLeast(0.1f)).toLong().coerceAtLeast(1L)
                 val deadlineNanos = System.nanoTime() +
                     (audioDurationMs + 2_000L) * 1_000_000L
                 var playedFrames = 0L
