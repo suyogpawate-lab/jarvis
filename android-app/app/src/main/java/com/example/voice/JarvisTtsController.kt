@@ -80,46 +80,31 @@ class JarvisTtsController(
 
     private fun applyJarvisVoiceProfile() {
         runCatching {
-            localTts.language = Locale.UK
-            localTts.setPitch(0.85f)
-            localTts.setSpeechRate(0.94f)
-
-            val voices = localTts.voices.orEmpty()
-            val chosen = if (preferredNativeVoiceName.isNotBlank()) {
-                voices.firstOrNull { it.name == preferredNativeVoiceName }
-            } else {
-                voices.filter { it.locale.language == "en" && it.locale.country.equals("GB", ignoreCase = true) }
-                    .sortedByDescending { v ->
-                        val maleBonus = if (
-                            v.name.contains("male", true) ||
-                            v.name.contains("rjs", true) ||
-                            v.name.contains("gbd", true) ||
-                            v.name.contains("gbb", true)
-                        ) 100 else 0
-                        v.quality + maleBonus
-                    }
-                    .firstOrNull()
-            }
-            if (chosen != null) {
-                localTts.voice = chosen
+            // An empty preference deliberately means "use Android's configured default":
+            // do not force a locale, voice, pitch, or speech rate. TextToSpeech(context)
+            // already selects the system-default TTS engine and its configured voice.
+            if (preferredNativeVoiceName.isNotBlank()) {
+                localTts.voices
+                    ?.firstOrNull { it.name == preferredNativeVoiceName }
+                    ?.let { localTts.voice = it }
             }
 
             localTts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {
-                    onSpeakingChanged(true, "offline-en-GB")
+                    onSpeakingChanged(true, "android-system")
                 }
 
                 override fun onDone(utteranceId: String?) {
-                    onSpeakingChanged(false, "offline-en-GB")
+                    onSpeakingChanged(false, "android-system")
                 }
 
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) {
-                    onSpeakingChanged(false, "offline-en-GB")
+                    onSpeakingChanged(false, "android-system")
                 }
 
                 override fun onError(utteranceId: String?, errorCode: Int) {
-                    onSpeakingChanged(false, "offline-en-GB")
+                    onSpeakingChanged(false, "android-system")
                 }
             })
         }
@@ -305,14 +290,12 @@ class JarvisTtsController(
             onSpeakingChanged(false, "offline-not-ready")
             return
         }
-        val activeName = runCatching { localTts.voice?.name }.getOrNull() ?: "en-GB"
-        val pitch = (0.85f * settings.ttsPitch).coerceIn(0.5f, 2.0f)
-        val rate = (0.94f * settings.ttsSpeed).coerceIn(0.5f, 2.0f)
-        runCatching {
-            localTts.setPitch(pitch)
-            localTts.setSpeechRate(rate)
-        }
-        onLog("Speaking via offline Android voice ($activeName · pitch ${settings.ttsPitch}x / speed ${settings.ttsSpeed}x)", false)
+        val activeName = runCatching { localTts.voice?.name }.getOrNull()
+            ?.takeIf { it.isNotBlank() } ?: "Android system default"
+        // For the Android-system provider, leave the engine's own configured
+        // pitch/rate untouched. The app's neural-engine sliders must not reset
+        // the user's Android Text-to-Speech settings.
+        onLog("Speaking via Android configured TTS engine ($activeName)", false)
         val utteranceId = "jarvis_${UUID.randomUUID()}"
         val status = localTts.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
         if (status != TextToSpeech.SUCCESS) {
