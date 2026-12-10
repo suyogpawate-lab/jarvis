@@ -930,7 +930,7 @@ fun EngineConfigScreen(
 
                     TtsProvider.KITTEN -> {
                         VoicePresetStrip(
-                            title = "KITTEN TTS 2 PICO VOICE (24kHz · SPEED 0.88x)",
+                            title = "KITTEN TTS 2 PICO ENGLISH VOICES (24kHz · SPEED 0.88x)",
                             presets = uiState.availableKittenVoices.ifEmpty { OnnxNeuralTtsEngine.KITTEN_VOICES },
                             selectedId = uiState.settings.kittenVoice,
                             accent = theme.accent,
@@ -943,7 +943,7 @@ fun EngineConfigScreen(
 
                     TtsProvider.KOKORO -> {
                         VoicePresetStrip(
-                            title = "KOKORO-82M INT8 VOICE (24kHz · JARVIS PRESETS)",
+                            title = "KOKORO-82M ENGLISH VOICE CATALOGUE (24kHz)",
                             presets = uiState.availableKokoroVoices.ifEmpty { OnnxNeuralTtsEngine.KOKORO_VOICES },
                             selectedId = uiState.settings.kokoroVoice,
                             accent = theme.accent,
@@ -973,7 +973,7 @@ fun EngineConfigScreen(
 
                     TtsProvider.PIPER -> {
                         VoicePresetStrip(
-                            title = "PIPER VITS NEURAL MODEL (22.05kHz ON-DEVICE)",
+                            title = "PIPER ENGLISH VOICE CATALOGUE (22.05kHz ON-DEVICE)",
                             presets = uiState.availablePiperVoices.ifEmpty { OnnxNeuralTtsEngine.PIPER_VOICES },
                             selectedId = uiState.settings.piperVoice,
                             accent = theme.accent,
