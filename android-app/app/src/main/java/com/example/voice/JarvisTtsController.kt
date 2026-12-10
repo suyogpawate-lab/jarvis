@@ -196,7 +196,7 @@ class JarvisTtsController(
                 onnxEngine.speakKitten(
                     text = clean,
                     voiceId = voice,
-                    speed = 0.88f,
+                    speed = (0.88f * settings.ttsSpeed).coerceIn(0.6f, 1.6f),
                     onPlaybackStarted = { onSpeakingChanged(true, "kitten:$voice") },
                     onPlaybackFinished = { onSpeakingChanged(false, "kitten:$voice") }
                 )
@@ -211,7 +211,7 @@ class JarvisTtsController(
                 onnxEngine.speakKokoro(
                     text = clean,
                     voiceId = voice,
-                    speed = 1.0f,
+                    speed = settings.ttsSpeed.coerceIn(0.6f, 1.6f),
                     onPlaybackStarted = { onSpeakingChanged(true, "kokoro:$voice") },
                     onPlaybackFinished = { onSpeakingChanged(false, "kokoro:$voice") }
                 )
@@ -268,6 +268,8 @@ class JarvisTtsController(
                 phononEngine.speak(
                     text = clean,
                     voice = voice,
+                    speed = settings.ttsSpeed,
+                    pitch = settings.ttsPitch,
                     onPlaybackStarted = { onSpeakingChanged(true, "phonon:$voice") },
                     onPlaybackFinished = { onSpeakingChanged(false, "phonon:$voice") }
                 )
