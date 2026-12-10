@@ -48,6 +48,8 @@ class JarvisTtsController(
         if (!localReadySignal.isCompleted) localReadySignal.complete(localReady)
     }
 
+    suspend fun fetchEdgeVoiceCatalog(): List<EdgeVoiceOption> = edgeClient.fetchVoiceCatalog()
+
     // Android system mode always follows the voice configured in Android Settings.
     fun setPreferredNativeVoice(voiceName: String) = Unit
 
