@@ -66,6 +66,21 @@ jobs:
           mkdir -p source/android-app/app/src/main/assets
           (cd source/whatsapp && zip -qr "$GITHUB_WORKSPACE/source/android-app/app/src/main/assets/whatsapp-runtime.zip" bridge.js package.json package-lock.json node_modules)
 
+      - name: Fetch pinned OpenWakeWord Hey Jarvis models
+        run: |
+          set -euo pipefail
+          OWW_REV=b49f3ab14cf558ac0c2aef73a5e6c83da7a08558
+          OWW_BASE="https://raw.githubusercontent.com/msnilsen/openwakeword-android/${OWW_REV}/openwakeword/src/main/assets/openwakeword"
+          DEST="source/android-app/app/src/main/assets/openwakeword"
+          mkdir -p "$DEST"
+          for asset in melspectrogram.onnx embedding_model.onnx hey_jarvis_v0.1.onnx; do
+            curl --fail --location --retry 3 --retry-all-errors "$OWW_BASE/$asset" -o "$DEST/$asset"
+            test -s "$DEST/$asset"
+          done
+          test "$(stat -c%s "$DEST/hey_jarvis_v0.1.onnx")" -gt 100000
+          test "$(stat -c%s "$DEST/embedding_model.onnx")" -gt 100000
+          test "$(stat -c%s "$DEST/melspectrogram.onnx")" -gt 100000
+
       - name: Verify bundled runtimes
         run: |
           node --check source/whatsapp/bridge.js
@@ -77,6 +92,9 @@ jobs:
           test -s source/android-app/app/src/main/assets/mirage/mirage_worker
           test -s source/android-app/app/src/main/assets/mirage/mirage.cact
           test -s source/android-app/app/src/main/assets/phonon/jarvis-phonon-worker
+          test -s source/android-app/app/src/main/assets/openwakeword/melspectrogram.onnx
+          test -s source/android-app/app/src/main/assets/openwakeword/embedding_model.onnx
+          test -s source/android-app/app/src/main/assets/openwakeword/hey_jarvis_v0.1.onnx
           readelf -h source/android-app/app/src/main/assets/phonon/jarvis-phonon-worker | grep AArch64
           readelf -l source/android-app/app/src/main/assets/phonon/jarvis-phonon-worker | grep /system/bin/linker64
           echo "Mirage model SHA-256:"
