@@ -137,11 +137,12 @@ class TtsModelManager(context: Context) {
         return bytes / (1024f * 1024f)
     }
 
-    fun allPackStatuses(sherpaVoice: String, piperVoice: String): Map<TtsProvider, TtsPackStatus> =
+    fun allPackStatuses(sherpaVoice: String, piperVoice: String, kokoroVoice: String = "am_eric"): Map<TtsProvider, TtsPackStatus> =
         TtsProvider.entries.associateWith { p ->
             val hint = when (p) {
                 TtsProvider.SHERPA, TtsProvider.SAY -> sherpaVoice
                 TtsProvider.PIPER -> piperVoice
+                TtsProvider.KOKORO -> kokoroVoice
                 else -> ""
             }
             val ok = isPackInstalled(p, hint)
