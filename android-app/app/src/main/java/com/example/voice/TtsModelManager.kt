@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.TimeUnit
@@ -63,6 +64,36 @@ class TtsModelManager(context: Context) {
         return File(rootDir, "piper/$safe.onnx.json")
     }
 
+    suspend fun fetchPiperVoiceCatalog(): List<VoicePresetOption> = withContext(Dispatchers.IO) {
+        runCatching {
+            val result = linkedMapOf<String, VoicePresetOption>()
+            var nextUrl: String? = "https://huggingface.co/api/models/rhasspy/piper-voices/tree/v1.0.0/en?recursive=true&expand=false&limit=1000"
+            var pages = 0
+            while (!nextUrl.isNullOrBlank() && pages++ < 20) {
+                val url = nextUrl!!
+                require(url.startsWith("https://huggingface.co/")) { "Unexpected Piper catalogue URL." }
+                val request = Request.Builder().url(url).header("User-Agent", "JARVIS-Android-TTS/1.0").get().build()
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) error("Piper voice catalogue HTTP ${response.code}")
+                    val entries = JSONArray(response.body?.string().orEmpty())
+                    for (i in 0 until entries.length()) {
+                        val item = entries.optJSONObject(i) ?: continue
+                        val remotePath = item.optString("path")
+                        if (!remotePath.endsWith(".onnx") || remotePath.endsWith(".onnx.json")) continue
+                        val id = remotePath.substringAfterLast("/").removeSuffix(".onnx")
+                        if (!Regex("^[A-Za-z]{2,3}_[A-Za-z]{2,3}-[A-Za-z0-9_]+-(low|medium|high|x_low)$").matches(id)) continue
+                        val locale = id.substringBefore("-")
+                        val speaker = id.substringAfter("-").substringBeforeLast("-").replace('_', ' ')
+                        val quality = id.substringAfterLast("-")
+                        result[id] = VoicePresetOption(id, "$locale · $speaker ($quality)")
+                    }
+                    nextUrl = response.header("Link")?.split(",")?.firstOrNull { it.contains("rel=\"next\"") }
+                        ?.let { Regex("<([^>]+)>").find(it)?.groupValues?.get(1) }
+                }
+            }
+            result.values.sortedBy { it.id }
+        }.getOrElse { emptyList() }
+    }
     fun isPackInstalled(provider: TtsProvider, voiceHint: String = ""): Boolean {
         val assets = requiredAssets(provider, voiceHint)
         if (assets.isEmpty()) return true
@@ -243,16 +274,14 @@ class TtsModelManager(context: Context) {
             }
 
             TtsProvider.PIPER -> {
-                val (voiceKey, remotePath) = when (voiceHint.trim()) {
-                    "en_GB-northern_english_male-medium" ->
-                        "en_GB-northern_english_male-medium" to "en/en_GB/northern_english_male/medium"
-                    "en_GB-cori-medium" ->
-                        "en_GB-cori-medium" to "en/en_GB/cori/medium"
-                    "en_US-bryce-medium" ->
-                        "en_US-bryce-medium" to "en/en_US/bryce/medium"
-                    else ->
-                        "en_GB-alan-medium" to "en/en_GB/alan/medium"
+                val voiceKey = voiceHint.trim().ifBlank { "en_GB-alan-medium" }
+                require(Regex("^[A-Za-z]{2,3}_[A-Za-z]{2,3}-[A-Za-z0-9_]+-(low|medium|high|x_low)$").matches(voiceKey)) {
+                    "Unsupported Piper voice ID: $voiceKey"
                 }
+                val locale = voiceKey.substringBefore("-")
+                val speaker = voiceKey.substringAfter("-").substringBeforeLast("-")
+                val quality = voiceKey.substringAfterLast("-")
+                val remotePath = "${locale.substringBefore("_")}/$locale/$speaker/$quality"
                 listOf(
                     sharedG2p,
                     AssetSpec(
@@ -264,7 +293,7 @@ class TtsModelManager(context: Context) {
                     AssetSpec(
                         relativePath = "piper/$voiceKey.onnx",
                         url = "$PIPER_HF_BASE/$remotePath/$voiceKey.onnx",
-                        minBytes = 20_000_000L,
+                        minBytes = 1_000_000L,
                         label = "$voiceKey ONNX"
                     )
                 )
