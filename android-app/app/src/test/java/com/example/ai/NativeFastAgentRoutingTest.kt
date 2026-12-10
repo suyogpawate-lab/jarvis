@@ -10,6 +10,8 @@ class NativeFastAgentRoutingTest {
         assertTrue(NativeFastAgent.requiresOmniRouteReasoning("Handle the complex tasks."))
         assertTrue(NativeFastAgent.requiresOmniRouteReasoning("Please think through these complex tasks carefully."))
         assertTrue(NativeFastAgent.requiresOmniRouteReasoning("Do a technical analysis of the root cause."))
+        assertTrue(NativeFastAgent.requiresOmniRouteReasoning("Implement the complete Android app architecture and integrate all features."))
+        assertTrue(NativeFastAgent.requiresAgentTask("Fix all of these bugs and complete the whole workflow."))
         assertFalse(NativeFastAgent.requiresOmniRouteReasoning("What is the capital of France?"))
     }
 
