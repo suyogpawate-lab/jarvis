@@ -3,6 +3,7 @@ package dev.jarvis.screencast
 import android.app.*
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
@@ -12,7 +13,10 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.*
 import android.util.DisplayMetrics
+import android.util.Log
 import android.view.WindowManager
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
 
 class ScreenCastService : Service() {
     companion object {
@@ -20,12 +24,16 @@ class ScreenCastService : Service() {
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_RESULT_DATA = "result_data"
         private const val CHANNEL = "jarvis_screen_cast"
+        private const val TAG = "JARVIS-SCREEN-CAST"
     }
+
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
     private var reader: ImageReader? = null
     private var thread: HandlerThread? = null
     @Volatile private var lastSent = 0L
+    @Volatile private var capturedFrames = 0L
+    @Volatile private var failedFrames = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -34,12 +42,35 @@ class ScreenCastService : Service() {
         @Suppress("DEPRECATION")
         val data = intent.getParcelableExtra<Intent>(EXTRA_RESULT_DATA)
         val code = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
-        if (data == null || code == 0) { stopSelf(); return START_NOT_STICKY }
+        if (data == null || code == 0) {
+            Log.e(TAG, "MediaProjection permission result was empty.")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CHANNEL, "JARVIS screen cast", NotificationManager.IMPORTANCE_LOW))
+        if (Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL, "JARVIS screen cast", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
         val nb = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
-        startForeground(21340, nb.setContentTitle("JARVIS screen cast active").setContentText("Live screen is streaming to JARVIS locally").setSmallIcon(android.R.drawable.ic_menu_view).build())
-        beginCapture(code, data)
+        val notification = nb.setContentTitle("JARVIS screen cast active")
+            .setContentText("Screen frames are processed locally on this device")
+            .setSmallIcon(android.R.drawable.ic_menu_view)
+            .build()
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(21340, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        } else {
+            startForeground(21340, notification)
+        }
+
+        try {
+            beginCapture(code, data)
+        } catch (error: Exception) {
+            Log.e(TAG, "Could not start MediaProjection capture.", error)
+            stopSelf()
+        }
         return START_NOT_STICKY
     }
 
@@ -47,50 +78,106 @@ class ScreenCastService : Service() {
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION")
         (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
+        require(metrics.widthPixels > 0 && metrics.heightPixels > 0) { "Android returned invalid display dimensions." }
+
         val scale = minOf(1f, 960f / metrics.widthPixels.toFloat())
-        val w = (metrics.widthPixels * scale).toInt().coerceAtLeast(1)
-        val h = (metrics.heightPixels * scale).toInt().coerceAtLeast(1)
-        thread = HandlerThread("jarvis-cast").also { it.start() }
+        val width = (metrics.widthPixels * scale).toInt().coerceAtLeast(1)
+        val height = (metrics.heightPixels * scale).toInt().coerceAtLeast(1)
+
+        thread = HandlerThread("jarvis-screen-capture").also { it.start() }
         val handler = Handler(thread!!.looper)
-        reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
-        val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        projection = mgr.getMediaProjection(code, data)
+        reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3)
+        val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        projection = manager.getMediaProjection(code, data)
+            ?: error("Android did not create a MediaProjection instance.")
+
         projection?.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() { stopSelf() }
+            override fun onStop() {
+                Log.i(TAG, "Android stopped screen sharing.")
+                stopSelf()
+            }
         }, handler)
+
         reader?.setOnImageAvailableListener({ source ->
             val now = System.currentTimeMillis()
-            if (now - lastSent < 160) { source.acquireLatestImage()?.close(); return@setOnImageAvailableListener }
+            if (now - lastSent < 160) {
+                source.acquireLatestImage()?.close()
+                return@setOnImageAvailableListener
+            }
             val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
             try {
-                val plane = image.planes[0]
-                val padded = plane.rowStride / plane.pixelStride
-                val bitmap = Bitmap.createBitmap(padded, image.height, Bitmap.Config.ARGB_8888)
-                bitmap.copyPixelsFromBuffer(plane.buffer)
-                val crop = if (padded == image.width) bitmap else Bitmap.createBitmap(bitmap, 0, 0, image.width, image.height)
-                val bytes = java.io.ByteArrayOutputStream()
-                crop.compress(Bitmap.CompressFormat.JPEG, 58, bytes)
-                if (crop !== bitmap) crop.recycle()
-                bitmap.recycle()
-                sendFrame(bytes.toByteArray())
-                lastSent = now
-            } catch (_: Exception) {
-            } finally { image.close() }
-        }, handler)
-        display = projection?.createVirtualDisplay("JARVIS Live Screen", w, h, metrics.densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader?.surface, null, handler)
-    }
+                val plane = image.planes.firstOrNull() ?: error("ImageReader returned no pixel plane.")
+                val pixelStride = plane.pixelStride
+                val rowStride = plane.rowStride
+                require(pixelStride >= 4 && rowStride >= image.width * pixelStride) {
+                    "Unsupported screen pixel layout (pixelStride=$pixelStride, rowStride=$rowStride)."
+                }
 
-    private fun sendFrame(frame: ByteArray) {
-        // Keep screen frames inside the app process. No Termux TCP listener or external server.
-        ScreenFrameBus.publish(frame)
+                val sourceBuffer = plane.buffer.duplicate()
+                val packed = ByteBuffer.allocateDirect(image.width * image.height * 4)
+                for (row in 0 until image.height) {
+                    val rowStart = row * rowStride
+                    for (column in 0 until image.width) {
+                        val offset = rowStart + column * pixelStride
+                        packed.put(sourceBuffer.get(offset))
+                        packed.put(sourceBuffer.get(offset + 1))
+                        packed.put(sourceBuffer.get(offset + 2))
+                        packed.put(sourceBuffer.get(offset + 3))
+                    }
+                }
+                packed.flip()
+
+                val bitmap = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
+                try {
+                    bitmap.copyPixelsFromBuffer(packed)
+                    val jpeg = ByteArrayOutputStream().use { bytes ->
+                        check(bitmap.compress(Bitmap.CompressFormat.JPEG, 65, bytes)) {
+                            "Android could not encode the screen frame as JPEG."
+                        }
+                        bytes.toByteArray()
+                    }
+                    if (jpeg.isNotEmpty()) {
+                        ScreenFrameBus.publish(jpeg)
+                        capturedFrames++
+                        lastSent = now
+                    }
+                } finally {
+                    bitmap.recycle()
+                }
+            } catch (error: Exception) {
+                failedFrames++
+                if (failedFrames <= 3 || failedFrames % 50L == 0L) {
+                    Log.w(TAG, "Frame capture failed ($failedFrames failures, $capturedFrames frames): ${error.message}", error)
+                }
+            } finally {
+                image.close()
+            }
+        }, handler)
+
+        display = projection?.createVirtualDisplay(
+            "JARVIS Live Screen",
+            width,
+            height,
+            metrics.densityDpi,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+            reader?.surface,
+            null,
+            handler
+        ) ?: error("Android did not create the screen VirtualDisplay.")
+        Log.i(TAG, "Live screen capture active at ${width}x${height}. Frames are RAM-only.")
     }
 
     override fun onDestroy() {
         try { display?.release() } catch (_: Exception) {}
+        display = null
         try { reader?.close() } catch (_: Exception) {}
+        reader = null
         try { projection?.stop() } catch (_: Exception) {}
+        projection = null
         ScreenFrameBus.clear()
         thread?.quitSafely()
+        thread = null
+        Log.i(TAG, "Screen cast stopped. Captured=$capturedFrames failed=$failedFrames.")
         stopForeground(true)
         super.onDestroy()
     }
