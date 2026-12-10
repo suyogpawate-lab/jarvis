@@ -48,7 +48,7 @@ class NativeFastAgent {
     companion object {
         fun requiresAgentTask(prompt: String): Boolean =
             Regex(
-                """\b(multi-step workflow|end-to-end workflow|plan and execute|execute the (whole|entire) (task|workflow)|carry out the following steps|do all the steps|complete the full workflow)\b""",
+                """\b(multi-step workflow|end-to-end workflow|plan and execute|execute the (whole|entire) (task|workflow)|carry out the following steps|do all the steps|complete the full workflow|complete the whole (app|project|task|workflow)|do the entire (app|project|task|workflow))\b""",
                 RegexOption.IGNORE_CASE
             ).containsMatchIn(prompt)
 
@@ -56,7 +56,7 @@ class NativeFastAgent {
             val text = prompt.trim()
             if (text.isEmpty()) return false
             return Regex(
-                """\b(send\s+(?:an?\s+)?email|email|gmail|whatsapp|set alarm|set timer|launch|open\s+(?:the\s+)?(?:app|url|website|browser)|tap|click|swipe|screen control|screen snapshot|read (?:the )?screen|what(?:'s| is) on (?:my )?screen|analyze (?:the )?screen|describe (?:the )?screen|battery|storage|ram|device memory|volume|flashlight|torch|wifi settings|wi-fi settings|bluetooth settings|search local knowledge|search local documents|search the web|web search|look up online|look up on the web|deep research|overnight research|research status|multi-agent|agent discussion|discuss with agents|debate this|panel of experts|website ip|ip address)\b""",
+                """\b(send\s+(?:an?\s+)?email|email|gmail|whatsapp|set alarm|set timer|launch|open\s+(?:the\s+)?(?:app|url|website|browser)|tap|click|swipe|screen control|screen snapshot|read (?:the )?screen|what(?:'s| is) on (?:my )?screen|analyze (?:the )?screen|describe (?:the )?screen|battery|storage|ram|device memory|volume|flashlight|torch|wifi settings|wi-fi settings|bluetooth settings|search local knowledge|search local documents|search the web|web search|search\\s+(?:for|about)|look up online|look up on the web|latest|recent developments|current news|current events|deep research|overnight research|research status|multi-agent|agent discussion|discuss with agents|debate this|panel of experts|website ip|ip address)\b""",
                 RegexOption.IGNORE_CASE
             ).containsMatchIn(text)
         }
