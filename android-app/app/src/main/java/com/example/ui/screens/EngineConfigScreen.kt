@@ -977,7 +977,7 @@ fun EngineConfigScreen(
                         )
                         Spacer(Modifier.height(6.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(EdgeNeuralTtsClient.PRESET_VOICES) { voice ->
+                            items(uiState.availableEdgeVoices.ifEmpty { EdgeNeuralTtsClient.PRESET_VOICES }) { voice ->
                                 val sel = uiState.settings.edgeVoiceName.equals(voice.id, ignoreCase = true)
                                 Surface(
                                     onClick = { onSelectEdgeVoice(voice.id) },
