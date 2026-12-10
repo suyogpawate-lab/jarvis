@@ -2851,7 +2851,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         _uiState.update { it.copy(statusBanner = msg) }
                         return@launch
                     }
-                    if (value.qrRaw.isNotBlank() || value.pairingCode.isNotBlank()) {
+                    if (value.socketReady || value.qrRaw.isNotBlank() || value.pairingCode.isNotBlank()) {
                         pairingSessionReady = true
                         break
                     }
