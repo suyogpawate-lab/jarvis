@@ -14,7 +14,7 @@ android {
   ndkVersion = "26.3.11579264"
 
   defaultConfig {
-    applicationId = "com.suyogpawate.jarvis.standalone"
+    applicationId = "com.jarvis"
     minSdk = 29
     ndk { abiFilters += listOf("arm64-v8a") }
     externalNativeBuild {
@@ -24,8 +24,8 @@ android {
       }
     }
     targetSdk = 35
-    versionCode = 4
-    versionName = "1.1"
+    versionCode = 5
+    versionName = "1.2"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
