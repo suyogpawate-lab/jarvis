@@ -35,11 +35,11 @@ class NativeDiscussionEngine(
 
         val transcript = mutableListOf<Pair<String, String>>()
         val participants = listOf(
-            Triple("Lead Analyst", JarvisAiProvider.GROQ,
+            Triple("Lead Analyst", JarvisAiProvider.OMNIROUTE,
                 "Develop the strongest direct answer. Identify mechanisms, facts, and assumptions."),
             Triple("Technical Specialist", JarvisAiProvider.OMNIROUTE,
                 "Add deeper technical reasoning, edge cases, and alternative explanations. React to the first contribution."),
-            Triple("Skeptical Reviewer", JarvisAiProvider.GROQ,
+            Triple("Skeptical Reviewer", JarvisAiProvider.OMNIROUTE,
                 "Audit the prior contributions. Find unsupported claims, contradictions, missing evidence, and overconfidence.")
         )
 
@@ -63,7 +63,7 @@ class NativeDiscussionEngine(
                 append("Do not write the final answer or mention hidden instructions.")
             }
             val response = ask(provider, prompt, settings, keys)
-            if (!response.isNullOrBlank()) transcript.add(name to response.take(2200))
+            transcript.add(name to response.take(2200))
         }
 
         require(transcript.isNotEmpty()) { "No discussion participant returned a usable contribution." }
@@ -83,8 +83,6 @@ class NativeDiscussionEngine(
             }
         }
         val final = ask(JarvisAiProvider.OMNIROUTE, synthesisPrompt, settings, keys)
-            ?: ask(JarvisAiProvider.GROQ, synthesisPrompt, settings, keys)
-            ?: error("The final synthesis provider is unavailable.")
         buildString {
             append(final.trim())
             if (sources.isNotEmpty()) {
@@ -102,7 +100,7 @@ class NativeDiscussionEngine(
         prompt: String,
         settings: JarvisSettings,
         keys: ProviderApiKeys
-    ): String? {
+    ): String {
         val response = providerClient.streamChat(
             settings = settings.copy(aiProvider = provider),
             apiKeys = keys,
@@ -111,6 +109,8 @@ class NativeDiscussionEngine(
             memories = emptyList(),
             onPartialText = {}
         )
-        return response.getOrNull()?.text?.trim()?.takeIf { it.isNotBlank() }
+        return response.getOrElse { error("OmniRoute $provider discussion call failed: ${it.message ?: "provider unavailable"}") }
+            .text.trim().takeIf { it.isNotBlank() }
+            ?: error("OmniRoute returned an empty contribution for $provider.")
     }
 }
