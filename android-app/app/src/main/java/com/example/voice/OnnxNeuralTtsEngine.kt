@@ -11,6 +11,11 @@ import android.media.AudioTrack
 import android.media.PlaybackParams
 import com.example.model.TtsProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -67,6 +72,8 @@ class OnnxNeuralTtsEngine(
     private val generation = AtomicInteger(0)
     private val piperWarmupLock = Any()
     private val warmedPiperKeys = mutableSetOf<String>()
+    private val kittenWarmupMutex = Mutex()
+    private val warmedKittenKeys = mutableSetOf<String>()
 
     @Volatile
     private var activeTrack: AudioTrack? = null
@@ -108,6 +115,38 @@ class OnnxNeuralTtsEngine(
             cachedVoiceTable = null
             cachedVoiceKey = null
         }
+        synchronized(piperWarmupLock) { warmedPiperKeys.clear() }
+        kittenWarmupMutex.tryLock().let { locked ->
+            if (locked) {
+                warmedKittenKeys.clear()
+                kittenWarmupMutex.unlock()
+            }
+        }
+    }
+
+    suspend fun prewarmKitten(voiceId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            kittenWarmupMutex.withLock {
+                val modelFile = modelManager.kittenModelFile()
+                val voicesFile = modelManager.kittenVoicesFile()
+                val vocabFile = modelManager.kittenVocabFile()
+                val g2pFile = modelManager.sharedG2pLexiconFile()
+                require(modelFile.isFile && voicesFile.isFile && vocabFile.isFile) {
+                    "KittenTTS Pico ONNX pack is not downloaded yet."
+                }
+                val voiceName = voiceId.trim().lowercase(Locale.US).substringBefore("_").ifBlank { "otis" }
+                val key = "${modelFile.absolutePath}:$voiceName"
+                if (key in warmedKittenKeys) return@withLock
+                val vocab = loadVocabJson(vocabFile)
+                val styleTable = getOrLoadVoice(voicesFile, voiceName)
+                val session = getOrLoadSession(modelFile)
+                val warmupTokens = buildKittenTokenChunks("Hello.", vocab, g2pFile, maxTokens = 500).firstOrNull()
+                if (!warmupTokens.isNullOrEmpty()) {
+                    inferStyleTts2(session, warmupTokens, styleTable, 0.88f)
+                }
+                warmedKittenKeys.add(key)
+            }
+        }
     }
 
     suspend fun speakKitten(
@@ -136,23 +175,44 @@ class OnnxNeuralTtsEngine(
             // chunks instead of truncating a long phoneme sequence at an arbitrary index.
             val tokenChunks = buildKittenTokenChunks(text, vocab, g2pFile, maxTokens = 500)
             var started = false
+            val audioQueue = Channel<Pair<Int, FloatArray>>(capacity = 1)
             try {
-                for ((idx, tokens) in tokenChunks.withIndex()) {
-                    if (generation.get() != myGen) break
-                    if (tokens.isEmpty()) continue
-
-                    val pcm = inferStyleTts2(session, tokens, styleTable, speed.coerceIn(0.6f, 1.6f))
-                    if (pcm.isEmpty() || generation.get() != myGen) continue
-                    if (!started) {
-                        started = true
-                        onPlaybackStarted()
+                coroutineScope {
+                    val producer = launch(Dispatchers.Default) {
+                        try {
+                            for ((idx, tokens) in tokenChunks.withIndex()) {
+                                if (generation.get() != myGen) break
+                                if (tokens.isEmpty()) continue
+                                val pcm = inferStyleTts2(session, tokens, styleTable, speed.coerceIn(0.6f, 1.6f))
+                                if (pcm.isNotEmpty() && generation.get() == myGen) {
+                                    audioQueue.send(idx to pcm)
+                                }
+                            }
+                        } finally {
+                            audioQueue.close()
+                        }
                     }
-                    playPcmBlocking(pcm, sampleRate = 24_000, myGen = myGen)
-                    if (idx < tokenChunks.lastIndex && generation.get() == myGen) {
-                        playSilenceBlocking(durationMs = 200, sampleRate = 24_000, myGen = myGen)
+                    try {
+                        for ((idx, pcm) in audioQueue) {
+                            if (generation.get() != myGen) break
+                            if (!started) {
+                                started = true
+                                onPlaybackStarted()
+                            }
+                            playPcmBlocking(pcm, sampleRate = 24_000, myGen = myGen)
+                            if (idx < tokenChunks.lastIndex && generation.get() == myGen) {
+                                playSilenceBlocking(durationMs = 120, sampleRate = 24_000, myGen = myGen)
+                            }
+                        }
+                    } finally {
+                        if (generation.get() != myGen) {
+                            audioQueue.cancel()
+                            producer.cancel()
+                        }
                     }
                 }
             } finally {
+                audioQueue.cancel()
                 if (started) onPlaybackFinished()
             }
         }
