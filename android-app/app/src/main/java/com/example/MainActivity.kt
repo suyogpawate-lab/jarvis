@@ -309,6 +309,7 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                         onSelectSttEngine = viewModel::selectSttEngine,
                         onTestTts = viewModel::testTtsVoice,
                         onClearMemories = viewModel::clearAllMemories,
+                         onSaveSystemPrompt = viewModel::saveSystemPrompt,
                         onUpdateToggles = viewModel::updateToggles,
                         modifier = contentModifier
                     )
