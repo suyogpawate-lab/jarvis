@@ -375,7 +375,16 @@ class OnnxNeuralTtsEngine(
             try {
                 for ((idx, chunk) in chunks.withIndex()) {
                     if (generation.get() != myGen) break
-                    val ipa = phonemizer.toPiperIpa(chunk, g2pFile)
+                    // Piper VITS treats a terminal full stop as a long prosodic silence on some
+                    // voices. Keep sentence boundaries in the chunker, but replace that model-
+                    // generated tail with a controlled 300 ms inter-sentence pause.
+                    val piperSentenceEnd = provider == TtsProvider.PIPER && chunk.trimEnd().endsWith(".")
+                    val speechChunk = if (provider == TtsProvider.PIPER) {
+                        chunk.trimEnd().removeSuffix(".").trimEnd()
+                    } else {
+                        chunk
+                    }
+                    val ipa = phonemizer.toPiperIpa(speechChunk, g2pFile)
                     val ids = encodePiperIds(ipa, phonemeMap)
                     if (ids.size <= 2) continue
 
@@ -387,7 +396,8 @@ class OnnxNeuralTtsEngine(
                     }
                     playPcmBlocking(pcm, sampleRate = sampleRate, myGen = myGen)
                     if (idx < chunks.lastIndex && generation.get() == myGen) {
-                        playSilenceBlocking(durationMs = 120, sampleRate = sampleRate, myGen = myGen)
+                        val pauseMs = if (piperSentenceEnd) 300 else 120
+                        playSilenceBlocking(durationMs = pauseMs, sampleRate = sampleRate, myGen = myGen)
                     }
                 }
             } finally {
