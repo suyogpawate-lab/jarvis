@@ -493,10 +493,10 @@ class NativeFastAgent {
     }
 
     private fun progressLabel(name: String, args: JSONObject): String = when (name) {
-        "whatsapp_send" -> "send WhatsApp to \${args.optString("to")}"
-        "whatsapp_read_chat" -> "read WhatsApp chat \${args.optString("contact")}"
-        "open_url" -> "open website \${args.optString("url")}"
-        "launch_android_app" -> "launch \${args.optString("package")}"
+        "whatsapp_send" -> "send WhatsApp to ${args.optString("to")}"
+        "whatsapp_read_chat" -> "read WhatsApp chat ${args.optString("contact")}"
+        "open_url" -> "open website ${args.optString("url")}"
+        "launch_android_app" -> "launch ${args.optString("package")}"
         "search_local_knowledge" -> "search local knowledge"
         "multi_agent_discussion" -> "run a multi-agent discussion"
         "web_search" -> "search the public web"
@@ -508,8 +508,8 @@ class NativeFastAgent {
         "set_alarm" -> "set Android alarm"
         "set_timer" -> "set Android timer"
         "screen_view" -> "analyze current screen"
-        "screen_control" -> "Android screen \${args.optString("action")}"
-        "email_send" -> "send email to \${args.optString("to")}"
+        "screen_control" -> "Android screen ${args.optString("action")}"
+        "email_send" -> "send email to ${args.optString("to")}"
         "email_search" -> "search Gmail"
         "email_list_recent", "email_list_unread" -> "read Gmail inbox"
         else -> name
