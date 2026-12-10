@@ -78,7 +78,14 @@ class JarvisSettingsRepository(private val context: Context) {
             kittenVoice = prefs[Keys.KITTEN_VOICE]?.takeIf { it.isNotBlank() } ?: "otis_en",
             kokoroVoice = prefs[Keys.KOKORO_VOICE]?.takeIf { it.isNotBlank() } ?: "am_eric",
             sherpaVoice = prefs[Keys.SHERPA_VOICE]?.takeIf { it.isNotBlank() } ?: "alan",
-            piperVoice = prefs[Keys.PIPER_VOICE]?.takeIf { it.isNotBlank() } ?: "en_GB-alan-medium",
+            piperVoice = prefs[Keys.PIPER_VOICE]?.takeIf { it.isNotBlank() }
+                ?: when (prefs[Keys.TTS_PROVIDER]?.trim()?.lowercase(Locale.US)) {
+                    "sherpa", "say" -> when (prefs[Keys.SHERPA_VOICE]?.trim()?.lowercase(Locale.US)) {
+                        "bryce" -> "en_US-bryce-medium"
+                        else -> "en_GB-alan-medium"
+                    }
+                    else -> "en_GB-alan-medium"
+                },
             phononVoice = prefs[Keys.PHONON_VOICE]?.takeIf { it.isNotBlank() } ?: "edwin",
             phononBaseUrl = prefs[Keys.PHONON_BASE_URL]?.takeIf { it.isNotBlank() } ?: "",
             nativeVoiceName = prefs[Keys.NATIVE_VOICE] ?: "",
