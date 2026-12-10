@@ -987,7 +987,7 @@ fun EngineConfigScreen(
                     TtsProvider.PHONON -> {
                         VoicePresetStrip(
                             title = "PHONON 31M LOCAL VOICE PRESET",
-                            presets = OnnxNeuralTtsEngine.PHONON_VOICES,
+                            presets = uiState.availablePhononVoices.ifEmpty { OnnxNeuralTtsEngine.PHONON_VOICES },
                             selectedId = uiState.settings.phononVoice,
                             accent = theme.accent,
                             onAccent = theme.onAccent,
