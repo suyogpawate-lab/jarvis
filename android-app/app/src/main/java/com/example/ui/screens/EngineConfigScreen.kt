@@ -991,43 +991,20 @@ fun EngineConfigScreen(
 
                     TtsProvider.PHONON -> {
                         VoicePresetStrip(
-                            title = "PHONON 31M VOICE PRESET",
+                            title = "PHONON 31M LOCAL VOICE PRESET",
                             presets = OnnxNeuralTtsEngine.PHONON_VOICES,
                             selectedId = uiState.settings.phononVoice,
                             accent = theme.accent,
                             onAccent = theme.onAccent,
                             edge = theme.edge,
                             tagPrefix = "phonon_voice",
-                            onSelect = { chosen -> onSavePhononConfig(chosen, phononUrlField) }
+                            onSelect = { chosen -> onSavePhononConfig(chosen, "") }
                         )
-                        Spacer(Modifier.height(8.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            OutlinedTextField(
-                                value = phononUrlField,
-                                onValueChange = { phononUrlField = it },
-                                label = { Text("Phonon Server URL (localhost or LAN)") },
-                                singleLine = true,
-                                colors = fieldColors,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("phonon_url_input")
-                            )
-                            Button(
-                                onClick = { onSavePhononConfig(uiState.settings.phononVoice, phononUrlField) },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = theme.accent,
-                                    contentColor = theme.onAccent
-                                ),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                                modifier = Modifier.testTag("save_phonon_url_button")
-                            ) {
-                                Icon(Icons.Filled.Save, contentDescription = "Save Phonon URL", modifier = Modifier.size(16.dp))
-                            }
-                        }
+                        Text(
+                            text = "Phonon runs locally with the bundled ARM64 worker. Its Q8 model and selected voice are downloaded into app-private storage; no localhost Phonon server is required.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = InkSecondary
+                        )
                     }
 
                     TtsProvider.ANDROID_NEURAL -> {
@@ -1134,7 +1111,7 @@ fun EngineConfigScreen(
                             modifier = Modifier.testTag("tts_pitch_slider")
                         )
                         Text(
-                            text = "Both settings are saved automatically when you release a slider. They apply to Edge, ONNX and Android system speech.",
+                            text = "Both settings are saved automatically when you release a slider. They apply to configurable neural engines only; Android System TTS always follows Android's own speech settings.",
                             style = MaterialTheme.typography.labelSmall,
                             color = InkSecondary
                         )
