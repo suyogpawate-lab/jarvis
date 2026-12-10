@@ -1822,9 +1822,8 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
         var lastProviderError: String? = null
 
-        // Groq is the primary FastAgent when Groq or OmniRoute is selected.
-        // OmniRoute is available only as a delegated reasoning tool. Local/Custom
-        // remain explicit direct-provider choices; action requests still route to Groq.
+        // OmniRoute handles native-task planning and complex reasoning; Groq FastAgent executes native tool calls.
+        // Local/Custom remain explicit direct-provider choices; no silent provider substitution occurs.
         // All exposed actions are native Android capabilities; there is no shell tool.
         var omniReasoningContext = ""
         if (NativeFastAgent.requiresOmniRouteReasoning(prompt)) {
