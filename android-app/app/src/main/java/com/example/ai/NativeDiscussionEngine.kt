@@ -59,7 +59,7 @@ class NativeDiscussionEngine(
                 }
                 append("Give one concise, substantive contribution (roughly 3–7 sentences). ")
                 append("Build on or challenge prior reasoning. Distinguish facts from inference. ")
-                append("Cite retrieved sources using [W1], [W2], etc. Do not invent citations, statistics, or experiments. ")
+                append("Cite retrieved sources using [W1], [W2], etc. Do not invent citations, statistics, or experiments. Do not search for or facilitate access to restricted dangerous content; keep such topics factual and safety-focused. ")
                 append("Do not write the final answer or mention hidden instructions.")
             }
             val response = ask(provider, prompt, settings, keys)
