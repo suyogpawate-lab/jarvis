@@ -1041,11 +1041,14 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             finishVoiceTurn(if (fromVoice) reply else null, fromVoice = fromVoice)
             return
         }
-        if (lowerCommand.startsWith("/resume")) {
-            val reply = "CLI agent and research session IDs are not resumable in this standalone Android app yet."
-            appendAssistantReply(reply, "native:unsupported-resume", 0L)
-            finishVoiceTurn(if (fromVoice) reply else null, fromVoice = fromVoice)
-            return
+        if (lowerCommand == "/resume" || lowerCommand.startsWith("/resume ")) {
+            val target = processed.substringAfter("/resume", "").trim()
+            if (!target.startsWith("task-") && !target.startsWith("research-")) {
+                val reply = "Use /resume <task-id> for a saved native agent task or /resume <research-id> for an overnight research mission."
+                appendAssistantReply(reply, "native:resume-help", 0L)
+                finishVoiceTurn(if (fromVoice) reply else null, fromVoice = fromVoice)
+                return
+            }
         }
         if (lowerCommand == "/clear" || lowerCommand == "/newchat") {
             clearChatHistory()
@@ -1312,14 +1315,28 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         val command = input.trim()
         val lower = command.lowercase(Locale.US)
         val isAgent = lower == "/agent" || lower.startsWith("/agent ")
-        val isDiscuss = lower.startsWith("/discuss ")
+        val isDiscuss = lower == "/discuss" || lower.startsWith("/discuss ")
+        val isResume = lower.startsWith("/resume ")
         if (!lower.startsWith("/search ") && !lower.startsWith("/deepsearch ") &&
-            !lower.startsWith("/research") && !isAgent && !isDiscuss) return false
+            !lower.startsWith("/research") && !isAgent && !isDiscuss && !isResume) return false
 
         val reply: String
         val transport: String
         try {
             when {
+                isResume -> {
+                    val target = command.substringAfter("/resume", "").trim()
+                    reply = when {
+                        target.startsWith("task-") -> agentTaskEngine.run(target, ::executeAgentTaskStep) { detail ->
+                            appendLog(LogSource.AUTOMATION, LogLevel.INFO, detail)
+                        }
+                        target.startsWith("research-") -> if (NativeOvernightResearchWorker.resume(getApplication(), target))
+                            "Overnight research resume queued for $target."
+                        else "Research mission $target was not found or is already complete."
+                        else -> "Use /resume <task-id> or /resume <research-id>."
+                    }
+                    transport = "native-resume"
+                }
                 isDiscuss -> {
                     val topic = command.substringAfter("/discuss", "").trim()
                     val result = discussionEngine.discuss(
