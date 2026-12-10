@@ -31,6 +31,7 @@ data class TtsDownloadProgress(
 class TtsModelManager(context: Context) {
 
     private val rootDir: File = File(context.filesDir, "jarvis_tts_models").apply { mkdirs() }
+    @Volatile private var cachedKokoroV11VoiceIds: Set<String>? = null
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
@@ -51,8 +52,31 @@ class TtsModelManager(context: Context) {
     fun kittenVoicesFile(): File = File(rootDir, "kitten/voices_en.npz")
     fun kittenVocabFile(): File = File(rootDir, "kitten/vocab.json")
 
-    fun kokoroModelFile(): File = File(rootDir, "kokoro/kokoro-v1.0.int8.onnx")
-    fun kokoroVoicesFile(): File = File(rootDir, "kokoro/voices-v1.0.bin")
+    fun kokoroModelFile(voiceId: String = "am_eric"): File {
+        val family = if (usesKokoroV11Model(voiceId)) "kokoro-v1.1-zh.int8.onnx" else "kokoro-v1.0.int8.onnx"
+        return File(rootDir, "kokoro/$family")
+    }
+
+    fun kokoroV1VoicesFile(): File = File(rootDir, "kokoro/voices-v1.0.bin")
+    fun kokoroV11VoicesFile(): File = File(rootDir, "kokoro/voices-v1.1-zh.bin")
+
+    fun kokoroVoicesFile(voiceId: String = "am_eric"): File {
+        val v11Ids = cachedKokoroV11VoiceIds ?: synchronized(this) {
+            cachedKokoroV11VoiceIds ?: NpzVoiceReader.listVoiceNames(kokoroV11VoicesFile()).toSet()
+                .also { cachedKokoroV11VoiceIds = it }
+        }
+        return if (voiceId.trim() in v11Ids) kokoroV11VoicesFile() else kokoroV1VoicesFile()
+    }
+
+    fun kokoroAllVoiceNames(): List<String> =
+        (NpzVoiceReader.listVoiceNames(kokoroV1VoicesFile()) +
+            NpzVoiceReader.listVoiceNames(kokoroV11VoicesFile())).distinct().sorted()
+
+    private fun usesKokoroV11Model(voiceId: String): Boolean {
+        val id = voiceId.trim().lowercase(Locale.US)
+        return id.startsWith("zf_") || id.startsWith("zm_") ||
+            id in setOf("af_maple", "af_sol", "bf_vale")
+    }
 
     fun piperModelFile(voiceId: String): File {
         val safe = sanitizeVoiceId(voiceId)
@@ -234,21 +258,31 @@ class TtsModelManager(context: Context) {
                 )
             )
 
-            TtsProvider.KOKORO -> listOf(
-                sharedG2p,
-                AssetSpec(
-                    relativePath = "kokoro/voices-v1.0.bin",
-                    url = "$KOKORO_RELEASE_BASE/voices-v1.0.bin",
-                    minBytes = 10_000_000L,
-                    label = "Kokoro 54-Voice Pack"
-                ),
-                AssetSpec(
-                    relativePath = "kokoro/kokoro-v1.0.int8.onnx",
-                    url = "$KOKORO_RELEASE_BASE/kokoro-v1.0.int8.onnx",
-                    minBytes = 50_000_000L,
-                    label = "Kokoro-82M INT8 ONNX"
+            TtsProvider.KOKORO -> {
+                val voice = voiceHint.trim().ifBlank { "am_eric" }
+                val modelName = if (usesKokoroV11Model(voice)) "kokoro-v1.1-zh.int8.onnx" else "kokoro-v1.0.int8.onnx"
+                val voicePackName = if (voice.startsWith("zf_") || voice.startsWith("zm_") ||
+                    voice in setOf("af_maple", "af_sol", "bf_vale")) "voices-v1.1-zh.bin" else "voices-v1.0.bin"
+                val voicePackMin = if (voicePackName == "voices-v1.1-zh.bin") 25_000_000L else 10_000_000L
+                val modelMin = if (modelName == "kokoro-v1.1-zh.int8.onnx") 100_000_000L else 50_000_000L
+                val voiceUrl = "$KOKORO_RELEASE_BASE/$voicePackName"
+                val modelUrl = "$KOKORO_RELEASE_BASE/$modelName"
+                listOf(
+                    sharedG2p,
+                    AssetSpec(
+                        relativePath = "kokoro/$voicePackName",
+                        url = voiceUrl,
+                        minBytes = voicePackMin,
+                        label = if (voicePackName == "voices-v1.1-zh.bin") "Kokoro v1.1-zh voice archive" else "Kokoro v1.0 voice archive"
+                    ),
+                    AssetSpec(
+                        relativePath = "kokoro/$modelName",
+                        url = modelUrl,
+                        minBytes = modelMin,
+                        label = "Kokoro-82M $modelName"
+                    )
                 )
-            )
+            }
 
             TtsProvider.SHERPA, TtsProvider.SAY -> {
                 val (voiceKey, remotePath) = if (voiceHint.equals("bryce", ignoreCase = true)) {
