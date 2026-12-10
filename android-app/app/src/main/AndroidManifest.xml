@@ -193,6 +193,10 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
-        <service\n            android:name="androidx.work.impl.foreground.SystemForegroundService"\n            android:foregroundServiceType="dataSync"\n            tools:node="merge" />\n    </application>
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+    </application>
 
 </manifest>
