@@ -151,7 +151,7 @@ class NativeOvernightResearchWorker(
         for (variant in variants) {
             if (isStopped || System.currentTimeMillis() >= segmentEnd ||
                 System.currentTimeMillis() >= collectionDeadline ||
-                (NativeResearchStore.read(applicationContext, missionId)?.optInt("source_count", 0) ?: 0) >= MAX_SOURCES
+                (NativeResearchStore.read(applicationContext, missionId)?.optInt("source_count", 0) ?: 0) >= MAX_SOURCES) break
             rounds++
             val results = runCatching { search.search(variant, limit = 8) }.getOrDefault(emptyList())
             for (result in results) {
@@ -462,8 +462,6 @@ class NativeOvernightResearchWorker(
             val meridiem = match.groupValues[4].lowercase(Locale.US)
             val maxHour = if (meridiem.isBlank()) 23 else 12
             require(minute in 0..59 && hour in 0..maxHour && (meridiem.isBlank() || hour in 1..12)) {
-                "Invalid delivery time."
-            }
                 "Invalid delivery time."
             }
             if (meridiem.isNotBlank()) hour = hour % 12 + if (meridiem == "pm") 12 else 0
