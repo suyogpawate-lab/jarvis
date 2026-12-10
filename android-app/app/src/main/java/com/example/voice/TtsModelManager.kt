@@ -244,14 +244,16 @@ class TtsModelManager(context: Context) {
 
             TtsProvider.PHONON -> {
                 val voice = voiceHint.trim().lowercase(Locale.US).ifBlank { "edwin" }
-                val voiceId = PHONON_VOICE_IDS[voice] ?: error("Unsupported Phonon voice: $voice")
-                listOf(
+                val common = listOf(
                     AssetSpec("phonon/config.json", "$PHONON_MODEL_BASE/config.json", 100L, "Phonon model config"),
                     AssetSpec("phonon/tokenizer.json", "$PHONON_MODEL_BASE/tokenizer.json", 100L, "Phonon tokenizer"),
                     AssetSpec("phonon/default-voice.safetensors", "$PHONON_MODEL_BASE/default-voice.safetensors", 1_000L, "Phonon default voice"),
-                    AssetSpec("phonon/model.q8.gguf", "$PHONON_MODEL_BASE/model.q8.gguf", 50_000_000L, "Phonon 31M Q8 model"),
-                    AssetSpec("phonon/voices/$voice.safetensors", "$PHONON_VOICE_BASE/$voiceId.safetensors", 1_000L, "Phonon $voice voice")
+                    AssetSpec("phonon/model.q8.gguf", "$PHONON_MODEL_BASE/model.q8.gguf", 50_000_000L, "Phonon 31M Q8 model")
                 )
+                if (voice == "default") common else {
+                    val voiceId = PHONON_VOICE_IDS[voice] ?: error("Unsupported Phonon voice: $voice")
+                    common + AssetSpec("phonon/voices/$voice.safetensors", "$PHONON_VOICE_BASE/$voiceId.safetensors", 1_000L, "Phonon $voice voice")
+                }
             }
 
             TtsProvider.KITTEN -> listOf(
