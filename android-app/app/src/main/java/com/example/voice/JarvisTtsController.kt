@@ -2,6 +2,7 @@ package com.example.voice
 
 import android.content.Context
 import android.speech.tts.TextToSpeech
+import android.provider.Settings
 import android.speech.tts.UtteranceProgressListener
 import com.example.model.JarvisSettings
 import com.example.model.TtsProvider
@@ -40,12 +41,26 @@ class JarvisTtsController(
 
     private val localReadySignal = CompletableDeferred<Boolean>()
 
-    private val localTts: TextToSpeech = TextToSpeech(context.applicationContext) { status ->
-        localReady = (status == TextToSpeech.SUCCESS)
-        if (localReady) {
-            applyJarvisVoiceProfile()
+    private val localTts: TextToSpeech = run {
+        val appContext = context.applicationContext
+        val configuredEngine = Settings.Secure.getString(
+            appContext.contentResolver,
+            Settings.Secure.TTS_DEFAULT_SYNTH
+        )?.takeIf { it.isNotBlank() }
+        val listener = TextToSpeech.OnInitListener { status ->
+            localReady = (status == TextToSpeech.SUCCESS)
+            if (localReady) {
+                applyJarvisVoiceProfile()
+            }
+            if (!localReadySignal.isCompleted) localReadySignal.complete(localReady)
         }
-        if (!localReadySignal.isCompleted) localReadySignal.complete(localReady)
+        // Bind explicitly to Android's selected default TTS engine. The engine's own
+        // configured voice/language/rate remain untouched; JARVIS applies no voice profile.
+        if (configuredEngine != null) {
+            TextToSpeech(appContext, listener, configuredEngine)
+        } else {
+            TextToSpeech(appContext, listener)
+        }
     }
 
     suspend fun fetchEdgeVoiceCatalog(): List<EdgeVoiceOption> = edgeClient.fetchVoiceCatalog()
@@ -367,21 +382,16 @@ class JarvisTtsController(
         settings: JarvisSettings,
         onLog: (String, Boolean) -> Unit
     ) {
-        // If a non-Edge provider failed (e.g. Phonon worker unavailable), try Edge Neural first, then offline Android TTS
-        if (settings.ttsProvider != TtsProvider.EDGE_NEURAL) {
-            val voice = settings.edgeVoiceName.ifBlank { EdgeNeuralTtsClient.DEFAULT_VOICE }
-            onLog("Falling back to Edge Neural TTS ($voice)…", true)
-            val edgeRes = edgeClient.speak(
-                text = clean,
-                voiceName = voice,
-                pitch = edgePitch(settings.ttsPitch),
-                rate = edgeRate(settings.ttsSpeed),
-                onPlaybackStarted = { onSpeakingChanged(true, "edge:$voice") },
-                onPlaybackFinished = { onSpeakingChanged(false, "edge:$voice") }
-            )
-            if (edgeRes.isSuccess) return
+        // The setting is specifically "fallback to Android TTS". Never route a failed
+        // local engine through Edge: that silently changes providers and can hide Phonon errors.
+        if (settings.ttsProvider == TtsProvider.ANDROID_NEURAL) {
+            onSpeakingChanged(false, "tts-failed")
+            return
         }
-        speakLocal(clean, settings, onLog)
+        onLog("Falling back to the Android system TTS engine…", true)
+        if (!speakLocal(clean, settings, onLog)) {
+            onSpeakingChanged(false, "tts-failed")
+        }
     }
 
     private suspend fun speakLocal(text: String, settings: JarvisSettings, onLog: (String, Boolean) -> Unit): Boolean {
