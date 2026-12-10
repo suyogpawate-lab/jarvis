@@ -2,6 +2,7 @@ package com.example.voice
 
 import android.content.Context
 import android.media.MediaPlayer
+import android.media.PlaybackParams
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -49,6 +50,8 @@ internal class PhononNativeTtsEngine(
     suspend fun speak(
         text: String,
         voice: String,
+        speed: Float = 1.0f,
+        pitch: Float = 1.0f,
         onPlaybackStarted: () -> Unit,
         onPlaybackFinished: () -> Unit
     ): Result<Unit> = withContext(Dispatchers.IO) {
@@ -59,7 +62,7 @@ internal class PhononNativeTtsEngine(
                 val wav = synthesize(text, selected)
                 try {
                     onPlaybackStarted()
-                    playWav(wav)
+                    playWav(wav, speed, pitch)
                 } finally {
                     wav.delete()
                     onPlaybackFinished()
@@ -146,7 +149,7 @@ internal class PhononNativeTtsEngine(
         return destination
     }
 
-    private suspend fun playWav(file: File) = withContext(Dispatchers.Main.immediate) {
+    private suspend fun playWav(file: File, speed: Float, pitch: Float) = withContext(Dispatchers.Main.immediate) {
         suspendCancellableCoroutine<Unit> { continuation ->
             val media = MediaPlayer()
             player = media
@@ -168,6 +171,11 @@ internal class PhononNativeTtsEngine(
                     true
                 }
                 media.prepare()
+                if (android.os.Build.VERSION.SDK_INT >= 23) {
+                    media.playbackParams = PlaybackParams()
+                        .setSpeed(speed.coerceIn(0.6f, 1.6f))
+                        .setPitch(pitch.coerceIn(0.6f, 1.6f))
+                }
                 media.start()
                 continuation.invokeOnCancellation {
                     runCatching { media.stop() }
