@@ -91,7 +91,7 @@ class NativeScreenPerceptionEngine(
     private fun redactedSnapshot(snapshot: JSONObject): String {
         val safe = JSONObject(snapshot.toString())
         val elements = safe.optJSONArray("elements") ?: JSONArray()
-        val sensitive = Regex("""\\b(password|passcode|one[- ]time password|OTP|verification code|security code)\\b""", RegexOption.IGNORE_CASE)
+        val sensitive = Regex("""\b(password|passcode|one[- ]time password|OTP|verification code|security code)\b""", RegexOption.IGNORE_CASE)
         for (index in 0 until elements.length()) {
             val item = elements.optJSONObject(index) ?: continue
             val label = item.optString("text") + " " + item.optString("description")
