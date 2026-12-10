@@ -3,7 +3,6 @@ package com.example.voice
 import android.content.Context
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import android.speech.tts.Voice
 import com.example.model.JarvisSettings
 import com.example.model.TtsProvider
 import java.util.Locale
@@ -42,104 +41,67 @@ class JarvisTtsController(
 
     private val localReadySignal = CompletableDeferred<Boolean>()
 
-    @Volatile
-    private var preferredNativeVoiceName: String = ""
-
-    @Volatile
-    private var systemDefaultVoice: Voice? = null
-
     private val localTts: TextToSpeech = TextToSpeech(context.applicationContext) { status ->
         localReady = (status == TextToSpeech.SUCCESS)
         if (localReady) {
-            systemDefaultVoice = localTts.voice
             applyJarvisVoiceProfile()
         }
         if (!localReadySignal.isCompleted) localReadySignal.complete(localReady)
     }
 
-    fun setPreferredNativeVoice(voiceName: String) {
-        preferredNativeVoiceName = voiceName
-        if (localReady) {
-            applyJarvisVoiceProfile()
-        }
-    }
+    // Android system mode always follows the voice configured in Android Settings.
+    fun setPreferredNativeVoice(voiceName: String) = Unit
 
     suspend fun prewarmPiper(voiceId: String, onLog: (String, Boolean) -> Unit = { _, _ -> }) {
         if (!modelManager.isPackInstalled(TtsProvider.PIPER, voiceId)) return
-        val result = onnxEngine.prewarmPiper(voiceId)
-        result.onSuccess {
+        onnxEngine.prewarmPiper(voiceId).onSuccess {
             onLog("Piper VITS model and ONNX kernels are warmed for $voiceId.", false)
-        }.onFailure { error ->
-            onLog("Piper warm-up failed: ${error.message ?: error.javaClass.simpleName}", true)
-        }
+        }.onFailure { error -> onLog("Piper warm-up failed: ${error.message ?: error.javaClass.simpleName}", true) }
     }
 
     suspend fun prewarmKitten(voiceId: String, onLog: (String, Boolean) -> Unit = { _, _ -> }) {
         if (!modelManager.isPackInstalled(TtsProvider.KITTEN, voiceId)) return
         onnxEngine.prewarmKitten(voiceId).onSuccess {
             onLog("KittenTTS model, voice table, and first inference are warmed for $voiceId.", false)
-        }.onFailure { error ->
-            onLog("KittenTTS warm-up failed: ${error.message ?: error.javaClass.simpleName}", true)
+        }.onFailure { error -> onLog("KittenTTS warm-up failed: ${error.message ?: error.javaClass.simpleName}", true) }
+    }
+
+    suspend fun prewarmSelected(settings: JarvisSettings, onLog: (String, Boolean) -> Unit = { _, _ -> }) {
+        when (settings.ttsProvider) {
+            TtsProvider.KITTEN -> if (modelManager.isPackInstalled(TtsProvider.KITTEN, settings.kittenVoice)) prewarmKitten(settings.kittenVoice, onLog)
+            TtsProvider.KOKORO -> if (modelManager.isPackInstalled(TtsProvider.KOKORO, settings.kokoroVoice)) {
+                onnxEngine.prewarmKokoro(settings.kokoroVoice).onSuccess { onLog("Kokoro model, selected voice and inference kernels warmed in background.", false) }
+                    .onFailure { onLog("Kokoro warm-up failed: ${it.message ?: it.javaClass.simpleName}", true) }
+            }
+            TtsProvider.PIPER -> if (modelManager.isPackInstalled(TtsProvider.PIPER, settings.piperVoice)) prewarmPiper(settings.piperVoice, onLog)
+            TtsProvider.SHERPA, TtsProvider.SAY -> if (modelManager.isPackInstalled(TtsProvider.SHERPA, settings.sherpaVoice)) {
+                onnxEngine.prewarmSherpa(settings.sherpaVoice).onSuccess { onLog("Sherpa VITS model and selected voice warmed in background.", false) }
+                    .onFailure { onLog("Sherpa warm-up failed: ${it.message ?: it.javaClass.simpleName}", true) }
+            }
+            TtsProvider.ANDROID_NEURAL -> {
+                val ready = withTimeoutOrNull(8_000L) { localReadySignal.await() } == true
+                onLog(if (ready) "Android system TTS engine initialized in background." else "Android system TTS initialization is still pending.", !ready)
+            }
+            TtsProvider.EDGE_NEURAL -> onLog("Edge Neural TTS uses a remote synthesis session per utterance.", false)
+            TtsProvider.PHONON -> onLog("Phonon uses the configured shared Phonon service; model warm-up occurs on that service.", false)
         }
     }
 
-    fun getAvailableEnglishVoices(): List<NativeVoiceOption> {
-        if (!localReady) return emptyList()
-        return runCatching {
-            localTts.voices
-                ?.filter { it.locale.language.equals("en", ignoreCase = true) && !it.isNetworkConnectionRequired }
-                ?.sortedWith(
-                    compareByDescending<Voice> { it.locale.country.equals("GB", ignoreCase = true) }
-                        .thenByDescending { it.quality }
-                        .thenBy { it.name }
-                )
-                ?.take(12)
-                ?.map { v ->
-                    val region = v.locale.country.ifBlank { "EN" }
-                    val tag = if (v.quality >= Voice.QUALITY_HIGH) "HD" else "Std"
-                    NativeVoiceOption(
-                        name = v.name,
-                        label = "$region · ${v.name.substringAfterLast('-')} ($tag)"
-                    )
-                }
-                .orEmpty()
-        }.getOrDefault(emptyList())
-    }
+    fun getAvailableEnglishVoices(): List<NativeVoiceOption> = emptyList()
 
     private fun applyJarvisVoiceProfile() {
         runCatching {
-            // An empty preference deliberately means "use Android's configured default":
-            // do not force a locale, voice, pitch, or speech rate. TextToSpeech(context)
-            // already selects the system-default TTS engine and its configured voice.
-            if (preferredNativeVoiceName.isNotBlank()) {
-                localTts.voices
-                    ?.firstOrNull { it.name == preferredNativeVoiceName }
-                    ?.let { localTts.voice = it }
-            } else {
-                systemDefaultVoice?.let { localTts.voice = it }
-            }
-
+            // Do not assign TextToSpeech.voice, language, pitch or rate here.
+            // Android's configured engine and voice remain authoritative.
             localTts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) {
-                    onSpeakingChanged(true, "android-system")
-                }
-
-                override fun onDone(utteranceId: String?) {
-                    onSpeakingChanged(false, "android-system")
-                }
-
+                override fun onStart(utteranceId: String?) { onSpeakingChanged(true, "android-system") }
+                override fun onDone(utteranceId: String?) { onSpeakingChanged(false, "android-system") }
                 @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) {
-                    onSpeakingChanged(false, "android-system")
-                }
-
-                override fun onError(utteranceId: String?, errorCode: Int) {
-                    onSpeakingChanged(false, "android-system")
-                }
+                override fun onError(utteranceId: String?) { onSpeakingChanged(false, "android-system") }
+                override fun onError(utteranceId: String?, errorCode: Int) { onSpeakingChanged(false, "android-system") }
             })
         }
     }
-
     suspend fun speak(
         text: String,
         settings: JarvisSettings,
