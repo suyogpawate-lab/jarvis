@@ -2456,7 +2456,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         val pendingList = WhatsAppAutoReplyBus.pendingReplies.value
         if (pendingList.isEmpty()) return false
 
-        val lower = input.trim().lowercase(Locale.US)
         val latest = pendingList.first()
 
         // 1. Dismiss / ignore pending WhatsApp prompt
