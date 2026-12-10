@@ -164,6 +164,7 @@ class ControlAccessibilityService : AccessibilityService() {
                 .put("scrollable", node.isScrollable)
                 .put("selected", node.isSelected)
                 .put("checked", node.isChecked)
+                .put("password", node.isPassword)
                 .put("child_count", node.childCount)
         )
         for (i in 0 until node.childCount) {
