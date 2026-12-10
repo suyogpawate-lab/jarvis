@@ -708,7 +708,7 @@ fun EngineConfigScreen(
         item {
             SectionCard(
                 title = "JARVIS SYSTEM PROMPT",
-                subtitle = "Visible and editable at any time. Changes apply to subsequent native FastAgent tool calls.",
+                subtitle = "Visible and editable at any time. Saved changes apply to Groq, OmniRoute, discussions and native tool execution.",
                 accent = theme.accent,
                 edge = theme.edge,
                 trailing = {
@@ -1025,7 +1025,7 @@ fun EngineConfigScreen(
 
                     TtsProvider.PIPER -> {
                         VoicePresetStrip(
-                            title = "PIPER ENGLISH VOICE CATALOGUE (22.05kHz ON-DEVICE)",
+                            title = "PIPER TTS · FULL ENGLISH VOICE CATALOGUE (22.05kHz)",
                             presets = uiState.availablePiperVoices.ifEmpty { OnnxNeuralTtsEngine.PIPER_VOICES },
                             selectedId = uiState.settings.piperVoice,
                             accent = theme.accent,
