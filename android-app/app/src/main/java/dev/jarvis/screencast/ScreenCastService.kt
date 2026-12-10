@@ -16,7 +16,6 @@ import android.util.DisplayMetrics
 import android.util.Log
 import android.view.WindowManager
 import java.io.ByteArrayOutputStream
-import java.nio.ByteBuffer
 
 class ScreenCastService : Service() {
     companion object {
@@ -114,22 +113,23 @@ class ScreenCastService : Service() {
                 }
 
                 val sourceBuffer = plane.buffer.duplicate()
-                val packed = ByteBuffer.allocateDirect(image.width * image.height * 4)
+                val pixels = IntArray(image.width * image.height)
                 for (row in 0 until image.height) {
                     val rowStart = row * rowStride
                     for (column in 0 until image.width) {
                         val offset = rowStart + column * pixelStride
-                        packed.put(sourceBuffer.get(offset))
-                        packed.put(sourceBuffer.get(offset + 1))
-                        packed.put(sourceBuffer.get(offset + 2))
-                        packed.put(sourceBuffer.get(offset + 3))
+                        val red = sourceBuffer.get(offset).toInt() and 0xff
+                        val green = sourceBuffer.get(offset + 1).toInt() and 0xff
+                        val blue = sourceBuffer.get(offset + 2).toInt() and 0xff
+                        val alpha = sourceBuffer.get(offset + 3).toInt() and 0xff
+                        pixels[row * image.width + column] =
+                            (alpha shl 24) or (red shl 16) or (green shl 8) or blue
                     }
                 }
-                packed.flip()
 
                 val bitmap = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
                 try {
-                    bitmap.copyPixelsFromBuffer(packed)
+                    bitmap.setPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
                     val jpeg = ByteArrayOutputStream().use { bytes ->
                         check(bitmap.compress(Bitmap.CompressFormat.JPEG, 65, bytes)) {
                             "Android could not encode the screen frame as JPEG."
