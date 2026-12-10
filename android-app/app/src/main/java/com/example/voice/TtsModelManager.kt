@@ -139,7 +139,6 @@ class TtsModelManager(context: Context) {
                     result.add(VoicePresetOption(id, "$locale · $speaker ($quality)"))
                 }
                 result.distinctBy { it.id }.sortedBy { it.id }
-            }
         }.getOrElse { emptyList() }
     }
 
