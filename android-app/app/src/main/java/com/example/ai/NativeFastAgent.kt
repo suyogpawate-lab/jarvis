@@ -437,7 +437,7 @@ class NativeFastAgent {
         )
         add(
             "screen_view",
-            "Analyze the current locally shared screen using the bundled Mirage vision engine. Screen frames remain on-device.",
+            "Inspect the current screen. First call this tool to obtain the local Mirage description and the current redacted Accessibility element list with exact element_index and bounds. Screen frames remain on-device.",
             JSONObject().put("question", string("What to inspect on the current screen.")),
             listOf("question")
         )
@@ -454,7 +454,7 @@ class NativeFastAgent {
             .put("element_index", integer("Accessibility element index to click."))
         add(
             "screen_control",
-            "Control the Android screen through the enabled JARVIS Accessibility Service. Use only when explicitly requested.",
+            "Control the Android screen only when explicitly requested. First call screen_view and use only an element_index from its current Accessibility list for click_element. Never invent indices or coordinates, never chain actions, and never send, publish, purchase, pay, delete, or submit through this generic controller.",
             screenProps,
             listOf("action")
         )
