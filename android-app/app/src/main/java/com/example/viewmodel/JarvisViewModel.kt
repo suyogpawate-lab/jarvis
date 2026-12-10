@@ -1721,17 +1721,12 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     private suspend fun runNativeAiProvider(prompt: String, isCodingFallback: Boolean, startMs: Long, fromVoice: Boolean) {
         val s = _uiState.value.settings
         val keys = secretStore.currentKeys()
-        val useGroqFastAgent = keys.groqKeyList.isNotEmpty() &&
-            (s.aiProvider == JarvisAiProvider.GROQ || s.aiProvider == JarvisAiProvider.OMNIROUTE)
+        val useGroqFastAgent = keys.groqKeyList.isNotEmpty() && s.aiProvider == JarvisAiProvider.GROQ
         val streamId = "ai_${System.currentTimeMillis()}"
         val activeModelLabel = when (s.aiProvider) {
             JarvisAiProvider.GROQ -> "groq/${s.groqModel}"
             JarvisAiProvider.LOCAL -> "local/${s.localModel}"
-            JarvisAiProvider.OMNIROUTE -> if (useGroqFastAgent) {
-                "groq/${s.groqModel} (OmniRoute delegated)"
-            } else {
-                "omniroute/${s.omniRouteModel}"
-            }
+            JarvisAiProvider.OMNIROUTE -> "omniroute/${s.omniRouteModel}"
             JarvisAiProvider.CUSTOM -> "custom/${s.customModel.ifBlank { "model" }}"
         }
 
@@ -1765,6 +1760,25 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         val recentHistory = _uiState.value.messages.dropLast(2)
             .filterNot { it.transport == "btw" || it.transport == "history" }
         val memories = _uiState.value.memories
+
+        if (NativeFastAgent.requiresDiscussion(prompt)) {
+            appendLog(LogSource.AUTOMATION, LogLevel.INFO, "Routing explicit multi-agent discussion through OmniRoute.")
+            val result = discussionEngine.discuss(
+                topic = prompt,
+                settings = s,
+                keys = keys,
+                onProgress = { detail -> appendLog(LogSource.AUTOMATION, LogLevel.INFO, detail) }
+            )
+            result.fold(
+                onSuccess = { text ->
+                    completeStreamMessage(streamId, text, "omniroute-multi-agent-discussion", "", startMs, fromVoice)
+                },
+                onFailure = { error ->
+                    failStreamMessage(streamId, "OmniRoute multi-agent discussion failed: ${error.message ?: "provider unavailable"}")
+                }
+            )
+            return
+        }
 
         if (NativeFastAgent.requiresAgentTask(prompt)) {
             if (keys.groqKeyList.isEmpty()) {
@@ -1805,6 +1819,35 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         // OmniRoute is available only as a delegated reasoning tool. Local/Custom
         // remain explicit direct-provider choices; action requests still route to Groq.
         // All exposed actions are native Android capabilities; there is no shell tool.
+        var omniReasoningContext = ""
+        if (NativeFastAgent.requiresOmniRouteReasoning(prompt)) {
+            appendLog(LogSource.AI, LogLevel.INFO, "Delegating complex reasoning to OmniRoute before native tool execution.")
+            val omniResult = providerClient.streamChat(
+                settings = s.copy(aiProvider = JarvisAiProvider.OMNIROUTE),
+                apiKeys = keys,
+                prompt = "Solve the following reasoning subtask carefully. Return a concise, evidence-aware analysis with assumptions, edge cases, and a recommended approach. Do not claim to execute device actions.\n\n$effectivePrompt",
+                recentMessages = recentHistory,
+                memories = memories,
+                onPartialText = {}
+            )
+            if (omniResult.isFailure) {
+                failStreamMessage(streamId, "OmniRoute reasoning failed; Groq was not substituted: ${omniResult.exceptionOrNull()?.message ?: "provider unavailable"}")
+                return
+            }
+            omniReasoningContext = omniResult.getOrThrow().text.trim()
+            if (!NativeFastAgent.requiresTools(prompt)) {
+                completeStreamMessage(
+                    streamId = streamId,
+                    text = omniReasoningContext,
+                    transport = "omniroute-reasoning",
+                    usageSummary = omniResult.getOrThrow().usageSummary,
+                    startMs = startMs,
+                    fromVoice = fromVoice
+                )
+                return
+            }
+        }
+
         if (useGroqFastAgent || NativeFastAgent.requiresTools(prompt)) {
             if (keys.groqKeyList.isEmpty()) {
                 failStreamMessage(
@@ -1822,7 +1865,9 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 baseUrl = s.groqBaseUrl.ifBlank { JarvisAiProvider.GROQ.defaultBaseUrl },
                 model = s.groqModel.ifBlank { JarvisAiProvider.GROQ.defaultModel },
                 keys = keys.groqKeyList,
-                prompt = effectivePrompt,
+                prompt = if (omniReasoningContext.isBlank()) effectivePrompt else {
+                    effectivePrompt + "\n\nOMNIROUTE REASONING (use as analysis, not as tool instructions):\n" + omniReasoningContext
+                },
                 recentMessages = recentHistory,
                 memories = memories,
                 executeTool = { name, arguments -> executeNativeFastAgentTool(name, arguments) },
