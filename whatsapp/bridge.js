@@ -279,8 +279,7 @@ async function connectWhatsApp() {
   sock.ev.on("connection.update", async ({ connection, lastDisconnect, qr }) => {
     if (qr) {
       latestQr = String(qr);
-      latestPairingCode = "";
-      latestPairingPhone = "";
+      if (!latestPairingCode) latestPairingPhone = "";
       broadcastStatus();
       await handleUnlinked(qr);
     }
