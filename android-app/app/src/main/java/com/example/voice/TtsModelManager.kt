@@ -33,6 +33,7 @@ class TtsModelManager(context: Context) {
 
     private val rootDir: File = File(context.filesDir, "jarvis_tts_models").apply { mkdirs() }
     @Volatile private var cachedKokoroV11VoiceIds: Set<String>? = null
+    @Volatile private var cachedPhononVoiceIds: Map<String, String>? = null
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
@@ -131,6 +132,74 @@ class TtsModelManager(context: Context) {
                 result.distinctBy { it.id }.sortedBy { it.id }
             }
         }.getOrElse { emptyList() }
+    }
+
+    suspend fun fetchPhononVoiceCatalog(): List<VoicePresetOption> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cacheFile = safeChild("shared/phonon-voices.jsonl")
+            val raw = if (cacheFile.isFile && cacheFile.length() > 1_000L) {
+                cacheFile.readText(Charsets.UTF_8)
+            } else {
+                val url = "https://huggingface.co/gradium/phonon-voices/resolve/main/voices.jsonl"
+                val request = Request.Builder().url(url).header("User-Agent", "JARVIS-Android-TTS/1.0").get().build()
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) error("Phonon voice catalogue HTTP ${response.code}")
+                    response.body?.string().orEmpty().also { body ->
+                        require(body.isNotBlank()) { "Phonon voice catalogue response was empty." }
+                        cacheFile.parentFile?.mkdirs()
+                        cacheFile.writeText(body, Charsets.UTF_8)
+                    }
+                }
+            }
+            val parsed = parsePhononVoiceCatalog(raw)
+            cachedPhononVoiceIds = parsed.second
+            parsed.first
+        }.getOrElse { emptyList() }
+    }
+
+    fun isKnownPhononVoice(voice: String): Boolean {
+        val key = voice.trim().lowercase(Locale.US)
+        return key == "default" || key in PHONON_VOICE_IDS || key in phononVoiceMap()
+    }
+
+    private fun phononVoiceMap(): Map<String, String> {
+        cachedPhononVoiceIds?.let { return it }
+        return synchronized(this) {
+            cachedPhononVoiceIds ?: runCatching {
+                val file = safeChild("shared/phonon-voices.jsonl")
+                if (file.isFile && file.length() > 1_000L) parsePhononVoiceCatalog(file.readText(Charsets.UTF_8)).second
+                else emptyMap()
+            }.getOrDefault(emptyMap()).also { cachedPhononVoiceIds = it }
+        }
+    }
+
+    private fun parsePhononVoiceCatalog(raw: String): Pair<List<VoicePresetOption>, Map<String, String>> {
+        val ids = linkedMapOf<String, String>()
+        val options = mutableListOf<VoicePresetOption>()
+        raw.lineSequence().forEach { line ->
+            val entry = runCatching { JSONObject(line) }.getOrNull() ?: return@forEach
+            val voiceId = entry.optString("voice_id").ifBlank {
+                entry.optString("id").ifBlank {
+                    entry.optString("file").substringAfterLast('/').substringBeforeLast('.')
+                }
+            }.trim()
+            if (voiceId.isBlank()) return@forEach
+            val language = entry.optString("language").trim().lowercase(Locale.US)
+            val locale = entry.optString("locale").trim().lowercase(Locale.US)
+            val isEnglish = language.startsWith("en") || locale.startsWith("en")
+            if (!isEnglish) return@forEach
+
+            val name = entry.optString("name").ifBlank { voiceId }
+            val legacyKey = PHONON_VOICE_IDS.entries.firstOrNull { it.value == voiceId }?.key
+            val key = legacyKey ?: "phonon_" + voiceId.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "_")
+            ids[key] = voiceId
+            val localeLabel = entry.optString("locale").ifBlank { "English" }
+            options.add(VoicePresetOption(key, "$name · $localeLabel"))
+        }
+        val all = (listOf(VoicePresetOption("default", "Default (bundled)")) + options)
+            .distinctBy { it.id }
+            .sortedWith(compareBy<VoicePresetOption> { it.id != "default" }.thenBy { it.label })
+        return all to ids
     }
 
     /**
@@ -307,7 +376,8 @@ class TtsModelManager(context: Context) {
                     AssetSpec("phonon/model.q8.gguf", "$PHONON_MODEL_BASE/model.q8.gguf", 50_000_000L, "Phonon 31M Q8 model")
                 )
                 if (voice == "default") common else {
-                    val voiceId = PHONON_VOICE_IDS[voice] ?: error("Unsupported Phonon voice: $voice")
+                    val voiceId = PHONON_VOICE_IDS[voice] ?: phononVoiceMap()[voice]
+                        ?: error("Unsupported Phonon voice: $voice")
                     common + AssetSpec("phonon/voices/$voice.safetensors", "$PHONON_VOICE_BASE/$voiceId.safetensors", 1_000L, "Phonon $voice voice")
                 }
             }
