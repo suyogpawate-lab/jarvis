@@ -280,6 +280,7 @@ async function connectWhatsApp() {
     if (qr) {
       latestQr = String(qr);
       latestPairingCode = "";
+      latestPairingPhone = "";
       broadcastStatus();
       await handleUnlinked(qr);
     }
