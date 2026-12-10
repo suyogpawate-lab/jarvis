@@ -1027,7 +1027,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             finishVoiceTurn(if (fromVoice) "Conversation cleared." else null, fromVoice = fromVoice)
             return
         }
-        val historyMatch = Regex("""^/history(?:\\s+(\\d+))?$""", RegexOption.IGNORE_CASE).matchEntire(processed)
+        val historyMatch = Regex("""^/history(?:\s+(\d+))?$""", RegexOption.IGNORE_CASE).matchEntire(processed)
         if (historyMatch != null) {
             val limit = historyMatch.groupValues.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 30) ?: 12
             val recent = _uiState.value.messages
@@ -1036,7 +1036,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             val reply = if (recent.isEmpty()) {
                 "There is no saved conversation history yet."
             } else {
-                recent.joinToString("\\n") { item ->
+                recent.joinToString("\n") { item ->
                     val speaker = if (item.role == "user") "YOU" else if (item.role == "assistant") "JARVIS" else "SYSTEM"
                     "$speaker: ${item.text.take(500)}"
                 }
