@@ -27,19 +27,19 @@ class NativeScreenPerceptionEngine(
 ) {
     companion object {
         private val ACTION_RE = Regex(
-            """^(?:(?:please|jarvis[, ]+)*)?(?:tap|click|press|select|open|choose|scroll|swipe|type|enter)\\b|^(?:go back|go home|open notifications|show recents)\\b""",
+            """^(?:(?:please|jarvis[, ]+)*)?(?:tap|click|press|select|open|choose|scroll|swipe|type|enter)\b|^(?:go back|go home|open notifications|show recents)\b""",
             RegexOption.IGNORE_CASE
         )
         private val SCREEN_CONTEXT_RE = Regex(
-            """\\b(?:on\\s+(?:my\\s+|the\\s+)?screen|(?:my|this|current)\\s+screen|screen\\s+(?:shows?|contents?|right now|currently)|current\\s+display|visible\\s+(?:page|screen)|currently\\s+open|current\\s+page|this\\s+page|this\\s+app|that\\s+app|what am i looking at|what is in front of me|notification shade|quick settings|what(?:'|’)s on (?:my )?screen|what is on (?:my )?screen)\\b""",
+            """\b(?:on\s+(?:my\s+|the\s+)?screen|(?:my|this|current)\s+screen|screen\s+(?:shows?|contents?|right now|currently)|current\s+display|visible\s+(?:page|screen)|currently\s+open|current\s+page|this\s+page|this\s+app|that\s+app|what am i looking at|what is in front of me|notification shade|quick settings|what(?:'|’)s on (?:my )?screen|what is on (?:my )?screen)\b""",
             RegexOption.IGNORE_CASE
         )
         private val HIGH_IMPACT_RE = Regex(
-            """\\b(send|post|publish|submit|purchase|buy|pay|transfer|delete|remove|confirm order|place order|share|invite|block|unfollow)\\b""",
+            """\b(send|post|publish|submit|purchase|buy|pay|transfer|delete|remove|confirm order|place order|share|invite|block|unfollow)\b""",
             RegexOption.IGNORE_CASE
         )
         private val DIRECT_HIGH_IMPACT_RE = Regex(
-            """^(?:please\\s+)?(?:send|post|publish|submit|purchase|buy|pay|transfer|delete|remove|share|invite)\\b|\\b(?:tap|click|press)\\s+(?:the\\s+)?(?:send|post|publish|submit|buy|pay|delete|remove)\\b""",
+            """^(?:please\s+)?(?:send|post|publish|submit|purchase|buy|pay|transfer|delete|remove|share|invite)\b|\b(?:tap|click|press)\s+(?:the\s+)?(?:send|post|publish|submit|buy|pay|delete|remove)\b""",
             RegexOption.IGNORE_CASE
         )
     }
@@ -180,7 +180,7 @@ class NativeScreenPerceptionEngine(
                 val supplied = extractUserText(request) ?: return null
                 val value = plan.opt("text")
                 if (value !is String || value != supplied || value.length !in 1..500) return null
-                if (Regex("""\\b(password|passcode|one[- ]time password|OTP|verification code)\\b""", RegexOption.IGNORE_CASE).containsMatchIn(request)) return null
+                if (Regex("""\b(password|passcode|one[- ]time password|OTP|verification code)\b""", RegexOption.IGNORE_CASE).containsMatchIn(request)) return null
                 val focusedEditable = (0 until elements.length()).any { index ->
                     val item = elements.optJSONObject(index)
                     item?.optBoolean("focused", false) == true && item.optBoolean("editable", false)
@@ -193,10 +193,10 @@ class NativeScreenPerceptionEngine(
     }
 
     private fun extractUserText(request: String): String? {
-        val quoted = Regex(""""([^""]{1,500})"""").find(request)?.groupValues?.get(1)
+        val quoted = Regex("""["]([^"]{1,500})["]""").find(request)?.groupValues?.get(1)
             ?: Regex("""'([^']{1,500})'""").find(request)?.groupValues?.get(1)
         if (!quoted.isNullOrBlank()) return quoted
-        val direct = Regex("""^(?:please\\s+)?(?:type|enter)\\s+(.+)$""", RegexOption.IGNORE_CASE)
+        val direct = Regex("""^(?:please\s+)?(?:type|enter)\s+(.+)$""", RegexOption.IGNORE_CASE)
             .matchEntire(request.trim())?.groupValues?.get(1)?.trim()
         return direct?.takeIf { it.isNotBlank() && it.length <= 500 }
     }
@@ -239,7 +239,7 @@ class NativeScreenPerceptionEngine(
     }
 
     private fun parsePlan(raw: String): JSONObject? {
-        val value = raw.trim().replace(Regex("""^\\s*```(?:json)?\\s*|\\s*```\\s*$""", RegexOption.IGNORE_CASE), "")
+        val value = raw.trim().replace(Regex("""^\s*```(?:json)?\s*|\s*```\s*$""", RegexOption.IGNORE_CASE), "")
         return runCatching { JSONObject(value) }.getOrNull()
     }
 
