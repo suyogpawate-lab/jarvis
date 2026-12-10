@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: jarvis-android-source-artifact-v1.6
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build-and-publish:
