@@ -94,12 +94,23 @@ class TtsModelManager(context: Context) {
 
     suspend fun fetchPiperVoiceCatalog(): List<VoicePresetOption> = withContext(Dispatchers.IO) {
         runCatching {
-            val url = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/voices.json"
-            val request = Request.Builder().url(url).header("User-Agent", "JARVIS-Android-TTS/1.0").get().build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) error("Piper voice catalogue HTTP ${response.code}")
-                val catalog = JSONObject(response.body?.string().orEmpty())
-                val result = mutableListOf<VoicePresetOption>()
+            val cacheFile = safeChild("piper/voices.json")
+            val catalogText = if (cacheFile.isFile && cacheFile.length() > 1_000L) {
+                cacheFile.readText(Charsets.UTF_8)
+            } else {
+                val url = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/voices.json"
+                val request = Request.Builder().url(url).header("User-Agent", "JARVIS-Android-TTS/1.0").get().build()
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) error("Piper voice catalogue HTTP ${response.code}")
+                    response.body?.string().orEmpty().also { raw ->
+                        require(raw.isNotBlank()) { "Piper voice catalogue response was empty." }
+                        cacheFile.parentFile?.mkdirs()
+                        cacheFile.writeText(raw, Charsets.UTF_8)
+                    }
+                }
+            }
+            val catalog = JSONObject(catalogText)
+            val result = mutableListOf<VoicePresetOption>()
                 val keys = catalog.keys()
                 while (keys.hasNext()) {
                     val id = keys.next()
@@ -120,6 +131,51 @@ class TtsModelManager(context: Context) {
                 result.distinctBy { it.id }.sortedBy { it.id }
             }
         }.getOrElse { emptyList() }
+    }
+
+    /**
+     * Downloads only the voice-index archives needed to enumerate every selectable voice.
+     * The full acoustic models remain opt-in and are downloaded only for the chosen provider.
+     */
+    suspend fun ensureVoiceCatalogAssets() = withContext(Dispatchers.IO) {
+        val catalogAssets = listOf(
+            AssetSpec(
+                relativePath = "kitten/voices_en.npz",
+                url = "$KITTEN_HF_BASE/voices_en.npz",
+                minBytes = 100_000L,
+                label = "KittenTTS Pico voice index"
+            ),
+            AssetSpec(
+                relativePath = "kokoro/voices-v1.0.bin",
+                url = "$KOKORO_RELEASE_BASE/voices-v1.0.bin",
+                minBytes = 10_000_000L,
+                label = "Kokoro v1.0 voice index"
+            ),
+            AssetSpec(
+                relativePath = "kokoro/voices-v1.1-zh.bin",
+                url = "$KOKORO_RELEASE_BASE/voices-v1.1-zh.bin",
+                minBytes = 25_000_000L,
+                label = "Kokoro v1.1 voice index"
+            )
+        )
+        catalogAssets.forEach { spec ->
+            val destination = safeChild(spec.relativePath)
+            if (destination.isFile && destination.length() >= spec.minBytes) return@forEach
+            destination.parentFile?.mkdirs()
+            val temporary = File(destination.parentFile, destination.name + ".part")
+            try {
+                downloadFile(spec.url, temporary) { _, _ -> }
+                require(temporary.length() >= spec.minBytes) {
+                    "Downloaded ${spec.label} was incomplete (${temporary.length()} bytes)."
+                }
+                if (destination.exists()) destination.delete()
+                if (!temporary.renameTo(destination)) {
+                    temporary.copyTo(destination, overwrite = true)
+                }
+            } finally {
+                if (temporary.exists()) temporary.delete()
+            }
+        }
     }
 
     fun isPackInstalled(provider: TtsProvider, voiceHint: String = ""): Boolean {
