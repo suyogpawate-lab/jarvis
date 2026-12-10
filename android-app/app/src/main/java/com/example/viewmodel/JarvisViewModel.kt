@@ -1026,6 +1026,18 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         // CLI-compatible conversation controls. These run before the turn is
         // appended, so /clear and /newchat cannot accidentally retain themselves.
         val lowerCommand = processed.lowercase(Locale.US)
+        if (lowerCommand.startsWith("/exec") || lowerCommand.startsWith("/bg")) {
+            val reply = "Shell execution is not available in the standalone Android app. It has no Termux or Python runtime; I can explain or prepare a command, but cannot run it."
+            appendAssistantReply(reply, "native:unsupported-shell", 0L)
+            finishVoiceTurn(if (fromVoice) reply else null, fromVoice = fromVoice)
+            return
+        }
+        if (lowerCommand.startsWith("/resume")) {
+            val reply = "CLI agent and research session IDs are not resumable in this standalone Android app yet."
+            appendAssistantReply(reply, "native:unsupported-resume", 0L)
+            finishVoiceTurn(if (fromVoice) reply else null, fromVoice = fromVoice)
+            return
+        }
         if (lowerCommand == "/clear" || lowerCommand == "/newchat") {
             clearChatHistory()
             finishVoiceTurn(if (fromVoice) "Conversation cleared." else null, fromVoice = fromVoice)
