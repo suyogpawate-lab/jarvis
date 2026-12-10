@@ -705,7 +705,7 @@ fun EngineConfigScreen(
 
             SectionCard(
                 title = "ALL JARVIS VOICE ENGINES (NO TERMUX)",
-                subtitle = "Edge, KittenTTS 2 Pico, Kokoro-82M, Sherpa, Piper, ZIP-Say, Phonon & Offline Android running natively on-device",
+                subtitle = "Edge, Piper, KittenTTS Pico, Kokoro, Phonon and Android System TTS",
                 accent = theme.accent,
                 edge = theme.edge,
                 trailing = {
@@ -769,7 +769,7 @@ fun EngineConfigScreen(
                     }
                 }
 
-                TtsProvider.entries.forEach { provider ->
+                TtsProvider.entries.filterNot { it == TtsProvider.SHERPA || it == TtsProvider.SAY }.forEach { provider ->
                     val selected = activeTts == provider
                     val packStatus = uiState.ttsPackStatuses[provider]
                     val badgeText: String
@@ -951,23 +951,6 @@ fun EngineConfigScreen(
                             edge = theme.edge,
                             tagPrefix = "kokoro_voice",
                             onSelect = onSelectKokoroVoice
-                        )
-                    }
-
-                    TtsProvider.SHERPA, TtsProvider.SAY -> {
-                        VoicePresetStrip(
-                            title = if (activeTts == TtsProvider.SAY) {
-                                "ZIP-SAY CHUNKED VOICE (50w → 15w STREAMING)"
-                            } else {
-                                "SHERPA DUAL-VOICE VITS (UK ALAN / US BRYCE)"
-                            },
-                            presets = OnnxNeuralTtsEngine.SHERPA_VOICES,
-                            selectedId = uiState.settings.sherpaVoice,
-                            accent = theme.accent,
-                            onAccent = theme.onAccent,
-                            edge = theme.edge,
-                            tagPrefix = "sherpa_voice",
-                            onSelect = onSelectSherpaVoice
                         )
                     }
 
