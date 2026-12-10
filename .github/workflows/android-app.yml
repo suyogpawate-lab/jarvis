@@ -1,4 +1,4 @@
-name: Build and publish JARVIS Android APK (com.jarvis v1.3)
+name: Build JARVIS Android source artifact (com.jarvis v1.3)
 
 on:
   push:
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: jarvis-android-apk-release
@@ -86,27 +86,6 @@ jobs:
           grep -F "targetSdkVersion:'35'" "$GITHUB_WORKSPACE/apk-badging.txt"
           cp "$APK" "$GITHUB_WORKSPACE/JARVIS.apk"
           sha256sum "$GITHUB_WORKSPACE/JARVIS.apk"
-
-      - name: Publish latest source build
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          SOURCE_SHA="$(git rev-parse HEAD)"
-          LATEST_SOURCE_SHA="$(git ls-remote origin refs/heads/archive/android-app-source-2026-12-08 | awk '{print $1}')"
-          if [[ -z "$LATEST_SOURCE_SHA" || "$SOURCE_SHA" != "$LATEST_SOURCE_SHA" ]]; then
-            echo "Skipping stale APK publish for $SOURCE_SHA; latest source is $LATEST_SOURCE_SHA"
-            exit 0
-          fi
-          if ! gh release view android-latest --repo suyogpawate-lab/jarvis >/dev/null 2>&1; then
-            gh release create android-latest \
-              --repo suyogpawate-lab/jarvis \
-              --target main \
-              --title "JARVIS Android APK" \
-              --notes "Standalone ARM64 Android APK for Android 10+. Source branch: archive/android-app-source-2026-12-08."
-          fi
-          gh release upload android-latest "$GITHUB_WORKSPACE/JARVIS.apk" --repo suyogpawate-lab/jarvis --clobber
-          echo "Direct download: https://github.com/suyogpawate-lab/jarvis/releases/download/android-latest/JARVIS.apk"
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
