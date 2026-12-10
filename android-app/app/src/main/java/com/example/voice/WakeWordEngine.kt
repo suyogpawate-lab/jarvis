@@ -8,6 +8,7 @@ import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import com.openwakeword.OpenWakeWord
 import java.util.Locale
 import kotlin.math.ceil
 
@@ -52,6 +53,8 @@ class WakeWordEngine(
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
+    @Volatile private var openWakeWord: OpenWakeWord? = null
+    @Volatile private var wakeDetectorGeneration = 0L
 
     @Volatile
     private var wakeStandbyEnabled = false
@@ -167,19 +170,22 @@ class WakeWordEngine(
      * Enables continuous "Hey Jarvis" wake-word standby listening.
      */
     fun startWakeStandby(wakePhrase: String = "jarvis") {
-        wakeWord = wakePhrase.trim().ifEmpty { "jarvis" }.lowercase(Locale.US)
+        wakeWord = "jarvis"
         if (!isAvailable()) {
-            onLog("Native wake-word unavailable: Android SpeechRecognizer service missing.")
+            onLog("OpenWakeWord standby unavailable: Android speech recognition service is required for command capture.")
             return
+        }
+        if (wakePhrase.trim().isNotEmpty() && !wakePhrase.trim().equals("jarvis", ignoreCase = true)) {
+            onLog("This build uses the OpenWakeWord Hey Jarvis model; the custom wake phrase setting is ignored.")
         }
         wakeStandbyEnabled = true
         consecutiveErrors = 0
-        onLog("Wake-word standby active (say \"Hey $wakeWord\" to start convo · 15s idle timeout)")
+        onLog("OpenWakeWord standby active (say \"Hey Jarvis\" to start a conversation · 15s idle timeout)")
         mainHandler.post {
             if (!isInConversation()) {
                 mode = VoiceSessionMode.WAKEWORD_STANDBY
                 emitState(VoiceSessionMode.WAKEWORD_STANDBY, 0)
-                beginCycle(recreateRecognizer = true)
+                startOpenWakeWord()
             }
         }
     }
@@ -197,6 +203,8 @@ class WakeWordEngine(
         val windowMs = durationMs.coerceIn(5_000L, 30_000L)
         consecutiveErrors = 0
         mainHandler.post {
+            stopOpenWakeWord()
+            destroyRecognizer()
             mode = VoiceSessionMode.CONVO_TIMEOUT_WINDOW
             timeoutDeadlineMs = System.currentTimeMillis() + windowMs
             mainHandler.removeCallbacks(timeoutTickRunnable)
@@ -219,6 +227,7 @@ class WakeWordEngine(
         mainHandler.removeCallbacks(timeoutTickRunnable)
         mode = VoiceSessionMode.CONVO_ASSISTANT_BUSY
         mainHandler.post {
+            stopOpenWakeWord()
             destroyRecognizer()
             emitState(VoiceSessionMode.CONVO_ASSISTANT_BUSY, 0)
             onRmsLevel(0f)
@@ -236,6 +245,7 @@ class WakeWordEngine(
         mainHandler.removeCallbacks(watchdogRunnable)
         mainHandler.removeCallbacks(timeoutTickRunnable)
         mainHandler.post {
+            stopOpenWakeWord()
             destroyRecognizer()
             onRmsLevel(0f)
         }
@@ -273,6 +283,7 @@ class WakeWordEngine(
         mainHandler.removeCallbacks(watchdogRunnable)
         mainHandler.removeCallbacks(timeoutTickRunnable)
         mainHandler.post {
+            stopOpenWakeWord(release = true)
             destroyRecognizer()
             emitState(VoiceSessionMode.OFF, 0)
             onRmsLevel(0f)
@@ -307,9 +318,10 @@ class WakeWordEngine(
                 )
                 onConversationEnded(byVoiceExit)
             }
-            scheduleRestart(350L, recreate = false)
+            startOpenWakeWord()
         } else {
             mode = VoiceSessionMode.OFF
+            stopOpenWakeWord(release = true)
             destroyRecognizer()
             emitState(VoiceSessionMode.OFF, 0)
             if (wasInConvo && !silent) {
@@ -322,8 +334,64 @@ class WakeWordEngine(
         }
     }
 
+    private fun startOpenWakeWord() {
+        if (!wakeStandbyEnabled || mode != VoiceSessionMode.WAKEWORD_STANDBY) return
+        mainHandler.removeCallbacks(restartRunnable)
+        mainHandler.removeCallbacks(recreateAndRestartRunnable)
+        mainHandler.removeCallbacks(partialWakeTriggerRunnable)
+        mainHandler.removeCallbacks(watchdogRunnable)
+        destroyRecognizer()
+
+        val detector = openWakeWord ?: runCatching {
+            OpenWakeWord.Builder(context)
+                .setModel(OpenWakeWord.BuiltInModel.HEY_JARVIS)
+                .setThreshold(0.52f)
+                .setDebounceMs(2_000L)
+                .build()
+        }.onFailure { error ->
+            onLog("Could not initialize OpenWakeWord: ${error.message ?: error.javaClass.simpleName}")
+        }.getOrNull() ?: return
+
+        openWakeWord = detector
+        val generation = ++wakeDetectorGeneration
+        runCatching {
+            detector.start { score ->
+                if (generation != wakeDetectorGeneration ||
+                    !wakeStandbyEnabled ||
+                    mode != VoiceSessionMode.WAKEWORD_STANDBY
+                ) return@start
+
+                wakeDetectorGeneration++
+                runCatching { detector.stop() }
+                onLog("OpenWakeWord detected Hey Jarvis (confidence ${"%.2f".format(Locale.US, score)}).")
+                onRmsLevel(0f)
+                onPartialText("")
+                mode = VoiceSessionMode.CONVO_ASSISTANT_BUSY
+                emitState(VoiceSessionMode.CONVO_ASSISTANT_BUSY, 0)
+                onWakeDetected(null)
+            }
+            onLog("OpenWakeWord listener started; waiting for Hey Jarvis.")
+        }.onFailure { error ->
+            onLog("OpenWakeWord could not start: ${error.message ?: error.javaClass.simpleName}")
+        }
+    }
+
+    private fun stopOpenWakeWord(release: Boolean = false) {
+        wakeDetectorGeneration++
+        val detector = openWakeWord ?: return
+        runCatching { detector.stop() }
+        if (release) {
+            runCatching { detector.release() }
+            if (openWakeWord === detector) openWakeWord = null
+        }
+    }
+
     private fun beginCycle(recreateRecognizer: Boolean) {
         if (!isMicListeningMode()) return
+        if (mode == VoiceSessionMode.WAKEWORD_STANDBY) {
+            startOpenWakeWord()
+            return
+        }
         val gen = ++cycleGeneration
         lastPartialText = ""
         lastPartialHypotheses = emptyList()
@@ -569,7 +637,7 @@ class WakeWordEngine(
                 }
             }
             VoiceSessionMode.WAKEWORD_STANDBY -> {
-                scheduleRestart(220L, recreate = false)
+                startOpenWakeWord()
             }
             else -> Unit
         }
