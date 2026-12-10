@@ -23,6 +23,7 @@ import com.example.voice.TtsModelManager
 import com.example.voice.VoiceSessionMode
 import com.example.voice.WakeWordEngine
 import com.example.voice.WakeWordFilter
+import com.example.whatsapp.PendingGroupSend
 import com.example.whatsapp.WhatsAppOutgoingDispatcher
 import com.example.whatsapp.WhatsAppOutgoingResult
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,6 +70,7 @@ class JarvisAssistantViewModel(application: Application) : AndroidViewModel(appl
     private val connectorsEngine = AppConnectorsEngine(secretStore)
     private val ttsModelManager = TtsModelManager(application)
     private val whatsAppOutgoing = WhatsAppOutgoingDispatcher(application, secretStore)
+    private var pendingOutgoingGroupSend: PendingGroupSend? = null
 
     private val _uiState = MutableStateFlow(GlobalAssistantUiState())
     val uiState: StateFlow<GlobalAssistantUiState> = _uiState.asStateFlow()
@@ -286,6 +288,23 @@ class JarvisAssistantViewModel(application: Application) : AndroidViewModel(appl
             val startMs = System.currentTimeMillis()
             val activeSettings = settingsRepo.settingsFlow.first()
 
+            val pendingGroup = pendingOutgoingGroupSend
+            if (pendingGroup != null) {
+                when (processed.trim().lowercase(Locale.US)) {
+                    "yes", "yeah", "yep", "confirm", "send", "send it", "approve" -> {
+                        pendingOutgoingGroupSend = null
+                        val result = whatsAppOutgoing.confirmGroupSend(pendingGroup)
+                        completeTurn(result.reply, "whatsapp:group-send", startMs, fromVoice, activeSettings)
+                        return@launch
+                    }
+                    "no", "nope", "cancel", "don't send", "do not send", "stop" -> {
+                        pendingOutgoingGroupSend = null
+                        completeTurn("Cancelled. Nothing was sent to ${pendingGroup.displayName}.", "whatsapp:group-send", startMs, fromVoice, activeSettings)
+                        return@launch
+                    }
+                }
+            }
+
             // 0. Natural permanent memory commands + passive durable fact capture
             val explicitRemember = UserMemoryExtractor.extractExplicitNaturalRemember(processed)
             if (explicitRemember != null) {
@@ -303,6 +322,17 @@ class JarvisAssistantViewModel(application: Application) : AndroidViewModel(appl
             when (val waOut = whatsAppOutgoing.tryHandleOutgoingCommand(processed, memoriesNow)) {
                 is WhatsAppOutgoingResult.Handled -> {
                     completeTurn(waOut.reply, "whatsapp:send", startMs, fromVoice, activeSettings)
+                    return@launch
+                }
+                is WhatsAppOutgoingResult.ConfirmationRequired -> {
+                    pendingOutgoingGroupSend = waOut.pending
+                    completeTurn(
+                        "I found the WhatsApp group \"${waOut.pending.displayName}\". I have not sent anything. Send this exact message? \"${waOut.pending.message}\" Reply YES to send or NO to cancel.",
+                        "whatsapp:confirmation",
+                        startMs,
+                        fromVoice,
+                        activeSettings
+                    )
                     return@launch
                 }
                 WhatsAppOutgoingResult.NotMatched -> Unit
