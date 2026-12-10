@@ -48,10 +48,9 @@ class NativeFastAgent {
     companion object {
         fun requiresAgentTask(prompt: String): Boolean =
             Regex(
-                """\b(multi-step workflow|end-to-end workflow|plan and execute|execute the (whole|entire) (task|workflow)|carry out the following steps|do all the steps|complete the full workflow|complete the whole (task|workflow)|do the entire (task|workflow))\b""",
+                """\b(multi-step workflow|end-to-end workflow|plan and execute|execute the (whole|entire) (task|workflow|project|app)|carry out the following steps|do all the steps|complete the full workflow|complete the whole (task|workflow|project|app|feature)|finish the whole (task|workflow|project|app)|build the complete (app|project|feature)|do the entire (task|workflow|project|app))\b""",
                 RegexOption.IGNORE_CASE
             ).containsMatchIn(prompt)
-
         fun requiresDiscussion(prompt: String): Boolean =
             Regex("""\b(multi[- ]agent|agent discussion|discuss with agents|panel of experts|debate this)\b""", RegexOption.IGNORE_CASE)
                 .containsMatchIn(prompt)
