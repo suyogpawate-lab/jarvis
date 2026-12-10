@@ -6,7 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.TimeUnit
@@ -92,34 +92,35 @@ class TtsModelManager(context: Context) {
 
     suspend fun fetchPiperVoiceCatalog(): List<VoicePresetOption> = withContext(Dispatchers.IO) {
         runCatching {
-            val result = linkedMapOf<String, VoicePresetOption>()
-            var nextUrl: String? = "https://huggingface.co/api/models/rhasspy/piper-voices/tree/v1.0.0/en?recursive=true&expand=false&limit=1000"
-            var pages = 0
-            while (!nextUrl.isNullOrBlank() && pages++ < 20) {
-                val url = nextUrl!!
-                require(url.startsWith("https://huggingface.co/")) { "Unexpected Piper catalogue URL." }
-                val request = Request.Builder().url(url).header("User-Agent", "JARVIS-Android-TTS/1.0").get().build()
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) error("Piper voice catalogue HTTP ${response.code}")
-                    val entries = JSONArray(response.body?.string().orEmpty())
-                    for (i in 0 until entries.length()) {
-                        val item = entries.optJSONObject(i) ?: continue
-                        val remotePath = item.optString("path")
-                        if (!remotePath.endsWith(".onnx") || remotePath.endsWith(".onnx.json")) continue
-                        val id = remotePath.substringAfterLast("/").removeSuffix(".onnx")
-                        if (!Regex("^[A-Za-z]{2,3}_[A-Za-z]{2,3}-[A-Za-z0-9_]+-(low|medium|high|x_low)$").matches(id)) continue
-                        val locale = id.substringBefore("-")
-                        val speaker = id.substringAfter("-").substringBeforeLast("-").replace('_', ' ')
-                        val quality = id.substringAfterLast("-")
-                        result[id] = VoicePresetOption(id, "$locale · $speaker ($quality)")
+            val url = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/voices.json"
+            val request = Request.Builder().url(url).header("User-Agent", "JARVIS-Android-TTS/1.0").get().build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) error("Piper voice catalogue HTTP ${response.code}")
+                val catalog = JSONObject(response.body?.string().orEmpty())
+                val result = mutableListOf<VoicePresetOption>()
+                val keys = catalog.keys()
+                while (keys.hasNext()) {
+                    val id = keys.next()
+                    val item = catalog.optJSONObject(id) ?: continue
+                    val language = item.optJSONObject("language") ?: continue
+                    if (!language.optString("family").equals("en", ignoreCase = true)) continue
+                    val files = item.optJSONObject("files") ?: continue
+                    val fileKeys = files.keys()
+                    var hasOnnx = false
+                    while (fileKeys.hasNext()) {
+                        if (fileKeys.next().endsWith(".onnx")) { hasOnnx = true; break }
                     }
-                    nextUrl = response.header("Link")?.split(",")?.firstOrNull { it.contains("rel=\"next\"") }
-                        ?.let { Regex("<([^>]+)>").find(it)?.groupValues?.get(1) }
+                    if (!hasOnnx) continue
+                    val locale = language.optString("code").ifBlank { id.substringBefore("-") }
+                    val speaker = item.optString("name").ifBlank { id.substringAfter("-").substringBeforeLast("-") }
+                    val quality = item.optString("quality")
+                    result.add(VoicePresetOption(id, "$locale · $speaker ($quality)"))
                 }
+                result.distinctBy { it.id }.sortedBy { it.id }
             }
-            result.values.sortedBy { it.id }
         }.getOrElse { emptyList() }
     }
+
     fun isPackInstalled(provider: TtsProvider, voiceHint: String = ""): Boolean {
         val assets = requiredAssets(provider, voiceHint)
         if (assets.isEmpty()) return true
