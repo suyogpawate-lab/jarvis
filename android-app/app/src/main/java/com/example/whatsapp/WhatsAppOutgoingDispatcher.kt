@@ -3,6 +3,7 @@ package com.example.whatsapp
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.core.app.NotificationCompat
 import com.example.data.ProviderSecretStore
 import com.example.model.MemoryFact
 import java.util.Locale
@@ -10,7 +11,8 @@ import java.util.Locale
 data class PendingGroupSend(
     val displayName: String,
     val jid: String,
-    val message: String
+    val message: String,
+    val remoteInputAction: NotificationCompat.Action? = null
 )
 
 sealed interface WhatsAppOutgoingResult {
@@ -121,6 +123,16 @@ class WhatsAppOutgoingDispatcher(
         // 2. Direct On-Device RemoteInput dispatch (fully automatic when chat has a live notification handle)
         val cachedHandle = WhatsAppAutoReplyBus.findCachedReplyAction(recipientRaw)
         if (cachedHandle != null) {
+            if (cachedHandle.isGroup) {
+                return WhatsAppOutgoingResult.ConfirmationRequired(
+                    PendingGroupSend(
+                        displayName = cachedHandle.chatTitle,
+                        jid = "",
+                        message = message,
+                        remoteInputAction = cachedHandle.action
+                    )
+                )
+            }
             val sent = WhatsAppAutoReplyBus.sendDirectReply(context, cachedHandle.action, message)
             if (sent) {
                 recordOutgoing(
@@ -181,6 +193,30 @@ class WhatsAppOutgoingDispatcher(
     }
 
     suspend fun confirmGroupSend(pending: PendingGroupSend): WhatsAppOutgoingResult.Handled {
+        if (pending.jid.isBlank() && pending.remoteInputAction != null) {
+            val sent = WhatsAppAutoReplyBus.sendDirectReply(context, pending.remoteInputAction, pending.message)
+            return if (sent) {
+                val cfg = WhatsAppAutoReplyBus.ensureLoaded(context)
+                recordOutgoing(
+                    chatKey = pending.displayName,
+                    chatTitle = pending.displayName,
+                    ownerName = cfg.ownerName,
+                    message = pending.message,
+                    isGroup = true,
+                    status = "SENT_DIRECT_CONFIRMED"
+                )
+                WhatsAppOutgoingResult.Handled(
+                    reply = "Sent the confirmed WhatsApp group message to " + pending.displayName + ": " + pending.message,
+                    logDetail = "Confirmed notification group outgoing -> " + pending.displayName
+                )
+            } else {
+                WhatsAppOutgoingResult.Handled(
+                    reply = "I could not send the confirmed group message to " + pending.displayName + "; the notification reply action expired.",
+                    logDetail = "Confirmed notification group send failed"
+                )
+            }
+        }
+
         val cfg = WhatsAppAutoReplyBus.ensureLoaded(context)
         if (cfg.baileysBridgeUrl.isBlank()) {
             return WhatsAppOutgoingResult.Handled(
