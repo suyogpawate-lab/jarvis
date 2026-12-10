@@ -42,6 +42,12 @@ class NativeWebSearchEngine {
         .followSslRedirects(false)
         .build()
 
+    fun validateQuery(query: String) {
+        val clean = query.trim().replace(Regex("\\s+"), " ").take(400)
+        require(clean.length >= 2) { "Enter at least two characters to search the web." }
+        rejectRestrictedSearch(clean)
+    }
+
     suspend fun search(query: String, limit: Int = 8): List<NativeWebResult> = withContext(Dispatchers.IO) {
         val clean = query.trim().replace(Regex("\\s+"), " ").take(400)
         require(clean.length >= 2) { "Enter at least two characters to search the web." }
