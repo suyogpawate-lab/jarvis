@@ -400,6 +400,20 @@ class OnnxNeuralTtsEngine(
      * Connects to a Phonon 31M HTTP server (local or LAN, NO Termux required)
      * matching `voice/phonon_tts.py` voices (`edwin`, `toby`, `aldric`, `trevor`, `hugh`, `spencer`, `bramwell`).
      */
+    suspend fun prewarmPhonon(baseUrl: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanBase = validateHttpUrl(baseUrl.ifBlank { "http://127.0.0.1:21342" })
+            val request = Request.Builder().url("$cleanBase/health").get().build()
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) error("Phonon health check HTTP ${response.code}")
+                val payload = JSONObject(response.body?.string().orEmpty())
+                require(payload.optBoolean("ready", payload.optBoolean("ok", false))) {
+                    payload.optString("error").ifBlank { "Phonon service is reachable but its model is not warmed." }
+                }
+            }
+        }
+    }
+
     suspend fun speakPhononHttp(
         text: String,
         baseUrl: String,
