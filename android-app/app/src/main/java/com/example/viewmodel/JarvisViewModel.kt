@@ -196,6 +196,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     @Volatile private var lastTtsWarmupKey = ""
     @Volatile private var cachedPiperVoiceCatalog: List<VoicePresetOption>? = null
+    @Volatile private var piperCatalogFetchStarted = false
 
     private val ttsController = JarvisTtsController(application, ttsModelManager) { speaking, label ->
         if (speaking) {
@@ -522,9 +523,10 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     VoicePresetOption(id, id)
                 }
             }.getOrDefault(emptyList())
-            val piper = cachedPiperVoiceCatalog ?: ttsModelManager.fetchPiperVoiceCatalog()
-                .takeIf { it.isNotEmpty() }?.also { cachedPiperVoiceCatalog = it }
-                ?: emptyList()
+            val piper = cachedPiperVoiceCatalog ?: if (!piperCatalogFetchStarted) {
+                piperCatalogFetchStarted = true
+                ttsModelManager.fetchPiperVoiceCatalog().also { cachedPiperVoiceCatalog = it }
+            } else emptyList()
             _uiState.update { state ->
                 state.copy(
                     availableKittenVoices = kitten,
@@ -931,10 +933,8 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 lastTtsWarmupKey = ""
                 refreshTtsVoiceCatalogs()
                 appendLog(LogSource.VOICE_TTS, LogLevel.SUCCESS, "${provider.displayName} ONNX pack installed offline.")
-                if (provider == TtsProvider.PIPER) {
-                    ttsController.prewarmPiper(hint) { msg, warn ->
-                        appendLog(LogSource.VOICE_TTS, if (warn) LogLevel.WARN else LogLevel.INFO, msg)
-                    }
+                ttsController.prewarmSelected(_uiState.value.settings) { msg, warn ->
+                    appendLog(LogSource.VOICE_TTS, if (warn) LogLevel.WARN else LogLevel.INFO, msg)
                 }
             }.onFailure { err ->
                 val msg = err.message ?: "Voice pack download failed"
