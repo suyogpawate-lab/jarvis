@@ -164,7 +164,7 @@ class NativeScreenPerceptionEngine(
             append("BEFORE:\n").append(beforeCompact.take(9000)).append("\nAFTER:\n").append(boundedSnapshot(after).take(9000))
         }
         val verification = runCatching { askGroq(verificationPrompt, settings, keys) }.getOrDefault("")
-        "Action executed. " + if (verification.isNotBlank()) verification.take(700)
+        return "Action executed. " + if (verification.isNotBlank()) verification.take(700)
         else "The fresh Accessibility snapshot was captured, but the result could not be summarized."
     }
 
