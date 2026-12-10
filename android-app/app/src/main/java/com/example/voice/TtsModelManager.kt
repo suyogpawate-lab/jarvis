@@ -141,12 +141,12 @@ class TtsModelManager(context: Context) {
         return bytes / (1024f * 1024f)
     }
 
-    fun allPackStatuses(sherpaVoice: String, piperVoice: String, kokoroVoice: String = "am_eric"): Map<TtsProvider, TtsPackStatus> =
+    fun allPackStatuses(sherpaVoice: String, piperVoice: String, kokoroVoice: String = "am_eric", phononVoice: String = "edwin"): Map<TtsProvider, TtsPackStatus> =
         TtsProvider.entries.associateWith { p ->
             val hint = when (p) {
                 TtsProvider.SHERPA, TtsProvider.SAY -> sherpaVoice
                 TtsProvider.PIPER -> piperVoice
-                TtsProvider.PHONON -> "edwin"
+                TtsProvider.PHONON -> phononVoice
                 TtsProvider.KOKORO -> kokoroVoice
                 else -> ""
             }
