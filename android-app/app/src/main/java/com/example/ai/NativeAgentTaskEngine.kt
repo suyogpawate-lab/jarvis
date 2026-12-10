@@ -11,7 +11,7 @@ import java.util.UUID
 
 /**
  * Durable multi-step native task orchestration.
- * Plans are created by OmniRoute (Groq fallback), persisted locally, and executed one
+ * Plans are created by OmniRoute with no Groq planning fallback, persisted locally, and executed one
  * verified native-tool step at a time. No shell, Termux, Python, or arbitrary code execution.
  */
 class NativeAgentTaskEngine(
