@@ -27,7 +27,9 @@ class NativeFastAgent {
     data class FastAgentResult(
         val text: String,
         val modelUsed: String,
-        val usageSummary: String = ""
+        val usageSummary: String = "",
+        val toolCalls: Int = 0,
+        val successfulToolCalls: Int = 0
     )
 
     private data class HttpResult(
@@ -109,7 +111,7 @@ class NativeFastAgent {
                         if (verifiedResults.isNotEmpty()) return@runCatching fallback(verifiedResults, cleanModel, usageSummary)
                         error("Groq returned an empty response.")
                     }
-                    return@runCatching FastAgentResult(answer, cleanModel, usageSummary)
+                    return@runCatching FastAgentResult(answer, cleanModel, usageSummary, verifiedResults.size, verifiedResults.count { it.second.optBoolean("ok", false) })
                 }
 
                 messages.put(message)
@@ -140,7 +142,7 @@ class NativeFastAgent {
 
                     val passthrough = result.optString("final_reply").trim()
                     if (passthrough.isNotEmpty()) {
-                        return@runCatching FastAgentResult(passthrough, cleanModel, usageSummary)
+                        return@runCatching FastAgentResult(passthrough, cleanModel, usageSummary, verifiedResults.size, verifiedResults.count { it.second.optBoolean("ok", false) })
                     }
 
                     val callId = call.optString("id").ifBlank { "native_tool_${round}_$i" }
@@ -477,7 +479,7 @@ class NativeFastAgent {
             if (failed > 0) append(" $failed step(s) failed.")
             if (reason.isNotBlank()) append(" ").append(reason)
         }
-        return FastAgentResult(summary, model, usage)
+        return FastAgentResult(summary, model, usage, results.size, verified.size)
     }
 
     private fun progressLabel(name: String, args: JSONObject): String = when (name) {
