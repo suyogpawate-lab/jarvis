@@ -83,7 +83,11 @@ class JarvisTtsController(
                 onLog(if (ready) "Android system TTS engine initialized in background." else "Android system TTS initialization is still pending.", !ready)
             }
             TtsProvider.EDGE_NEURAL -> onLog("Edge Neural TTS uses a remote synthesis session per utterance.", false)
-            TtsProvider.PHONON -> onLog("Phonon uses the configured shared Phonon service; model warm-up occurs on that service.", false)
+            TtsProvider.PHONON -> onnxEngine.prewarmPhonon(settings.phononBaseUrl).onSuccess {
+                onLog("Phonon service health and model warm-up verified.", false)
+            }.onFailure {
+                onLog("Phonon background warm-up unavailable: ${it.message ?: it.javaClass.simpleName}", true)
+            }
         }
     }
 
