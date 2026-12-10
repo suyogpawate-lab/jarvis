@@ -72,6 +72,7 @@ class JarvisProviderClient {
                 prompt = prompt,
                 recentMessages = recentMessages,
                 memories = memories,
+                systemPrompt = settings.systemPrompt,
                 onPartialText = onPartialText
             )
 
@@ -84,6 +85,7 @@ class JarvisProviderClient {
                 prompt = prompt,
                 recentMessages = recentMessages,
                 memories = memories,
+                systemPrompt = systemPrompt,
                 onPartialText = onPartialText
             )
 
@@ -211,6 +213,7 @@ class JarvisProviderClient {
         prompt: String,
         recentMessages: List<ChatMessage>,
         memories: List<MemoryFact>,
+        systemPrompt: String,
         onPartialText: (String) -> Unit
     ): Result<ProviderStreamResult> {
         if (keys.isEmpty()) {
@@ -320,6 +323,7 @@ class JarvisProviderClient {
         prompt: String,
         recentMessages: List<ChatMessage>,
         memories: List<MemoryFact>,
+        systemPrompt: String,
         onPartialText: (String) -> Unit
     ): Result<ProviderStreamResult> = runCatching {
         val cleanBase = validateBaseUrl(providerName, baseUrl)
@@ -332,7 +336,8 @@ class JarvisProviderClient {
             prompt = prompt,
             recentMessages = recentMessages,
             memories = memories,
-            useCompactLocalPrompt = useCompactLocalPrompt
+            useCompactLocalPrompt = useCompactLocalPrompt,
+            configuredSystemPrompt = systemPrompt
         )
 
         val payload = JSONObject()
@@ -439,25 +444,13 @@ class JarvisProviderClient {
         prompt: String,
         recentMessages: List<ChatMessage>,
         memories: List<MemoryFact>,
-        useCompactLocalPrompt: Boolean
+        useCompactLocalPrompt: Boolean,
+        configuredSystemPrompt: String
     ): JSONArray {
         val nowStamp = SimpleDateFormat("EEEE, MMM d, yyyy h:mm a", Locale.US).format(Date())
-        val systemText = if (useCompactLocalPrompt) {
-            "You are JARVIS, a concise and reliable personal AI assistant. " +
-                "Stay grounded in the ongoing conversation history and permanent user memories below. " +
-                "Resolve pronouns ('it', 'that', 'he', 'she', 'they', 'there') using previous turns. " +
-                "Preserve names, numbers, preferences, and constraints. If essential context is missing, ask one clear question. " +
-                "Never claim to have performed device actions, sent messages, or changed files unless explicitly confirmed. " +
-                "Local time: $nowStamp."
-        } else {
-            "You are JARVIS, a calm, concise, highly capable personal AI assistant running natively on Android. " +
-                "Reply in crisp, natural, voice-friendly plain prose (2 to 4 short sentences, ideally under 99 words unless the user asks for detail). " +
-                "Avoid markdown tables, heavy bullet symbols, or robotic disclaimers so replies sound natural when spoken aloud. " +
-                "ALWAYS maintain full continuity with the previous turns in this conversation and use the user's permanent memories accurately. " +
-                "If the user shares a lasting personal fact, preference, relationship, contact number, or ongoing project detail worth remembering permanently across future sessions, " +
-                "you may append [REMEMBER|personal|<short fact>] or [REMEMBER|project|<short fact>] on its own line at the very end (hidden from the user). " +
-                "Local time: $nowStamp."
-        }
+        val systemText = configuredSystemPrompt.trim().ifBlank {
+            "You are JARVIS, a concise and reliable personal AI assistant. Preserve conversation continuity, use memories accurately, verify actions, and be transparent about uncertainty."
+        } + "\nLocal time: $nowStamp."
 
         val arr = JSONArray()
         arr.put(JSONObject().put("role", "system").put("content", systemText))
