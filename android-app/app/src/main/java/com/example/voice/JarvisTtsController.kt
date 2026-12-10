@@ -9,6 +9,8 @@ import com.example.model.TtsProvider
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class NativeVoiceOption(
     val name: String,
@@ -38,6 +40,8 @@ class JarvisTtsController(
     @Volatile
     private var localReady = false
 
+    private val localReadySignal = CompletableDeferred<Boolean>()
+
     @Volatile
     private var preferredNativeVoiceName: String = ""
 
@@ -50,6 +54,7 @@ class JarvisTtsController(
             systemDefaultVoice = localTts.voice
             applyJarvisVoiceProfile()
         }
+        if (!localReadySignal.isCompleted) localReadySignal.complete(localReady)
     }
 
     fun setPreferredNativeVoice(voiceName: String) {
@@ -66,6 +71,15 @@ class JarvisTtsController(
             onLog("Piper VITS model and ONNX kernels are warmed for $voiceId.", false)
         }.onFailure { error ->
             onLog("Piper warm-up failed: ${error.message ?: error.javaClass.simpleName}", true)
+        }
+    }
+
+    suspend fun prewarmKitten(voiceId: String, onLog: (String, Boolean) -> Unit = { _, _ -> }) {
+        if (!modelManager.isPackInstalled(TtsProvider.KITTEN, voiceId)) return
+        onnxEngine.prewarmKitten(voiceId).onSuccess {
+            onLog("KittenTTS model, voice table, and first inference are warmed for $voiceId.", false)
+        }.onFailure { error ->
+            onLog("KittenTTS warm-up failed: ${error.message ?: error.javaClass.simpleName}", true)
         }
     }
 
@@ -198,6 +212,10 @@ class JarvisTtsController(
             TtsProvider.KITTEN -> {
                 val voice = settings.kittenVoice.ifBlank { "otis_en" }
                 onLog("Speaking locally via KittenTTS 2 Pico ONNX ($voice · 24kHz)", false)
+                val warmup = onnxEngine.prewarmKitten(voice)
+                warmup.onFailure { error ->
+                    onLog("KittenTTS pre-warm failed: ${error.message ?: error.javaClass.simpleName}", true)
+                }
                 onnxEngine.speakKitten(
                     text = clean,
                     voiceId = voice,
@@ -271,8 +289,8 @@ class JarvisTtsController(
             }
 
             TtsProvider.ANDROID_NEURAL -> {
-                speakLocal(clean, settings, onLog)
-                Result.success(Unit)
+                if (speakLocal(clean, settings, onLog)) Result.success(Unit)
+                else Result.failure(IllegalStateException("Android TextToSpeech did not become ready."))
             }
         }
 
@@ -309,11 +327,15 @@ class JarvisTtsController(
         speakLocal(clean, settings, onLog)
     }
 
-    private fun speakLocal(text: String, settings: JarvisSettings, onLog: (String, Boolean) -> Unit) {
+    private suspend fun speakLocal(text: String, settings: JarvisSettings, onLog: (String, Boolean) -> Unit): Boolean {
         if (!localReady) {
-            onLog("On-device Android TTS engine is still initializing.", true)
-            onSpeakingChanged(false, "offline-not-ready")
-            return
+            val initialized = withTimeoutOrNull(5_000L) { localReadySignal.await() } == true
+            localReady = initialized
+            if (!initialized) {
+                onLog("Android TextToSpeech initialization timed out after waiting; no audio was played.", true)
+                onSpeakingChanged(false, "offline-not-ready")
+                return false
+            }
         }
         val activeName = runCatching { localTts.voice?.name }.getOrNull()
             ?.takeIf { it.isNotBlank() } ?: "Android system default"
@@ -326,7 +348,9 @@ class JarvisTtsController(
         if (status != TextToSpeech.SUCCESS) {
             onLog("Offline Android TTS speak() failed (code=$status).", true)
             onSpeakingChanged(false, "offline-error")
+            return false
         }
+        return true
     }
 
     private fun edgeRate(speed: Float): String {
