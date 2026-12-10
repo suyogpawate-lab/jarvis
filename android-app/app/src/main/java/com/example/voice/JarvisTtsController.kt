@@ -67,40 +67,101 @@ class JarvisTtsController(
         }.onFailure { error -> onLog("KittenTTS warm-up failed: ${error.message ?: error.javaClass.simpleName}", true) }
     }
 
-    suspend fun prewarmSelected(settings: JarvisSettings, onLog: (String, Boolean) -> Unit = { _, _ -> }) {
-        when (settings.ttsProvider) {
-            TtsProvider.KITTEN -> if (modelManager.isPackInstalled(TtsProvider.KITTEN, settings.kittenVoice)) prewarmKitten(settings.kittenVoice, onLog)
-            TtsProvider.KOKORO -> if (modelManager.isPackInstalled(TtsProvider.KOKORO, settings.kokoroVoice)) {
-                onnxEngine.prewarmKokoro(settings.kokoroVoice).onSuccess { onLog("Kokoro model, selected voice and inference kernels warmed in background.", false) }
-                    .onFailure { onLog("Kokoro warm-up failed: ${it.message ?: it.javaClass.simpleName}", true) }
+    suspend fun prewarmSelected(
+        settings: JarvisSettings,
+        onLog: (String, Boolean) -> Unit = { _, _ -> }
+    ): Boolean {
+        return when (settings.ttsProvider) {
+            TtsProvider.KITTEN -> {
+                if (!modelManager.isPackInstalled(TtsProvider.KITTEN, settings.kittenVoice)) {
+                    onLog("KittenTTS warm-up deferred until its voice pack is downloaded.", false)
+                    false
+                } else {
+                    val result = onnxEngine.prewarmKitten(settings.kittenVoice)
+                    result.onSuccess {
+                        onLog("KittenTTS model, selected voice and inference kernels warmed in background.", false)
+                    }.onFailure {
+                        onLog("KittenTTS warm-up failed: ${it.message ?: it.javaClass.simpleName}", true)
+                    }
+                    result.isSuccess
+                }
             }
-            TtsProvider.PIPER -> if (modelManager.isPackInstalled(TtsProvider.PIPER, settings.piperVoice)) prewarmPiper(settings.piperVoice, onLog)
-            TtsProvider.SHERPA, TtsProvider.SAY -> if (modelManager.isPackInstalled(TtsProvider.SHERPA, settings.sherpaVoice)) {
-                onnxEngine.prewarmSherpa(settings.sherpaVoice).onSuccess { onLog("Sherpa VITS model and selected voice warmed in background.", false) }
-                    .onFailure { onLog("Sherpa warm-up failed: ${it.message ?: it.javaClass.simpleName}", true) }
+            TtsProvider.KOKORO -> {
+                if (!modelManager.isPackInstalled(TtsProvider.KOKORO, settings.kokoroVoice)) {
+                    onLog("Kokoro warm-up deferred until its voice pack is downloaded.", false)
+                    false
+                } else {
+                    val result = onnxEngine.prewarmKokoro(settings.kokoroVoice)
+                    result.onSuccess {
+                        onLog("Kokoro model, selected voice and inference kernels warmed in background.", false)
+                    }.onFailure {
+                        onLog("Kokoro warm-up failed: ${it.message ?: it.javaClass.simpleName}", true)
+                    }
+                    result.isSuccess
+                }
+            }
+            TtsProvider.PIPER -> {
+                if (!modelManager.isPackInstalled(TtsProvider.PIPER, settings.piperVoice)) {
+                    onLog("Piper warm-up deferred until its selected voice is downloaded.", false)
+                    false
+                } else {
+                    val result = onnxEngine.prewarmPiper(settings.piperVoice)
+                    result.onSuccess {
+                        onLog("Piper VITS model and ONNX kernels are warmed for ${settings.piperVoice}.", false)
+                    }.onFailure {
+                        onLog("Piper warm-up failed: ${it.message ?: it.javaClass.simpleName}", true)
+                    }
+                    result.isSuccess
+                }
+            }
+            TtsProvider.SHERPA, TtsProvider.SAY -> {
+                if (!modelManager.isPackInstalled(settings.ttsProvider, settings.sherpaVoice)) {
+                    onLog("Sherpa warm-up deferred until its selected voice is downloaded.", false)
+                    false
+                } else {
+                    val result = onnxEngine.prewarmSherpa(settings.sherpaVoice)
+                    result.onSuccess {
+                        onLog("Sherpa VITS model and selected voice warmed in background.", false)
+                    }.onFailure {
+                        onLog("Sherpa warm-up failed: ${it.message ?: it.javaClass.simpleName}", true)
+                    }
+                    result.isSuccess
+                }
             }
             TtsProvider.ANDROID_NEURAL -> {
                 val ready = withTimeoutOrNull(8_000L) { localReadySignal.await() } == true
-                onLog(if (ready) "Android system TTS engine initialized in background." else "Android system TTS initialization is still pending.", !ready)
+                onLog(
+                    if (ready) "Android system TTS engine initialized using the device-configured voice."
+                    else "Android system TTS initialization is still pending.",
+                    !ready
+                )
+                ready
             }
-            TtsProvider.EDGE_NEURAL -> edgeClient.prewarm(
-                voiceName = settings.edgeVoiceName,
-                pitch = edgePitch(settings.ttsPitch),
-                rate = edgeRate(settings.ttsSpeed)
-            ).onSuccess {
-                onLog("Edge Neural TTS connection and voice synthesis warmed in background.", false)
-            }.onFailure {
-                onLog("Edge Neural TTS warm-up failed: ${it.message ?: it.javaClass.simpleName}", true)
+            TtsProvider.EDGE_NEURAL -> {
+                val result = edgeClient.prewarm(
+                    voiceName = settings.edgeVoiceName,
+                    pitch = edgePitch(settings.ttsPitch),
+                    rate = edgeRate(settings.ttsSpeed)
+                )
+                result.onSuccess {
+                    onLog("Edge Neural TTS connection and voice synthesis warmed in background.", false)
+                }.onFailure {
+                    onLog("Edge Neural TTS warm-up failed: ${it.message ?: it.javaClass.simpleName}", true)
+                }
+                result.isSuccess
             }
             TtsProvider.PHONON -> {
-                if (modelManager.isPackInstalled(TtsProvider.PHONON, settings.phononVoice)) {
-                    phononEngine.prewarm(settings.phononVoice).onSuccess {
+                if (!modelManager.isPackInstalled(TtsProvider.PHONON, settings.phononVoice)) {
+                    onLog("Phonon warm-up deferred until its model and selected voice are downloaded.", false)
+                    false
+                } else {
+                    val result = phononEngine.prewarm(settings.phononVoice)
+                    result.onSuccess {
                         onLog("Phonon model, voice embeddings and first synthesis are warmed in the background.", false)
                     }.onFailure {
                         onLog("Phonon background warm-up unavailable: ${it.message ?: it.javaClass.simpleName}", true)
                     }
-                } else {
-                    onLog("Phonon warm-up deferred until its model and selected voice are downloaded.", false)
+                    result.isSuccess
                 }
             }
         }
