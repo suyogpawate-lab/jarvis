@@ -1012,9 +1012,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setHandsFreeWakeWord(enable: Boolean) {
-        viewModelScope.launch {
-            settingsRepo.updateToggles(handsFreeWakeWord = enable)
-        }
         if (enable) {
             if (!hasMicPermission()) {
                 _uiState.update {
@@ -1029,14 +1026,20 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.update {
                     it.copy(
                         wakeWordActive = false,
-                        statusBanner = "Android SpeechRecognizer is unavailable on this device for hands-free wake word."
+                        statusBanner = "Android speech recognition is unavailable for command capture after the OpenWakeWord trigger."
                     )
                 }
                 return
             }
+            viewModelScope.launch {
+                settingsRepo.updateToggles(handsFreeWakeWord = true)
+            }
             _uiState.update { it.copy(wakeWordActive = true) }
             wakeWordEngine.startWakeStandby(_uiState.value.settings.wakeWordPhrase)
         } else {
+            viewModelScope.launch {
+                settingsRepo.updateToggles(handsFreeWakeWord = false)
+            }
             openConversationAfterTts = false
             wakeWordEngine.stopAll()
             _uiState.update {
