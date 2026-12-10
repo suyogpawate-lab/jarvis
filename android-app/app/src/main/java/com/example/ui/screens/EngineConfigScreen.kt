@@ -212,7 +212,6 @@ fun EngineConfigScreen(
 
     var showApiKey by remember { mutableStateOf(false) }
 
-    var phononUrlField by rememberSaveable { mutableStateOf(uiState.settings.phononBaseUrl) }
     var ttsSpeedField by rememberSaveable { mutableStateOf(uiState.settings.ttsSpeed) }
     var ttsPitchField by rememberSaveable { mutableStateOf(uiState.settings.ttsPitch) }
 
@@ -243,10 +242,6 @@ fun EngineConfigScreen(
         localApiKeyField = uiState.providerKeys.localApiKey
         omniApiKeyField = uiState.providerKeys.omniRouteApiKey
         customApiKeyField = uiState.providerKeys.customApiKey
-    }
-
-    LaunchedEffect(uiState.settings.phononBaseUrl) {
-        phononUrlField = uiState.settings.phononBaseUrl
     }
 
     LaunchedEffect(uiState.settings.ttsSpeed, uiState.settings.ttsPitch) {
@@ -1019,52 +1014,6 @@ fun EngineConfigScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = InkSecondary
                         )
-                    }
-                }
-
-                // On-device Offline Android English Voice Picker (also serves as guaranteed fallback)
-                if (uiState.availableNativeVoices.isNotEmpty()) {
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = "OPTIONAL DEVICE VOICE OVERRIDE",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = theme.accent,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        item {
-                            val autoSel = uiState.settings.nativeVoiceName.isBlank()
-                            Surface(
-                                onClick = { onSelectNativeVoice("") },
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (autoSel) theme.accent else CarbonElevated,
-                                border = BorderStroke(1.dp, if (autoSel) theme.accent else theme.edge)
-                            ) {
-                                Text(
-                                    text = "System default",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (autoSel) theme.onAccent else InkPrimary,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
-                            }
-                        }
-                        items(uiState.availableNativeVoices) { voice ->
-                            val sel = uiState.settings.nativeVoiceName == voice.name
-                            Surface(
-                                onClick = { onSelectNativeVoice(voice.name) },
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (sel) theme.accent else CarbonElevated,
-                                border = BorderStroke(1.dp, if (sel) theme.accent else theme.edge)
-                            ) {
-                                Text(
-                                    text = voice.label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (sel) theme.onAccent else InkSecondary,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
-                            }
-                        }
                     }
                 }
 
