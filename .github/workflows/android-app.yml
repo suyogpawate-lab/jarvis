@@ -1,4 +1,4 @@
-name: Build and publish JARVIS standalone APK (com.jarvis, native research, agents, and voice v10)
+name: Build and publish JARVIS standalone APK (com.jarvis, native research, agents, and voice v11)
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: jarvis-android-apk-release-v10
+  group: jarvis-android-apk-release-v11
   cancel-in-progress: false
 
 jobs:
