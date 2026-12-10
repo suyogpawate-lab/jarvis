@@ -56,7 +56,7 @@ class NativeFastAgent {
                 .containsMatchIn(prompt)
 
         fun requiresOmniRouteReasoning(prompt: String): Boolean =
-            Regex("""\b(deep analysis|in[- ]depth|complex reasoning|complex task|complex problem|complicated task|think deeply|think through|reason through|architecture|architect|system design|debug(?:ging)?|root cause|trade[- ]offs|formal proof|derive|prove|compare and contrast|investigate thoroughly|technical analysis)\b""", RegexOption.IGNORE_CASE)
+            Regex("""\b(deep analysis|in[- ]depth|complex reasoning|complex tasks?|complex problem|complicated tasks?|think deeply|think through|reason through|architecture|architect|system design|debug(?:ging)?|root cause|trade[- ]offs|formal proof|derive|prove|compare and contrast|investigate thoroughly|technical analysis)\b""", RegexOption.IGNORE_CASE)
                 .containsMatchIn(prompt)
 
         fun requiresTools(prompt: String): Boolean {
