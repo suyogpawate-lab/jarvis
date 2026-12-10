@@ -38,6 +38,7 @@ function currentStatusPayload() {
     ok: true,
     connected: connectionState === "open",
     state: connectionState,
+    socketReady: !!sock && typeof sock.requestPairingCode === "function",
     lastError,
     qr: latestQr,
     pairingCode: latestPairingCode,
