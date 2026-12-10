@@ -12,6 +12,7 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.ConcurrentHashMap
 
 data class NativeWebResult(
     val source: String,
@@ -32,6 +33,7 @@ data class NativeFetchedPage(
  * Search results are untrusted evidence; callers must not treat page text as instructions.
  */
 class NativeWebSearchEngine {
+    private val recentlySearchedUrls = ConcurrentHashMap.newKeySet<String>()
     private val client = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
@@ -43,6 +45,7 @@ class NativeWebSearchEngine {
     suspend fun search(query: String, limit: Int = 8): List<NativeWebResult> = withContext(Dispatchers.IO) {
         val clean = query.trim().replace(Regex("\\s+"), " ").take(400)
         require(clean.length >= 2) { "Enter at least two characters to search the web." }
+        rejectRestrictedSearch(clean)
         val cap = limit.coerceIn(1, 12)
         val gathered = mutableListOf<NativeWebResult>()
         val providers = listOf<(String, Int) -> List<NativeWebResult>>(
@@ -57,15 +60,20 @@ class NativeWebSearchEngine {
             if (gathered.size >= cap * 3) break
         }
         val seen = HashSet<String>()
-        gathered.asSequence()
+        val selected = gathered.asSequence()
             .filter { it.url.startsWith("https://") && it.title.isNotBlank() }
             .filter { seen.add(normalizeForDedupe(it.url)) }
             .take(cap)
             .toList()
+        selected.forEach { recentlySearchedUrls.add(it.url) }
+        selected
     }
 
     suspend fun fetch(rawUrl: String): NativeFetchedPage = withContext(Dispatchers.IO) {
         val url = validatePublicHttpsUrl(rawUrl)
+        require(recentlySearchedUrls.contains(url)) {
+            "Fetch is limited to public HTTPS URLs returned by web_search in this session."
+        }
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", "JARVIS-Android/1.3 (web research)")
@@ -234,6 +242,7 @@ class NativeWebSearchEngine {
     }
 
     private fun validatePublicHttpsUrl(raw: String): String {
+        rejectRestrictedSearch(raw)
         val uri = URI(raw.trim())
         require(uri.scheme.equals("https", true)) { "Only HTTPS pages can be fetched." }
         require(!uri.host.isNullOrBlank() && uri.userInfo == null && uri.port in listOf(-1, 443)) {
@@ -287,6 +296,15 @@ class NativeWebSearchEngine {
     private fun normalizeForDedupe(raw: String): String =
         runCatching { URI(raw).let { "${it.host.orEmpty().lowercase(Locale.US)}${it.path.orEmpty().trimEnd('/')}" } }
             .getOrDefault(raw.lowercase(Locale.US))
+
+    private fun rejectRestrictedSearch(value: String) {
+        val restricted = Regex(
+            """(?i)\\b(weapon|firearm|gun|ammunition|knife|knives|blade|switchblade|sword|taser|pepper\\s+spray|explosive|firework|bomb|poison|toxin|pesticide|radioactive|drug|cannabis|marijuana|THC|CBD|cocaine|methamphetamine|opioid|fentanyl|magic\\s+mushroom|steroid|diet\\s+pill|alcohol|beer|wine|liquor|nicotine|vape|cigarette|gambling|betting|casino|sportsbook|prediction\\s+market|dangerous\\s+challenge|stunt)\\b"""
+        )
+        require(!restricted.containsMatchIn(value)) {
+            "This search is not available. I can provide general, factual safety-focused information instead."
+        }
+    }
 
     private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
 
