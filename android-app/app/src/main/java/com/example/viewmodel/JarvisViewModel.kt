@@ -58,6 +58,7 @@ import com.example.whatsapp.BaileysBridgeStatus
 import com.example.whatsapp.JarvisBaileysBridgeClient
 import com.example.whatsapp.JarvisWhatsAppAlertNotifier
 import com.example.whatsapp.JarvisWhatsAppBridgeService
+import com.example.whatsapp.PendingGroupSend
 import com.example.whatsapp.PendingWhatsAppReply
 import com.example.whatsapp.WhatsAppActivityEntry
 import com.example.whatsapp.WhatsAppAutoReplyBus
@@ -175,6 +176,9 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     @Volatile
     private var didApplyInitialWakeSetting = false
+
+    @Volatile
+    private var pendingOutgoingGroupSend: PendingGroupSend? = null
 
     private val ttsController = JarvisTtsController(application, ttsModelManager) { speaking, label ->
         if (speaking) {
@@ -1130,6 +1134,15 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     appendLog(LogSource.AUTOMATION, LogLevel.SUCCESS, waOut.logDetail)
                     appendAssistantReply(waOut.reply, "whatsapp:send", latency)
                     finishVoiceTurn(waOut.reply, fromVoice = fromVoice)
+                    return@launch
+                }
+                is WhatsAppOutgoingResult.ConfirmationRequired -> {
+                    pendingOutgoingGroupSend = waOut.pending
+                    val reply = "I found the WhatsApp group \"${waOut.pending.displayName}\". I have not sent anything. Send this exact message? \"${waOut.pending.message}\" Reply YES to send or NO to cancel."
+                    _uiState.update { it.copy(isBusy = false, presenceState = JarvisPresenceState.STANDBY) }
+                    appendLog(LogSource.AUTOMATION, LogLevel.WARN, "WhatsApp group send is awaiting explicit YES/NO confirmation.")
+                    appendAssistantReply(reply, "whatsapp:confirmation", System.currentTimeMillis() - startMs)
+                    finishVoiceTurn(reply, fromVoice = fromVoice)
                     return@launch
                 }
                 WhatsAppOutgoingResult.NotMatched -> Unit
@@ -2414,11 +2427,32 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         appendLog(LogSource.AUTOMATION, LogLevel.INFO, "Dismissed pending WhatsApp alert (owner handling manually).")
     }
 
-    private fun handlePendingWhatsAppCommandIfMatched(
+    private suspend fun handlePendingWhatsAppCommandIfMatched(
         input: String,
         fromVoice: Boolean,
         startMs: Long
     ): Boolean {
+        val lower = input.trim().lowercase(Locale.US)
+        val pendingGroup = pendingOutgoingGroupSend
+        if (pendingGroup != null) {
+            if (lower in setOf("yes", "yeah", "yep", "confirm", "send", "send it", "approve")) {
+                pendingOutgoingGroupSend = null
+                val result = whatsAppOutgoing.confirmGroupSend(pendingGroup)
+                appendLog(LogSource.AUTOMATION, if (result.reply.startsWith("Sent the confirmed")) LogLevel.SUCCESS else LogLevel.WARN, result.logDetail)
+                appendAssistantReply(result.reply, "whatsapp:group-send", System.currentTimeMillis() - startMs)
+                finishVoiceTurn(result.reply, fromVoice = fromVoice)
+                return true
+            }
+            if (lower in setOf("no", "nope", "cancel", "don't send", "do not send", "stop")) {
+                pendingOutgoingGroupSend = null
+                val ack = "Cancelled. Nothing was sent to ${pendingGroup.displayName}."
+                appendLog(LogSource.AUTOMATION, LogLevel.INFO, ack)
+                appendAssistantReply(ack, "whatsapp:group-send", System.currentTimeMillis() - startMs)
+                finishVoiceTurn(ack, fromVoice = fromVoice)
+                return true
+            }
+        }
+
         val pendingList = WhatsAppAutoReplyBus.pendingReplies.value
         if (pendingList.isEmpty()) return false
 
