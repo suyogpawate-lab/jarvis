@@ -172,7 +172,8 @@ data class BaileysBridgeStatus(
     val pairingCode: String = "",
     val qrRaw: String = "",
     val statusMessage: String = "Not connected",
-    val lastSyncedMs: Long = 0L
+    val lastSyncedMs: Long = 0L,
+    val socketReady: Boolean = false
 )
 
 data class PendingWhatsAppReply(
