@@ -1129,7 +1129,7 @@ fun EngineConfigScreen(
                     onCheckedChange = { onUpdateToggles(it, null, null, null) }
                 )
                 ToggleRow(
-                    title = "Fallback to Edge / offline voice if active engine fails",
+                    title = "Fallback to Android system TTS if active engine fails",
                     subtitle = "Ensures uninterrupted spoken replies even if a pack or server is unavailable",
                     checked = uiState.settings.fallbackAndroidTts,
                     accent = theme.accent,
