@@ -53,7 +53,7 @@ data class VoicePresetOption(
  *  - Sherpa Dual-Voice VITS ONNX (22.05kHz: `alan` UK / `bryce` US)
  *  - Piper VITS Neural ONNX (22.05kHz: `en_GB-alan-medium`, `northern_english_male`, `cori`)
  *  - ZIP-Say Chunked VITS Pipeline (exact 50-word first chunk -> 15-word sentence chunks)
- *  - Phonon 31M HTTP client (`edwin`, `toby`, `aldric`, `trevor`, `hugh`, `spencer`, `bramwell`)
+ *  - Phonon 31M local ARM64 worker with the full downloadable English voice catalogue
  */
 private data class KittenAudioChunk(val tokens: List<Long>, val pauseAfterMs: Int)
 
