@@ -538,12 +538,15 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 if (fetched.isNotEmpty()) cachedPiperVoiceCatalog = fetched
             }
             val phonon = runCatching { ttsModelManager.fetchPhononVoiceCatalog() }.getOrDefault(emptyList())
+            val edge = runCatching { ttsController.fetchEdgeVoiceCatalog() }
+                .getOrDefault(EdgeNeuralTtsClient.PRESET_VOICES)
             _uiState.update { state ->
                 state.copy(
                     availableKittenVoices = kitten,
                     availableKokoroVoices = kokoro,
                     availablePiperVoices = piper,
-                    availablePhononVoices = phonon
+                    availablePhononVoices = phonon,
+                    availableEdgeVoices = edge.ifEmpty { EdgeNeuralTtsClient.PRESET_VOICES }
                 )
             }
             if (!catalogAssetsReady || piper.isEmpty() || kitten.isEmpty() || kokoro.isEmpty() || phonon.isEmpty()) {
