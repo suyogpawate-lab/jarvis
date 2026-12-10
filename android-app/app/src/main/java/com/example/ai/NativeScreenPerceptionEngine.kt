@@ -85,7 +85,7 @@ class NativeScreenPerceptionEngine(
         val snapshot = accessibility.snapshot().getOrElse {
             error("The visual analysis completed, but the Accessibility hierarchy is unavailable: ${it.message ?: "service unavailable"}")
         }
-        "SCREEN DESCRIPTION:\\n${description.take(7000)}\\n\\nCURRENT ACCESSIBILITY ELEMENTS (sensitive fields redacted):\\n${redactedSnapshot(snapshot)}"
+        "SCREEN DESCRIPTION:\n${description.take(7000)}\n\nCURRENT ACCESSIBILITY ELEMENTS (sensitive fields redacted):\n${redactedSnapshot(snapshot)}"
     }
 
     private fun redactedSnapshot(snapshot: JSONObject): String {
