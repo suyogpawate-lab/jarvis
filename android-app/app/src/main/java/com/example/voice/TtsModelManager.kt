@@ -196,6 +196,10 @@ class TtsModelManager(context: Context) {
             val locale = entry.optString("locale").trim().ifBlank {
                 entry.optString("language").trim().ifBlank { "Language not specified" }
             }
+            // This bundled Phonon 31M S checkpoint supports English, French, German, Spanish and Portuguese.
+            // Other voice embeddings require different/larger checkpoints and are not offered here.
+            val languageCode = locale.lowercase(Locale.US).take(2)
+            if (languageCode !in setOf("en", "fr", "de", "es", "pt")) return@forEach
             val name = entry.optString("name").ifBlank { voiceId }
             val legacyKey = PHONON_VOICE_IDS.entries.firstOrNull { it.value == voiceId }?.key
             val key = legacyKey ?: "phonon_" + voiceId.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "_")
