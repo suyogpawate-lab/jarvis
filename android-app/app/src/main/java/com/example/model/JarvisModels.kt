@@ -375,8 +375,8 @@ enum class TtsProvider(
     ),
     PIPER(
         envKey = "piper",
-        displayName = "Piper VITS Neural (On-Device ONNX)",
-        spec = "Local 22kHz Piper VITS ONNX · complete downloadable English voice catalogue",
+        displayName = "Piper TTS (On-Device)",
+        spec = "Single Piper VITS ONNX engine · full downloadable English voice catalogue, including legacy Sherpa / ZIP-Say voices",
         defaultVoice = "en_GB-alan-medium",
         requiresOnnxPack = true,
         approxSizeLabel = "~66 MB"
