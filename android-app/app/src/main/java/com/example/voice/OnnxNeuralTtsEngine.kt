@@ -65,6 +65,8 @@ class OnnxNeuralTtsEngine(
     private var cachedVoiceTable: NpzVoiceReader.VoiceStyleTable? = null
 
     private val generation = AtomicInteger(0)
+    private val piperWarmupLock = Any()
+    private val warmedPiperKeys = mutableSetOf<String>()
 
     @Volatile
     private var activeTrack: AudioTrack? = null
@@ -130,13 +132,13 @@ class OnnxNeuralTtsEngine(
             val styleTable = getOrLoadVoice(voicesFile, voiceName)
             val session = getOrLoadSession(modelFile)
 
-            val chunks = splitSentences(text, maxWords = 24)
+            // Mirror the CLI's 500-phoneme safety window. Build complete word-aware
+            // chunks instead of truncating a long phoneme sequence at an arbitrary index.
+            val tokenChunks = buildKittenTokenChunks(text, vocab, g2pFile, maxTokens = 500)
             var started = false
             try {
-                for ((idx, chunk) in chunks.withIndex()) {
+                for ((idx, tokens) in tokenChunks.withIndex()) {
                     if (generation.get() != myGen) break
-                    val ipa = phonemizer.toMisakiIpa(chunk, g2pFile)
-                    val tokens = encodeIpaTokens(ipa, vocab, maxTokens = 400)
                     if (tokens.isEmpty()) continue
 
                     val pcm = inferStyleTts2(session, tokens, styleTable, speed.coerceIn(0.6f, 1.6f))
@@ -146,8 +148,8 @@ class OnnxNeuralTtsEngine(
                         onPlaybackStarted()
                     }
                     playPcmBlocking(pcm, sampleRate = 24_000, myGen = myGen)
-                    if (idx < chunks.lastIndex && generation.get() == myGen) {
-                        playSilenceBlocking(durationMs = 150, sampleRate = 24_000, myGen = myGen)
+                    if (idx < tokenChunks.lastIndex && generation.get() == myGen) {
+                        playSilenceBlocking(durationMs = 200, sampleRate = 24_000, myGen = myGen)
                     }
                 }
             } finally {
@@ -352,6 +354,86 @@ class OnnxNeuralTtsEngine(
                 playPcmBlocking(pcm, sampleRate = sampleRate, myGen = myGen)
             } finally {
                 onPlaybackFinished()
+            }
+        }
+    }
+
+    /**
+     * Sentence-aware Kitten chunking with a hard 500-phoneme ceiling. A long
+     * sentence is split only between words; no encoded audio is silently cut.
+     */
+    private fun buildKittenTokenChunks(
+        text: String,
+        vocab: Map<String, Long>,
+        g2pFile: File,
+        maxTokens: Int
+    ): List<List<Long>> {
+        val result = ArrayList<List<Long>>()
+        val sentences = splitSentences(text, maxWords = Int.MAX_VALUE)
+        for (sentence in sentences) {
+            val words = sentence.split(Regex("\\s+")).filter { it.isNotBlank() }
+            var currentText = ""
+            var currentTokens = emptyList<Long>()
+            for (word in words) {
+                val candidate = if (currentText.isEmpty()) word else "$currentText $word"
+                val candidateIpa = phonemizer.toMisakiIpa(candidate, g2pFile)
+                val candidateTokens = encodeIpaTokens(candidateIpa, vocab, maxTokens = maxTokens + 1)
+                if (candidateTokens.size > maxTokens) {
+                    if (currentTokens.isNotEmpty()) result.add(currentTokens)
+                    val singleIpa = phonemizer.toMisakiIpa(word, g2pFile)
+                    val singleTokens = encodeIpaTokens(singleIpa, vocab, maxTokens = maxTokens + 1)
+                    require(singleTokens.size <= maxTokens) {
+                        "A single word exceeds KittenTTS's $maxTokens-phoneme input limit."
+                    }
+                    currentText = word
+                    currentTokens = singleTokens
+                } else {
+                    currentText = candidate
+                    currentTokens = candidateTokens
+                }
+            }
+            if (currentTokens.isNotEmpty()) result.add(currentTokens)
+        }
+        return result
+    }
+
+    /**
+     * Pre-run one short Piper inference after the pack is installed. This loads
+     * ONNX, parses the voice configuration and warms the CPU kernels before the
+     * first user-facing utterance.
+     */
+    suspend fun prewarmPiper(voiceId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val voiceKey = resolvePiperVoiceKey(TtsProvider.PIPER, voiceId)
+            synchronized(piperWarmupLock) {
+                if (!warmedPiperKeys.contains(voiceKey)) {
+                    val modelFile = modelManager.piperModelFile(voiceKey)
+                    val configFile = modelManager.piperConfigFile(voiceKey)
+                    val g2pFile = modelManager.sharedG2pLexiconFile()
+                    require(modelFile.isFile && configFile.isFile && g2pFile.isFile) {
+                        "Piper voice pack is incomplete; download the selected voice first."
+                    }
+                    val cfg = JSONObject(configFile.readText(Charsets.UTF_8))
+                    val inf = cfg.optJSONObject("inference")
+                    val noiseScale = inf?.optDouble("noise_scale", 0.667)?.toFloat() ?: 0.667f
+                    val lengthScale = inf?.optDouble("length_scale", 1.0)?.toFloat() ?: 1.0f
+                    val noiseW = inf?.optDouble("noise_w", 0.8)?.toFloat() ?: 0.8f
+                    val idMap = cfg.getJSONObject("phoneme_id_map")
+                    val phonemeMap = HashMap<String, List<Long>>(idMap.length())
+                    val keys = idMap.keys()
+                    while (keys.hasNext()) {
+                        val symbol = keys.next()
+                        val array = idMap.getJSONArray(symbol)
+                        phonemeMap[symbol] = List(array.length()) { index -> array.getLong(index) }
+                    }
+                    val session = getOrLoadSession(modelFile)
+                    val ipa = phonemizer.toPiperIpa("JARVIS is ready.", g2pFile)
+                    val ids = encodePiperIds(ipa, phonemeMap)
+                    require(ids.size > 2) { "Piper warm-up produced no phoneme IDs." }
+                    val pcm = inferPiperVits(session, ids, noiseScale, lengthScale, noiseW)
+                    require(pcm.isNotEmpty()) { "Piper warm-up inference returned no audio." }
+                    warmedPiperKeys.add(voiceKey)
+                }
             }
         }
     }
@@ -566,8 +648,21 @@ class OnnxNeuralTtsEngine(
                 offset += written
             }
             if (generation.get() == myGen) {
-                // Drain remaining buffer briefly so the final syllable isn't clipped
-                Thread.sleep(90L)
+                // AudioTrack.write() only queues PCM. Wait for the playback head
+                // to consume every frame before stopping/releasing the track.
+                val expectedFrames = pcm16.size.toLong()
+                val audioDurationMs = (expectedFrames * 1000L / sampleRate.coerceAtLeast(1)).coerceAtLeast(1L)
+                val deadlineNanos = System.nanoTime() +
+                    (audioDurationMs + 2_000L) * 1_000_000L
+                var playedFrames = 0L
+                while (generation.get() == myGen && playedFrames < expectedFrames) {
+                    playedFrames = track.playbackHeadPosition.toLong() and 0xffffffffL
+                    if (playedFrames >= expectedFrames) break
+                    if (System.nanoTime() >= deadlineNanos) {
+                        error("AudioTrack playback drain timed out ($playedFrames/$expectedFrames frames).")
+                    }
+                    Thread.sleep(10L)
+                }
             }
         } finally {
             if (activeTrack === track) activeTrack = null
