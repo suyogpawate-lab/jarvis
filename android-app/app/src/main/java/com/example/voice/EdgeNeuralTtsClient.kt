@@ -200,7 +200,8 @@ class EdgeNeuralTtsClient(private val context: Context) {
                 webSocket.send(configMsg)
 
                 val reqId = UUID.randomUUID().toString().replace("-", "")
-                val ssml = "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='en-GB'>" +
+                val voiceLocale = voice.substringBeforeLast("-").takeIf { it.matches(Regex("^[a-zA-Z]{2,3}-[a-zA-Z]{2,4}$")) } ?: "en-GB"
+                val ssml = "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='$voiceLocale'>" +
                     "<voice name='${escapeXml(voice)}'>" +
                     "<prosody pitch='${escapeXml(pitch)}' rate='${escapeXml(rate)}' volume='+0%'>" +
                     escapeXml(text) +
