@@ -33,6 +33,7 @@ class NativeAgentTaskEngine(
     ): Result<JSONObject> = runCatching {
         val cleanGoal = goal.trim().replace(Regex("\\s+"), " ").take(3000)
         require(cleanGoal.length >= 4) { "Task goal must contain at least four characters." }
+        NativeWebSearchEngine().validateQuery(cleanGoal)
         val prompt = """
 You are JARVIS's native Android task planner. Create an executable, sequential workflow for this goal:
 $cleanGoal
