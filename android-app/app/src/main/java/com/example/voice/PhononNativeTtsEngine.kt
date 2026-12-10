@@ -78,7 +78,7 @@ internal class PhononNativeTtsEngine(
 
     private fun normalizeVoice(raw: String): String =
         raw.trim().lowercase().ifBlank { "edwin" }.also {
-            require(it in VOICES) { "Unsupported Phonon voice: $it" }
+            require(modelManager.isKnownPhononVoice(it)) { "Unsupported Phonon voice: $it" }
         }
 
     private fun ensureWorker(voice: String) {
@@ -217,6 +217,5 @@ internal class PhononNativeTtsEngine(
 
     companion object {
         private const val TAG = "JARVIS-PHONON"
-        private val VOICES = setOf("edwin", "toby", "aldric", "trevor", "hugh", "spencer", "bramwell", "default")
     }
 }
