@@ -1,4 +1,4 @@
-name: Build and publish JARVIS standalone APK (com.jarvis, CLI parity v7)
+name: Build and publish JARVIS standalone APK (com.jarvis, native research, agents, and voice v8)
 
 on:
   push:
@@ -93,8 +93,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           LATEST_MAIN_SHA="$(gh api repos/suyogpawate-lab/jarvis/commits/main --jq .sha)"
-          if [[ "$GITHUB_SHA" != "$LATEST_MAIN_SHA" ]]; then
-            echo "Skipping stale APK publish for $GITHUB_SHA; current main is $LATEST_MAIN_SHA"
+          SOURCE_SHA="$(git -C source rev-parse HEAD)"
+          LATEST_SOURCE_SHA="$(git -C source ls-remote origin refs/heads/archive/android-app-source-2026-12-08 | awk '{print $1}')"
+          if [[ "$GITHUB_SHA" != "$LATEST_MAIN_SHA" || "$SOURCE_SHA" != "$LATEST_SOURCE_SHA" ]]; then
+            echo "Skipping stale APK publish. main=$GITHUB_SHA/$LATEST_MAIN_SHA source=$SOURCE_SHA/$LATEST_SOURCE_SHA"
             exit 0
           fi
           if ! gh release view android-latest --repo suyogpawate-lab/jarvis >/dev/null 2>&1; then
