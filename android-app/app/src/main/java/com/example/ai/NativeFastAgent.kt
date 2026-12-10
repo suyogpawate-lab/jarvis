@@ -48,7 +48,7 @@ class NativeFastAgent {
             val text = prompt.trim()
             if (text.isEmpty()) return false
             return Regex(
-                """\\b(send|whatsapp|email|call|set alarm|set timer|launch|open|play|pause|tap|click|swipe|screen control|turn on|turn off|enable|disable|install|uninstall|delete|remove|create|edit|modify|execute|run|terminal|termux|schedule|cancel|restart|start|stop|build|compile|git|repository|repo|write code|fix code|debug|configure|backup|copy|move|download|upload|search|research|find|read|inspect|check|list|show|report|document|file|folder|notification|contact|battery|storage|wifi|bluetooth|volume|brightness|remind|wake me)\\b""",
+                """\\b(send\\s+(?:an?\\s+)?email|email|gmail|set alarm|set timer|launch|open\\s+(?:the\\s+)?(?:app|url|website|browser)|tap|click|swipe|screen control|screen snapshot|read (?:the )?screen|what(?:'s| is) on (?:my )?screen|analyze (?:the )?screen|describe (?:the )?screen|battery|storage|ram|device memory|volume|flashlight|torch|wifi settings|wi-fi settings|bluetooth settings|search local knowledge|search local documents|website ip|ip address)\\b""",
                 RegexOption.IGNORE_CASE
             ).containsMatchIn(text)
         }
