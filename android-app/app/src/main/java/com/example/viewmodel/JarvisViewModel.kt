@@ -2248,8 +2248,16 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         when (action) {
                             "click_element" -> {
                                 val index = args.optInt("element_index", -1)
-                                if ((0 until elements.length()).none { elements.optJSONObject(it)?.optInt("element_index", -1) == index }) {
-                                    return fail("That element index is not present in the current screen snapshot.")
+                                val target = (0 until elements.length())
+                                    .mapNotNull { elements.optJSONObject(it) }
+                                    .firstOrNull { it.optInt("element_index", -1) == index }
+                                    ?: return fail("That element index is not present in the current screen snapshot.")
+                                if (!target.optBoolean("clickable", false)) {
+                                    return fail("That Accessibility element is not marked clickable.")
+                                }
+                                val label = target.optString("text") + " " + target.optString("description")
+                                if (Regex("""\\b(send|post|publish|submit|purchase|buy|pay|transfer|delete|remove|share|invite|block|unfollow)\\b""", RegexOption.IGNORE_CASE).containsMatchIn(label)) {
+                                    return fail("The generic screen controller will not activate a consequential action.")
                                 }
                             }
                             "tap" -> {
