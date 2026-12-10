@@ -352,7 +352,7 @@ enum class TtsProvider(
     KITTEN(
         envKey = "kitten",
         displayName = "KittenTTS 2 Pico (On-Device ONNX)",
-        spec = "Local 24kHz neural ONNX · otis_en / eleanor / edith / frank · speed 0.88",
+        spec = "Local 24kHz neural ONNX · every voice in the downloaded Kitten Pico archive",
         defaultVoice = "otis_en",
         requiresOnnxPack = true,
         approxSizeLabel = "~13 MB"
@@ -360,10 +360,10 @@ enum class TtsProvider(
     KOKORO(
         envKey = "kokoro",
         displayName = "Kokoro-82M (On-Device ONNX)",
-        spec = "Local 24kHz neural ONNX · 54 voices (am_eric, bm_george, jarvis_whisper…)",
+        spec = "Local 24kHz neural ONNX · 157 voices across v1.0 and v1.1-zh packs",
         defaultVoice = "am_eric",
         requiresOnnxPack = true,
-        approxSizeLabel = "~115 MB"
+        approxSizeLabel = "~190 MB"
     ),
     SHERPA(
         envKey = "sherpa",
@@ -376,7 +376,7 @@ enum class TtsProvider(
     PIPER(
         envKey = "piper",
         displayName = "Piper VITS Neural (On-Device ONNX)",
-        spec = "Local 22kHz Piper VITS ONNX · British English neural voices",
+        spec = "Local 22kHz Piper VITS ONNX · complete downloadable English voice catalogue",
         defaultVoice = "en_GB-alan-medium",
         requiresOnnxPack = true,
         approxSizeLabel = "~66 MB"
@@ -392,7 +392,7 @@ enum class TtsProvider(
     PHONON(
         envKey = "phonon",
         displayName = "Phonon 31M (HTTP / Local Server)",
-        spec = "edwin / toby / aldric / trevor / hugh / spencer / bramwell via Phonon URL",
+        spec = "8 voices (edwin, toby, aldric, trevor, hugh, spencer, bramwell, default) via configured Phonon service URL",
         defaultVoice = "edwin"
     ),
     ANDROID_NEURAL(
