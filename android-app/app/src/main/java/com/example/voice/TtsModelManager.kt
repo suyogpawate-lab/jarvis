@@ -74,7 +74,13 @@ class TtsModelManager(context: Context) {
     fun kokoroAllVoiceNames(): List<String> {
         val v11 = NpzVoiceReader.listVoiceNames(kokoroV11VoicesFile())
         cachedKokoroV11VoiceIds = v11.toSet()
-        return (NpzVoiceReader.listVoiceNames(kokoroV1VoicesFile()) + v11).distinct().sorted()
+        return (NpzVoiceReader.listVoiceNames(kokoroV1VoicesFile()) + v11)
+            .filter { id ->
+                id.startsWith("af_") || id.startsWith("am_") ||
+                    id.startsWith("bf_") || id.startsWith("bm_")
+            }
+            .distinct()
+            .sorted()
     }
 
     private fun usesKokoroV11Model(voiceId: String): Boolean {
@@ -125,6 +131,9 @@ class TtsModelManager(context: Context) {
                     }
                     if (!hasOnnx) continue
                     val locale = language.optString("code").ifBlank { id.substringBefore("-") }
+                    // This Android phonemizer is English Misaki/eSpeak IPA. Do not offer
+                    // non-English Piper models until matching language G2P is bundled.
+                    if (!locale.startsWith("en_", ignoreCase = true) && !locale.equals("en", ignoreCase = true)) continue
                     val speaker = item.optString("name").ifBlank { id.substringAfter("-").substringBeforeLast("-") }
                     val quality = item.optString("quality")
                     result.add(VoicePresetOption(id, "$locale · $speaker ($quality)"))
