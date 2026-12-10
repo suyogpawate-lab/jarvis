@@ -239,7 +239,7 @@ class NativeScreenPerceptionEngine(
 
     private suspend fun localVisualContext(): String {
         val frame = ScreenFrameBus.latestFreshFrame()
-            ?: return "No recent MediaProjection frame is available. Use Accessibility hierarchy only; do not infer pixel layout."
+            ?: return "LIVE VISUAL CAPTURE IS NOT ACTIVE: no fresh MediaProjection frame is available. Open Engine > Android Device Controls > Start live cast and approve Android's screen-sharing prompt. Keep the screen-sharing notification active. Accessibility hierarchy remains a separate capability; do not infer pixel layout without a fresh frame."
         return mirage.analyze(frame).fold(
             onSuccess = { result ->
                 val keys = listOf("reasoning", "scene", "objects", "regions", "text", "relations", "events")
