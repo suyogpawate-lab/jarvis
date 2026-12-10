@@ -80,9 +80,12 @@ class NativeOvernightResearchWorker(
 
             analyzeSegment(missionId, mission)
         } catch (cancelled: CancellationException) {
-            NativeResearchStore.update(applicationContext, missionId,
-                "status" to "PAUSED",
-                "progress" to "Worker interrupted. Evidence and completed analysis batches are preserved; resume the mission to continue.")
+            val latest = NativeResearchStore.read(applicationContext, missionId)
+            if (latest?.optString("status") != "CANCELLED") {
+                NativeResearchStore.update(applicationContext, missionId,
+                    "status" to "PAUSED",
+                    "progress" to "Worker interrupted. Evidence and completed analysis batches are preserved; resume the mission to continue.")
+            }
             throw cancelled
         } catch (error: Exception) {
             NativeResearchStore.update(applicationContext, missionId,
@@ -181,6 +184,19 @@ class NativeOvernightResearchWorker(
             return Result.success()
         }
 
+        val deliveryDeadline = mission.optLong("delivery_deadline_ms")
+        if (deliveryDeadline > 0 && System.currentTimeMillis() >= deliveryDeadline - DEADLINE_FINALIZATION_BUFFER_MS) {
+            NativeResearchStore.writeEvidenceOnlyReport(applicationContext, missionId, mission, evidence)
+            NativeResearchStore.update(applicationContext, missionId,
+                "status" to "COMPLETED",
+                "phase" to "complete",
+                "partial_report" to true,
+                "deadline_met" to false,
+                "completed_at_ms" to System.currentTimeMillis(),
+                "progress" to "Delivery deadline reached; a clearly labeled partial evidence report was saved.")
+            return Result.success()
+        }
+
         val keys = ProviderSecretStore(applicationContext).currentKeys()
         if (keys.groqKeyList.isEmpty()) {
             NativeResearchStore.writeEvidenceOnlyReport(applicationContext, missionId, mission, evidence)
@@ -201,6 +217,17 @@ class NativeOvernightResearchWorker(
 
         while (nextBatch < batches.size && processed < MAX_ANALYSIS_BATCHES_PER_SEGMENT && !isStopped) {
             val output = File(analysisDir, "batch-${nextBatch + 1}.md")
+            if (deliveryDeadline > 0 && System.currentTimeMillis() >= deliveryDeadline - DEADLINE_FINALIZATION_BUFFER_MS) {
+                NativeResearchStore.writeEvidenceOnlyReport(applicationContext, missionId, mission, evidence)
+                NativeResearchStore.update(applicationContext, missionId,
+                    "status" to "COMPLETED",
+                    "phase" to "complete",
+                    "partial_report" to true,
+                    "deadline_met" to false,
+                    "completed_at_ms" to System.currentTimeMillis(),
+                    "progress" to "Deadline is near; a partial report with saved evidence and completed batches was delivered.")
+                return Result.success()
+            }
             if (!output.exists() || output.length() == 0L) {
                 val block = batches[nextBatch].joinToString("\n\n---\n\n") { item ->
                     "SOURCE [${item.optString("id")}]\nTitle: ${item.optString("title")}\n" +
@@ -240,6 +267,17 @@ class NativeOvernightResearchWorker(
             return Result.success()
         }
 
+        if (deliveryDeadline > 0 && System.currentTimeMillis() >= deliveryDeadline - DEADLINE_FINALIZATION_BUFFER_MS) {
+            NativeResearchStore.writeEvidenceOnlyReport(applicationContext, missionId, mission, evidence)
+            NativeResearchStore.update(applicationContext, missionId,
+                "status" to "COMPLETED",
+                "phase" to "complete",
+                "partial_report" to true,
+                "deadline_met" to false,
+                "completed_at_ms" to System.currentTimeMillis(),
+                "progress" to "Deadline is near; a partial report with saved evidence and completed batches was delivered.")
+            return Result.success()
+        }
         val summaries = NativeResearchStore.readAnalysisBatches(applicationContext, missionId)
         val finalPrompt = "Write the comprehensive final report for this research question: ${mission.optString("query")}\n\n" +
             "Use sections: Executive Summary; Scope and Method; Detailed Findings; Technical Analysis; " +
@@ -273,6 +311,8 @@ class NativeOvernightResearchWorker(
             "status" to "COMPLETED",
             "phase" to "complete",
             "completed_at_ms" to System.currentTimeMillis(),
+            "deadline_met" to (deliveryDeadline == 0L || System.currentTimeMillis() <= deliveryDeadline),
+            "partial_report" to false,
             "report_file" to NativeResearchStore.reportFile(applicationContext, missionId).absolutePath,
             "progress" to "Final report is ready. Use /research report $missionId to read it.")
         return Result.success()
@@ -322,6 +362,7 @@ class NativeOvernightResearchWorker(
         private const val EVIDENCE_PER_BATCH = 5
         private const val MAX_ANALYSIS_BATCHES_PER_SEGMENT = 2
         private const val MAX_SOURCES = 60
+        private const val DEADLINE_FINALIZATION_BUFFER_MS = 90 * 1000L
 
         private fun networkConstraints() = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -497,7 +538,14 @@ object NativeResearchStore {
     fun writeEvidenceOnlyReport(context: Context, id: String, mission: JSONObject, evidence: List<JSONObject>) {
         val report = buildString {
             append("# Overnight Research: ").append(mission.optString("query")).append("\n\n")
-            append("> Evidence ledger only. Groq synthesis is pending; this is not a final analytical conclusion.\n\n")
+            append("> Deadline report. Completed analysis batches, if any, are shown below; this may be a partial synthesis.\n\n")
+            val completedBatches = readAnalysisBatches(context, id)
+            if (completedBatches.isNotEmpty()) {
+                append("## Completed analysis batches\n\n")
+                completedBatches.forEachIndexed { index, batch ->
+                    append("### Batch ").append(index + 1).append("\n\n").append(batch).append("\n\n")
+                }
+            }
             evidence.forEach { row ->
                 append("## [").append(row.optString("id")).append("] ").append(row.optString("title")).append("\n\n")
                 append(row.optString("content").take(1200)).append("\n\n")
