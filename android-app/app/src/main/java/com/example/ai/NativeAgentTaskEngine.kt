@@ -125,6 +125,8 @@ Rules:
         }
 
         while (index < steps.length()) {
+            val latestTask = read(taskId)
+            if (latestTask?.optString("status") == "CANCELLED") return render(latestTask)
             val step = steps.optJSONObject(index) ?: break
             val stepStatus = step.optString("status")
             if (stepStatus == "NEEDS_REVIEW") {
