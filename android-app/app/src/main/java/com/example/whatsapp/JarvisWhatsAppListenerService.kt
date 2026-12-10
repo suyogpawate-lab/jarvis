@@ -70,7 +70,8 @@ class JarvisWhatsAppListenerService : NotificationListenerService() {
             WhatsAppAutoReplyBus.cacheLiveReplyAction(
                 chatTitle = parsed.chatTitle,
                 senderName = parsed.senderName,
-                action = replyAction
+                action = replyAction,
+                isGroup = parsed.isGroup
             )
         }
 
