@@ -184,6 +184,7 @@ const PAIR_NUMBER = String(
 ).replace(/\D/g, "");
 let pairingRequestedAt = 0;
 let pairingInFlight = false;
+let latestPairingPhone = "";
 
 let qrTerminal = null;
 try {
@@ -202,7 +203,8 @@ async function handleUnlinked(qr) {
 
     try {
       const code = await sock.requestPairingCode(PAIR_NUMBER);
-      latestPairingCode = String(code);
+      latestPairingCode = String(code).replace(/[^A-Z0-9-]/gi, "");
+      latestPairingPhone = PAIR_NUMBER;
       broadcastStatus();
       const pretty = String(code).match(/.{1,4}/g)?.join("-") || code;
       console.log(`[WHATSAPP] PAIRING CODE: ${pretty}`);
@@ -213,6 +215,7 @@ async function handleUnlinked(qr) {
     } catch (error) {
       pairingRequestedAt = 0;
       latestPairingCode = "";
+      latestPairingPhone = "";
       lastError = error?.message || String(error);
       broadcastStatus();
       console.error("[WHATSAPP] Could not request a pairing code:", error?.message || error);
@@ -290,6 +293,8 @@ async function connectWhatsApp() {
       connectionState = "open";
       latestQr = "";
       latestPairingCode = "";
+      latestPairingPhone = "";
+      pairingRequestedAt = 0;
       lastError = null;
       broadcastStatus();
       console.log("[WHATSAPP] Connected.");
@@ -410,33 +415,40 @@ const server = http.createServer(async (req, res) => {
       if (sock.authState?.creds?.registered || connectionState === "open") {
         return sendJson(res, 409, { ok: false, error: "This WhatsApp session is already linked." });
       }
-      if (latestPairingCode) {
+      if (latestPairingCode &&
+          latestPairingPhone === phone &&
+          Date.now() - pairingRequestedAt < 90000) {
         return sendJson(res, 200, { ok: true, pairingCode: latestPairingCode });
       }
       if (pairingInFlight) {
         return sendJson(res, 409, { ok: false, error: "A pairing-code request is already in progress. Wait for its result." });
       }
-      // QR may be emitted before connection.update reports "connecting". Do not
-      // gate pairing on connectionState; wait for the actual Baileys QR event.
-      const qrDeadline = Date.now() + 25000;
-      while (!latestQr && Date.now() < qrDeadline && sock && connectionState !== "open" && connectionState !== "closed") {
-        await new Promise(resolve => setTimeout(resolve, 200));
+      if (typeof sock.requestPairingCode !== "function" ||
+          connectionState === "closed" ||
+          connectionState === "error") {
+        return sendJson(res, 503, { ok: false, error: lastError || "Baileys socket is not ready yet. Wait for the bridge to initialize, then retry." });
       }
-      if (!latestQr) {
-        return sendJson(res, 409, { ok: false, error: lastError || "Baileys has not emitted a pairing QR yet. Confirm the bridge is connecting, then retry." });
-      }
+
+      // Baileys phone-number pairing does not depend on a QR event. Waiting for
+      // latestQr here deadlocked the request on devices where Baileys never
+      // emitted a QR because phone-number linking was intended.
       pairingInFlight = true;
       pairingRequestedAt = Date.now();
+      latestPairingCode = "";
+      latestPairingPhone = "";
       try {
         const code = await sock.requestPairingCode(phone);
         latestPairingCode = String(code).replace(/[^A-Z0-9-]/gi, "");
         if (!latestPairingCode) throw new Error("Baileys returned an empty pairing code.");
+        latestPairingPhone = phone;
         latestQr = "";
         lastError = null;
         broadcastStatus();
         return sendJson(res, 200, { ok: true, pairingCode: latestPairingCode });
       } catch (error) {
         pairingRequestedAt = 0;
+        latestPairingCode = "";
+        latestPairingPhone = "";
         lastError = error?.message || String(error);
         broadcastStatus();
         return sendJson(res, 500, { ok: false, error: lastError });
