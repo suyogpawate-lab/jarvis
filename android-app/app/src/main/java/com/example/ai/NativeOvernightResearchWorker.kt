@@ -389,6 +389,7 @@ class NativeOvernightResearchWorker(
         fun start(context: Context, query: String, deliveryAt: String? = null): JSONObject {
             val clean = query.trim().replace(Regex("\\s+"), " ").take(400)
             require(clean.length >= 4) { "Research topic must contain at least four characters." }
+            NativeWebSearchEngine().validateQuery(clean)
             val deadline = parseDeliveryDeadline(deliveryAt)
             val now = System.currentTimeMillis()
             val collectionDeadline = if (deadline != null) {
