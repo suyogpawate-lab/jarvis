@@ -115,25 +115,29 @@ class JarvisBaileysBridgeClient {
         runCatching {
             val base = validateBridgeUrl(rawBaseUrl)
             val digits = phoneNumber.replace(Regex("[^0-9]"), "")
-            require(digits.length in 8..16) { "Enter your WhatsApp phone number with country code (e.g. 919876543210)." }
-
-            val payload = JSONObject()
-                .put("phone", digits)
-                .put("phoneNumber", digits)
-                .toString()
-
-            val respBody = postFirstSuccessful(
-                base,
-                authToken,
-                listOf("/pair", "/pair-code", "/api/pair"),
-                payload
-            )
-            val obj = JSONObject(respBody)
-            val code = obj.optString("pairingCode")
-                .ifBlank { obj.optString("code") }
-                .ifBlank { obj.optString("pairing_code") }
-            require(code.isNotBlank()) { "Bridge did not return a pairing code." }
-            code
+            require(digits.length in 8..16) { "Enter your WhatsApp phone number with country code." }
+            val payload = JSONObject().put("phone", digits).put("phoneNumber", digits).toString()
+            val requestBuilder = Request.Builder()
+                .url("$base/pair")
+                .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .header("Accept", "application/json")
+                .header("User-Agent", "JARVIS-Android/1.0")
+            if (authToken.isNotBlank()) {
+                requestBuilder.header("Authorization", "Bearer $authToken")
+                requestBuilder.header("X-Bridge-Token", authToken)
+            }
+            client.newCall(requestBuilder.build()).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                val obj = runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
+                if (!response.isSuccessful || !obj.optBoolean("ok", response.isSuccessful)) {
+                    error(obj.optString("error").ifBlank { "Pairing request failed (HTTP ${response.code})." })
+                }
+                val code = obj.optString("pairingCode")
+                    .ifBlank { obj.optString("code") }
+                    .ifBlank { obj.optString("pairing_code") }
+                require(code.isNotBlank()) { "Baileys returned an empty pairing code." }
+                code
+            }
         }
     }
 
