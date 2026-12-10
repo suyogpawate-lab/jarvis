@@ -1889,6 +1889,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 },
                 recentMessages = recentHistory,
                 memories = memories,
+                systemPrompt = s.systemPrompt,
                 executeTool = { name, arguments -> executeNativeFastAgentTool(name, arguments) },
                 onProgress = { detail, warning ->
                     appendLog(
