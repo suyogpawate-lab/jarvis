@@ -184,7 +184,7 @@ class NativeScreenPerceptionEngine(
                     ?: return null
                 if (!target.optBoolean("clickable", false)) return null
                 val label = target.optString("text") + " " + target.optString("description")
-                if (Regex("""\\b(send|post|publish|submit|purchase|buy|pay|transfer|delete|remove|share|invite|block|unfollow)\\b""", RegexOption.IGNORE_CASE).containsMatchIn(label)) return null
+                if (Regex("""\b(send|post|publish|submit|purchase|buy|pay|transfer|delete|remove|share|invite|block|unfollow)\b""", RegexOption.IGNORE_CASE).containsMatchIn(label)) return null
                 command.put("element_index", index)
             }
             "tap" -> {
