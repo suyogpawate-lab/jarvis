@@ -56,7 +56,7 @@ class NativeFastAgent {
             val text = prompt.trim()
             if (text.isEmpty()) return false
             return Regex(
-                """\b(send\s+(?:an?\s+)?email|email|gmail|whatsapp|set alarm|set timer|launch|open\s+(?:the\s+)?(?:app|url|website|browser)|tap|click|swipe|screen control|screen snapshot|read (?:the )?screen|what(?:'s| is) on (?:my )?screen|analyze (?:the )?screen|describe (?:the )?screen|battery|storage|ram|device memory|volume|flashlight|torch|wifi settings|wi-fi settings|bluetooth settings|search local knowledge|search local documents|search the web|web search|search\\s+(?:for|about)|look up online|look up on the web|latest|recent developments|current news|current events|deep research|overnight research|research status|multi-agent|agent discussion|discuss with agents|debate this|panel of experts|website ip|ip address)\b""",
+                """\b(send\s+(?:an?\s+)?email|email|gmail|whatsapp|set alarm|set timer|launch|open\s+(?:the\s+)?(?:app|url|website|browser)|tap|click|swipe|screen control|screen snapshot|read (?:the )?screen|what(?:'s| is) on (?:my )?screen|analyze (?:the )?screen|describe (?:the )?screen|battery|storage|ram|device memory|volume|flashlight|torch|wifi settings|wi-fi settings|bluetooth settings|search local knowledge|search local documents|search the web|web search|search\s+(?:for|about)|look up online|look up on the web|latest|recent developments|current news|current events|deep research|overnight research|research status|multi-agent|agent discussion|discuss with agents|debate this|panel of experts|website ip|ip address)\b""",
                 RegexOption.IGNORE_CASE
             ).containsMatchIn(text)
         }
@@ -493,22 +493,23 @@ class NativeFastAgent {
     }
 
     private fun progressLabel(name: String, args: JSONObject): String = when (name) {
-        "whatsapp_send" -> "send WhatsApp to ${args.optString("to")}"
-        "whatsapp_read_chat" -> "read WhatsApp chat ${args.optString("contact")}"
-        "open_url" -> "open website ${args.optString("url")}"
-        "launch_android_app" -> "launch ${args.optString("package")}"
+        "whatsapp_send" -> "send WhatsApp to \${args.optString("to")}"
+        "whatsapp_read_chat" -> "read WhatsApp chat \${args.optString("contact")}"
+        "open_url" -> "open website \${args.optString("url")}"
+        "launch_android_app" -> "launch \${args.optString("package")}"
         "search_local_knowledge" -> "search local knowledge"
-        "multi_agent_discussion" -> "run a multi-agent discussion"\n        "web_search" -> "search the public web"
+        "multi_agent_discussion" -> "run a multi-agent discussion"
+        "web_search" -> "search the public web"
         "web_fetch" -> "fetch a webpage"
         "start_overnight_research" -> "start overnight research"
         "research_status" -> "check research progress"
         "resume_overnight_research" -> "resume overnight research"
-        "cancel_overnight_research" -> "cancel overnight research"\n        "web_search" -> "search the public web"\n        "web_fetch" -> "fetch a webpage"\n        "start_overnight_research" -> "start overnight research"\n        "research_status" -> "check research progress"\n        "resume_overnight_research" -> "resume overnight research"\n        "cancel_overnight_research" -> "cancel overnight research"
+        "cancel_overnight_research" -> "cancel overnight research"
         "set_alarm" -> "set Android alarm"
         "set_timer" -> "set Android timer"
         "screen_view" -> "analyze current screen"
-        "screen_control" -> "Android screen ${args.optString("action")}"
-        "email_send" -> "send email to ${args.optString("to")}"
+        "screen_control" -> "Android screen \${args.optString("action")}"
+        "email_send" -> "send email to \${args.optString("to")}"
         "email_search" -> "search Gmail"
         "email_list_recent", "email_list_unread" -> "read Gmail inbox"
         else -> name
