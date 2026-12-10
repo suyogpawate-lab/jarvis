@@ -74,7 +74,7 @@ class NativeDiscussionEngine(
             append(cleanTopic).append("\n\n")
             append("Evaluate, do not blindly trust, these independent contributions. Resolve disagreements, ")
             append("correct unsupported statements, preserve uncertainty, and cite web sources using their [Wn] IDs. ")
-            append("Do not mention agents, models, or the discussion process. Do not claim exhaustive web coverage.\n\n")
+            append("Do not mention agents, models, or the discussion process. Do not claim exhaustive web coverage. Keep restricted dangerous topics factual and safety-focused; do not provide actionable assistance.\n\n")
             append("CONTRIBUTIONS:\n").append(transcriptText.take(16_000))
             if (evidence.isNotBlank()) {
                 append("\n\nSOURCE REGISTER:\n").append(
