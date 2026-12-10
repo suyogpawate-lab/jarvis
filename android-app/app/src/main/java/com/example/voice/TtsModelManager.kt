@@ -193,11 +193,9 @@ class TtsModelManager(context: Context) {
                 .trim()
             val voiceId = rawVoiceId.substringAfterLast('/').substringBeforeLast('.').trim()
             if (voiceId.isBlank()) return@forEach
-            val language = entry.optString("language").trim().lowercase(Locale.US)
-            val locale = entry.optString("locale").trim().lowercase(Locale.US)
-            val isEnglish = language.startsWith("en") || locale.startsWith("en")
-            if (!isEnglish) return@forEach
-
+            val locale = entry.optString("locale").trim().ifBlank {
+                entry.optString("language").trim().ifBlank { "Language not specified" }
+            }
             val name = entry.optString("name").ifBlank { voiceId }
             val legacyKey = PHONON_VOICE_IDS.entries.firstOrNull { it.value == voiceId }?.key
             val key = legacyKey ?: "phonon_" + voiceId.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "_")
