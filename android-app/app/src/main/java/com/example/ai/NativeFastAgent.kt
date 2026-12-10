@@ -52,7 +52,7 @@ class NativeFastAgent {
                 RegexOption.IGNORE_CASE
             ).containsMatchIn(prompt)
         fun requiresDiscussion(prompt: String): Boolean =
-            Regex("""\b(multi[- ]agent|agent discussion|discussion with agents|discuss with agents|multiple agents|panel of experts|debate this|run a discussion)\b""", RegexOption.IGNORE_CASE)
+            Regex("""\b(multi[- ]agent|agent discussion|discussion with agents|discuss with agents|multiple agents|panel of experts|debate this|run a discussion|discussion|discuss)\b""", RegexOption.IGNORE_CASE)
                 .containsMatchIn(prompt)
 
         fun requiresOmniRouteReasoning(prompt: String): Boolean =
