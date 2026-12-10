@@ -1,4 +1,4 @@
-name: Build and publish JARVIS standalone APK (com.jarvis, native research, agents, and voice v9)
+name: Build and publish JARVIS standalone APK (com.jarvis, native research, agents, and voice v10)
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: jarvis-android-apk-release-v9
+  group: jarvis-android-apk-release-v10
   cancel-in-progress: false
 
 jobs:
@@ -38,6 +38,11 @@ jobs:
           cache: npm
           cache-dependency-path: source/whatsapp/package-lock.json
 
+      - name: Set up Rust for the Android ARM64 Phonon worker
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
@@ -51,6 +56,9 @@ jobs:
 
       - name: Build checksum-pinned Mirage ARM64 worker and fetch model
         run: bash source/android-app/scripts/build-mirage-worker.sh
+
+      - name: Build local Phonon ARM64 worker
+        run: bash source/android-app/scripts/build-phonon-worker.sh
 
       - name: Install Baileys production dependencies
         run: |
@@ -67,6 +75,9 @@ jobs:
           unzip -t source/android-app/app/src/main/assets/whatsapp-runtime.zip
           test -s source/android-app/app/src/main/assets/mirage/mirage_worker
           test -s source/android-app/app/src/main/assets/mirage/mirage.cact
+          test -s source/android-app/app/src/main/assets/phonon/jarvis-phonon-worker
+          readelf -h source/android-app/app/src/main/assets/phonon/jarvis-phonon-worker | grep AArch64
+          readelf -l source/android-app/app/src/main/assets/phonon/jarvis-phonon-worker | grep /system/bin/linker64
           echo "Mirage model SHA-256:"
           sha256sum source/android-app/app/src/main/assets/mirage/mirage.cact
           readelf -h source/android-app/app/src/main/assets/mirage/mirage_worker | grep AArch64
@@ -82,7 +93,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | tee "$GITHUB_WORKSPACE/apk-badging.txt"
-          grep -F "package: name='com.jarvis' versionCode='7'" "$GITHUB_WORKSPACE/apk-badging.txt"
+          grep -F "package: name='com.jarvis' versionCode='8'" "$GITHUB_WORKSPACE/apk-badging.txt"
           grep -F "sdkVersion:'29'" "$GITHUB_WORKSPACE/apk-badging.txt"
           grep -F "targetSdkVersion:'35'" "$GITHUB_WORKSPACE/apk-badging.txt"
           cp "$APK" "$GITHUB_WORKSPACE/JARVIS.apk"
