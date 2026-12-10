@@ -48,7 +48,7 @@ class NativeFastAgent {
             val text = prompt.trim()
             if (text.isEmpty()) return false
             return Regex(
-                """\b(send\s+(?:an?\s+)?email|email|gmail|set alarm|set timer|launch|open\s+(?:the\s+)?(?:app|url|website|browser)|tap|click|swipe|screen control|screen snapshot|read (?:the )?screen|what(?:'s| is) on (?:my )?screen|analyze (?:the )?screen|describe (?:the )?screen|battery|storage|ram|device memory|volume|flashlight|torch|wifi settings|wi-fi settings|bluetooth settings|search local knowledge|search local documents|website ip|ip address)\b""",
+                """\b(send\s+(?:an?\s+)?email|email|gmail|whatsapp|set alarm|set timer|launch|open\s+(?:the\s+)?(?:app|url|website|browser)|tap|click|swipe|screen control|screen snapshot|read (?:the )?screen|what(?:'s| is) on (?:my )?screen|analyze (?:the )?screen|describe (?:the )?screen|battery|storage|ram|device memory|volume|flashlight|torch|wifi settings|wi-fi settings|bluetooth settings|search local knowledge|search local documents|website ip|ip address)\b""",
                 RegexOption.IGNORE_CASE
             ).containsMatchIn(text)
         }
@@ -278,8 +278,9 @@ class NativeFastAgent {
             "ROUTING: Groq is the primary agent and decides which native tools to call. Delegate difficult " +
             "reasoning to OmniRoute only through delegate_to_omniroute; it returns analysis only and never executes actions.\n" +
             "SAFETY: Keep safeguards enabled. Ask before destructive or high-impact actions. Never expose or transmit secrets.\n" +
-            "MESSAGING: Drafting is not sending. Only send email when the user clearly requests sending. " +
-            "Never invent recipients, personal facts, or commitments.\n" +
+            "MESSAGING: Drafting is not sending. Only send email or WhatsApp when the user clearly requests sending. " +
+            "Read WhatsApp context before context-dependent replies. One-to-one DMs may be sent after an explicit request; " +
+            "group messages require a separate YES/NO confirmation. Never invent recipients, personal facts, or commitments.\n" +
             "ANDROID: Use native Android tools for alarms, timers, app launches, URLs, screen control, and local knowledge. " +
             "Do not claim shell, Termux, Python, or desktop execution: this standalone app has no such runtime. " +
             "Open apps only when explicitly requested. Use screen control only for explicit user instructions.\n" +
@@ -311,6 +312,20 @@ class NativeFastAgent {
             JSONObject().put("task", string("Specific self-contained subtask."))
                 .put("context", string("Optional concise evidence or context.")),
             listOf("task")
+        )
+        add(
+            "whatsapp_send",
+            "Send a WhatsApp message to a named contact or group. For a one-to-one DM, use when the user explicitly asks to send or reply. Group messages always require a separate YES/NO confirmation in the app.",
+            JSONObject().put("to", string("Contact or group name, phone number, or WhatsApp JID."))
+                .put("message", string("Final message text to send.")),
+            listOf("to", "message")
+        )
+        add(
+            "whatsapp_read_chat",
+            "Read recent locally cached WhatsApp conversation context for a contact or group. Use before sending when the message depends on what was said.",
+            JSONObject().put("contact", string("Contact or group name, phone number, or WhatsApp JID."))
+                .put("limit", integer("Number of recent messages, 1 to 30.")),
+            listOf("contact")
         )
         add(
             "open_url",
@@ -423,6 +438,8 @@ class NativeFastAgent {
     }
 
     private fun progressLabel(name: String, args: JSONObject): String = when (name) {
+        "whatsapp_send" -> "send WhatsApp to ${args.optString("to")}"
+        "whatsapp_read_chat" -> "read WhatsApp chat ${args.optString("contact")}"
         "open_url" -> "open website ${args.optString("url")}"
         "launch_android_app" -> "launch ${args.optString("package")}"
         "search_local_knowledge" -> "search local knowledge"
