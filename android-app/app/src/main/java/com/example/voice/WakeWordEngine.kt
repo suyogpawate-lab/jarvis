@@ -54,6 +54,7 @@ class WakeWordEngine(
     private val mainHandler = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
     @Volatile private var openWakeWord: OpenWakeWord? = null
+    @Volatile private var wakeDetectorRunning = false
     @Volatile private var wakeDetectorGeneration = 0L
 
     @Volatile
@@ -335,7 +336,7 @@ class WakeWordEngine(
     }
 
     private fun startOpenWakeWord() {
-        if (!wakeStandbyEnabled || mode != VoiceSessionMode.WAKEWORD_STANDBY) return
+        if (!wakeStandbyEnabled || mode != VoiceSessionMode.WAKEWORD_STANDBY || wakeDetectorRunning) return
         mainHandler.removeCallbacks(restartRunnable)
         mainHandler.removeCallbacks(recreateAndRestartRunnable)
         mainHandler.removeCallbacks(partialWakeTriggerRunnable)
@@ -354,6 +355,7 @@ class WakeWordEngine(
 
         openWakeWord = detector
         val generation = ++wakeDetectorGeneration
+        wakeDetectorRunning = true
         runCatching {
             detector.start { score ->
                 if (generation != wakeDetectorGeneration ||
@@ -362,6 +364,7 @@ class WakeWordEngine(
                 ) return@start
 
                 wakeDetectorGeneration++
+                wakeDetectorRunning = false
                 runCatching { detector.stop() }
                 onLog("OpenWakeWord detected Hey Jarvis (confidence ${"%.2f".format(Locale.US, score)}).")
                 onRmsLevel(0f)
@@ -372,12 +375,14 @@ class WakeWordEngine(
             }
             onLog("OpenWakeWord listener started; waiting for Hey Jarvis.")
         }.onFailure { error ->
+            wakeDetectorRunning = false
             onLog("OpenWakeWord could not start: ${error.message ?: error.javaClass.simpleName}")
         }
     }
 
     private fun stopOpenWakeWord(release: Boolean = false) {
         wakeDetectorGeneration++
+        wakeDetectorRunning = false
         val detector = openWakeWord ?: return
         runCatching { detector.stop() }
         if (release) {
