@@ -25,7 +25,7 @@ data class NativeVoiceOption(
  *  - `SHERPA`: On-device ONNX Runtime (`en_GB-alan-medium` / `en_US-bryce-medium`, 22.05kHz)
  *  - `PIPER`: On-device ONNX Runtime (full English Piper VITS catalogue, 22.05kHz)
  *  - `SAY`: On-device ONNX Runtime chunked ZIP-Say streaming pipeline
- *  - `PHONON`: Direct Phonon HTTP client (`edwin`, `toby`, `aldric`, …)
+ *  - `PHONON`: Persistent local ARM64 Phonon 31M Q8 worker (`edwin`, `toby`, `aldric`, …)
  *  - `ANDROID_NEURAL`: Android's configured default TextToSpeech engine/voice (no app-level voice override)
  */
 class JarvisTtsController(
@@ -297,7 +297,7 @@ class JarvisTtsController(
         settings: JarvisSettings,
         onLog: (String, Boolean) -> Unit
     ) {
-        // If a non-Edge provider failed (e.g. Phonon server offline), try Edge Neural first, then offline Android TTS
+        // If a non-Edge provider failed (e.g. Phonon worker unavailable), try Edge Neural first, then offline Android TTS
         if (settings.ttsProvider != TtsProvider.EDGE_NEURAL) {
             val voice = settings.edgeVoiceName.ifBlank { EdgeNeuralTtsClient.DEFAULT_VOICE }
             onLog("Falling back to Edge Neural TTS ($voice)…", true)
