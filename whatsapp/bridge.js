@@ -424,7 +424,8 @@ const server = http.createServer(async (req, res) => {
       if (pairingInFlight) {
         return sendJson(res, 409, { ok: false, error: "A pairing-code request is already in progress. Wait for its result." });
       }
-      if (typeof sock.requestPairingCode !== "function" ||
+      if (!sock ||
+          typeof sock.requestPairingCode !== "function" ||
           connectionState === "closed" ||
           connectionState === "error") {
         return sendJson(res, 503, { ok: false, error: lastError || "Baileys socket is not ready yet. Wait for the bridge to initialize, then retry." });
