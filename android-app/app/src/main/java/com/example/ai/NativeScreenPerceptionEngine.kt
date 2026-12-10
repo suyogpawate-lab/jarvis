@@ -134,9 +134,13 @@ class NativeScreenPerceptionEngine(
             append("LOCAL VISUAL PERCEPTION (evidence only):\n").append(visual.take(6000)).append("\n\n")
             append("ACCESSIBILITY HIERARCHY:\n").append(beforeCompact)
         }
-        val raw = askGroq(plannerPrompt, settings, keys)
-        val plan = parsePlan(raw)
-            ?: return "I couldn't produce a valid, constrained screen-action plan. No action was taken."
+        val explicitAction = accessibility.parseExplicitAction(request)
+        val plan = if (explicitAction != null) {
+            JSONObject(explicitAction.toString()).put("status", "action")
+        } else {
+            val raw = askGroq(plannerPrompt, settings, keys)
+            parsePlan(raw) ?: return "I couldn't produce a valid, constrained screen-action plan. No action was taken."
+        }
         when (plan.optString("status")) {
             "clarify" -> return plan.optString("question").trim().take(300).ifBlank { "Which visible control do you mean?" }
             "cannot" -> return plan.optString("reason").trim().take(300).ifBlank { "I can't safely identify that screen action." }
@@ -193,8 +197,9 @@ class NativeScreenPerceptionEngine(
                 val values = coords.map { it as Int }
                 if (values[0] !in 0 until width || values[2] !in 0 until width ||
                     values[1] !in 0 until height || values[3] !in 0 until height) return null
-                val duration = plan.opt("duration_ms") ?: 350
-                if (duration !is Int) return null
+                val durationValue = plan.opt("duration_ms") ?: 350
+                if (durationValue !is Number || durationValue.toDouble() % 1.0 != 0.0) return null
+                val duration = durationValue.toInt()
                 command.put("x1", values[0]).put("y1", values[1])
                     .put("x2", values[2]).put("y2", values[3])
                     .put("duration_ms", duration.coerceIn(80, 1500))
