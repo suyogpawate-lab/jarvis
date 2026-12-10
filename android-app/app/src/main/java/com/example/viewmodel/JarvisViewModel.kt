@@ -498,6 +498,15 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 ttsController.setPreferredNativeVoice(loaded.nativeVoiceName)
                 val packs = ttsModelManager.allPackStatuses(loaded.sherpaVoice, loaded.piperVoice)
                 _uiState.update { it.copy(settings = loaded, ttsPackStatuses = packs) }
+                if (loaded.ttsProvider == TtsProvider.PIPER &&
+                    ttsModelManager.isPackInstalled(TtsProvider.PIPER, loaded.piperVoice)
+                ) {
+                    viewModelScope.launch {
+                        ttsController.prewarmPiper(loaded.piperVoice) { msg, warn ->
+                            appendLog(LogSource.VOICE_TTS, if (warn) LogLevel.WARN else LogLevel.INFO, msg)
+                        }
+                    }
+                }
                 if (!didApplyInitialWakeSetting) {
                     didApplyInitialWakeSetting = true
                     if (loaded.handsFreeWakeWord && hasMicPermission() && wakeWordEngine.isAvailable()) {
@@ -862,6 +871,11 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             refreshTtsPackStatuses()
             res.onSuccess {
                 appendLog(LogSource.VOICE_TTS, LogLevel.SUCCESS, "${provider.displayName} ONNX pack installed offline.")
+                if (provider == TtsProvider.PIPER) {
+                    ttsController.prewarmPiper(hint) { msg, warn ->
+                        appendLog(LogSource.VOICE_TTS, if (warn) LogLevel.WARN else LogLevel.INFO, msg)
+                    }
+                }
             }.onFailure { err ->
                 val msg = err.message ?: "Voice pack download failed"
                 appendLog(LogSource.VOICE_TTS, LogLevel.ERROR, msg)
