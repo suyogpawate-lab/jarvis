@@ -170,7 +170,10 @@ class OpenWakeWord private constructor(
      * The [listener] is called on the **main thread** each time the wake word is detected.
      * Requires `RECORD_AUDIO` permission.
      */
-    fun start(listener: OnDetectionListener) {
+    fun start(
+        listener: OnDetectionListener,
+        onError: ((Throwable) -> Unit)? = null
+    ) {
         if (isRunning) return
         this.listener = listener
         isRunning = true
@@ -181,13 +184,16 @@ class OpenWakeWord private constructor(
                 if (melSpecSession == null) initModels()
                 initBuffers()
                 if (!initAudioRecord()) {
-                    Log.e(TAG, "Failed to initialize AudioRecord – missing RECORD_AUDIO permission?")
-                    return@Thread
+                    throw IllegalStateException("AudioRecord could not initialize; check microphone permission and audio input availability.")
                 }
                 audioLoop()
             } catch (e: Exception) {
                 Log.e(TAG, "Error in processing thread", e)
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    onError?.invoke(e)
+                }
             } finally {
+                isRunning = false
                 releaseAudioRecord()
             }
         }, "OpenWakeWord")
@@ -209,7 +215,8 @@ class OpenWakeWord private constructor(
             wakeWordSession?.close()
             embeddingSession?.close()
             melSpecSession?.close()
-            ortEnv?.close()
+            // OrtEnvironment.getEnvironment() is process-global and shared with the
+            // app's TTS ONNX sessions. Close only our sessions, never the global environment.
         } catch (e: Exception) {
             Log.w(TAG, "Error releasing ONNX sessions", e)
         }
