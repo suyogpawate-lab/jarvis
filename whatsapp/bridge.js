@@ -297,6 +297,8 @@ async function connectWhatsApp() {
 
     if (connection === "close") {
       connectionState = "closed";
+      latestQr = "";
+      latestPairingCode = "";
       broadcastStatus();
 
       const statusCode =
