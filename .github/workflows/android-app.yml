@@ -1,4 +1,4 @@
-name: Build JARVIS Android source artifact (com.jarvis v1.3)
+name: Build JARVIS Android source artifact (com.jarvis v1.4)
 
 on:
   push:
@@ -12,8 +12,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: jarvis-android-apk-release
-  cancel-in-progress: true
+  group: jarvis-android-source-artifact-v1.4
+  cancel-in-progress: false
 
 jobs:
   build-and-publish:
@@ -81,7 +81,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | tee "$GITHUB_WORKSPACE/apk-badging.txt"
-          grep -F "package: name='com.jarvis' versionCode='6'" "$GITHUB_WORKSPACE/apk-badging.txt"
+          grep -F "package: name='com.jarvis' versionCode='7'" "$GITHUB_WORKSPACE/apk-badging.txt"
           grep -F "sdkVersion:'29'" "$GITHUB_WORKSPACE/apk-badging.txt"
           grep -F "targetSdkVersion:'35'" "$GITHUB_WORKSPACE/apk-badging.txt"
           cp "$APK" "$GITHUB_WORKSPACE/JARVIS.apk"
@@ -90,7 +90,7 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-Android-v1.3
+          name: JARVIS-Android-v1.4
           path: JARVIS.apk
           if-no-files-found: error
           retention-days: 14
