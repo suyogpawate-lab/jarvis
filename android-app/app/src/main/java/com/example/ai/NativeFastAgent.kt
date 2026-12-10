@@ -52,6 +52,14 @@ class NativeFastAgent {
                 RegexOption.IGNORE_CASE
             ).containsMatchIn(prompt)
 
+        fun requiresDiscussion(prompt: String): Boolean =
+            Regex("""\\b(multi[- ]agent|agent discussion|discuss with agents|panel of experts|debate this)\\b""", RegexOption.IGNORE_CASE)
+                .containsMatchIn(prompt)
+
+        fun requiresOmniRouteReasoning(prompt: String): Boolean =
+            Regex("""\\b(deep analysis|in[- ]depth|complex reasoning|architect(?:ure)?|system design|debug(?:ging)?|root cause|trade[- ]offs|formal proof|derive|prove|compare and contrast)\\b""", RegexOption.IGNORE_CASE)
+                .containsMatchIn(prompt)
+
         fun requiresTools(prompt: String): Boolean {
             val text = prompt.trim()
             if (text.isEmpty()) return false
