@@ -1019,6 +1019,40 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             trimmed
         }
 
+        // CLI-compatible conversation controls. These run before the turn is
+        // appended, so /clear and /newchat cannot accidentally retain themselves.
+        val lowerCommand = processed.lowercase(Locale.US)
+        if (lowerCommand == "/clear" || lowerCommand == "/newchat") {
+            clearChatHistory()
+            finishVoiceTurn(if (fromVoice) "Conversation cleared." else null, fromVoice = fromVoice)
+            return
+        }
+        val historyMatch = Regex("""^/history(?:\\s+(\\d+))?$""", RegexOption.IGNORE_CASE).matchEntire(processed)
+        if (historyMatch != null) {
+            val limit = historyMatch.groupValues.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 30) ?: 12
+            val recent = _uiState.value.messages
+                .filterNot { it.transport == "btw" || it.transport == "history" }
+                .takeLast(limit)
+            val reply = if (recent.isEmpty()) {
+                "There is no saved conversation history yet."
+            } else {
+                recent.joinToString("\\n") { item ->
+                    val speaker = if (item.role == "user") "YOU" else if (item.role == "assistant") "JARVIS" else "SYSTEM"
+                    "$speaker: ${item.text.take(500)}"
+                }
+            }
+            appendAssistantReply(reply, "history", 0L)
+            finishVoiceTurn(if (fromVoice) "Displayed the last ${recent.size} conversation messages." else reply, fromVoice = fromVoice)
+            return
+        }
+        if (lowerCommand.startsWith("/btw ")) {
+            val aside = processed.substringAfter(' ').trim()
+            if (aside.isNotBlank()) {
+                runAsideQuestion(aside, fromVoice)
+                return
+            }
+        }
+
         // Pause mic cleanly while JARVIS processes this command
         wakeWordEngine.enterAssistantBusy()
 
@@ -1373,6 +1407,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         // Drop the "Thinking…" placeholder AND the current user turn (which is sent as `prompt`)
         // so we never send two consecutive `role: "user"` messages to the LLM.
         val recentHistory = _uiState.value.messages.dropLast(2)
+            .filterNot { it.transport == "btw" || it.transport == "history" }
         val memories = _uiState.value.memories
 
         // Step A: Try the user's configured AI provider directly on Android (from Engine Settings)
@@ -1701,6 +1736,29 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             }
         } catch (error: Exception) {
             fail("${error.javaClass.simpleName}: ${error.message ?: "native tool failed"}")
+        }
+    }
+
+    private fun runAsideQuestion(prompt: String, fromVoice: Boolean) {
+        val settings = _uiState.value.settings
+        val keys = secretStore.currentKeys()
+        val memories = _uiState.value.memories
+        viewModelScope.launch {
+            val started = System.currentTimeMillis()
+            val result = providerClient.streamChat(
+                settings = settings,
+                apiKeys = keys,
+                prompt = prompt,
+                recentMessages = emptyList(),
+                memories = memories,
+                onPartialText = {}
+            )
+            val reply = result.fold(
+                onSuccess = { it.text },
+                onFailure = { "Aside request failed: ${it.message ?: "provider unavailable"}" }
+            )
+            appendAssistantReply(reply, "btw", System.currentTimeMillis() - started)
+            finishVoiceTurn(reply, fromVoice = fromVoice)
         }
     }
 
