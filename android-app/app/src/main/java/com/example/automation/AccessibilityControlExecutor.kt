@@ -91,7 +91,9 @@ class AccessibilityControlExecutor(context: Context) {
 
         if (input.startsWith("type ", ignoreCase = true)) {
             val text = input.substringAfter(' ').trim()
-            if (text.isNotEmpty() && text.length <= 2000) {
+            val hasTargetClause = Regex("""\\s+(?:into|in|on)\\s+(?:the\\s+)?(?:search|text|input|message|chat|field|box|bar)\\b""", RegexOption.IGNORE_CASE)
+                .containsMatchIn(text)
+            if (!hasTargetClause && text.isNotEmpty() && text.length <= 2000) {
                 return JSONObject().put("action", "type").put("text", text)
             }
         }
