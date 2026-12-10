@@ -35,7 +35,7 @@ class NativeScreenPerceptionEngine(
             RegexOption.IGNORE_CASE
         )
         private val DIRECT_HIGH_IMPACT_RE = Regex(
-            """^(?:please\s+)?(?:send|post|publish|submit|purchase|buy|pay|transfer|delete|remove|share|invite)\b|\b(?:tap|click|press)\s+(?:the\s+)?(?:send|post|publish|submit|buy|pay|delete|remove)\b""",
+            """^(?:please\s+)?(?:send|post|publish|submit|purchase|buy|pay|transfer|delete|remove|share|invite|block|unfollow)\b|\b(?:tap|touch|click|press)\s+(?:the\s+)?(?:send|post|publish|submit|purchase|buy|pay|transfer|delete|remove|share|invite|block|unfollow)\b""",
             RegexOption.IGNORE_CASE
         )
     }
