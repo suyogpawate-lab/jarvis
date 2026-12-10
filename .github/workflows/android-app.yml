@@ -1,4 +1,4 @@
-name: Build and publish JARVIS standalone APK (com.jarvis, native FastAgent v3)
+name: Build and publish JARVIS standalone APK (com.jarvis, Groq-primary v4)
 
 on:
   push:
