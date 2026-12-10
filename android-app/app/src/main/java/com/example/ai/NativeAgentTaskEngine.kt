@@ -48,6 +48,7 @@ Rules:
 - Prefer inspect/read/search before actions that change state.
 - Avoid sending messages, posting, deleting, purchasing, calling, sharing, or changing settings unless essential; those steps will require typed approval.
 - Do not invent contacts, recipients, URLs, or personal facts.
+- Do not create tasks that locate, acquire, use, or facilitate restricted dangerous content or activities.
 - No nested task commands. Do not claim anything has been executed.
 """.trimIndent()
         val omni = providerClient.streamChat(
