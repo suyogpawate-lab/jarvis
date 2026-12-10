@@ -65,6 +65,21 @@ jobs:
           mkdir -p android-app/app/src/main/assets
           (cd whatsapp && zip -qr "$GITHUB_WORKSPACE/android-app/app/src/main/assets/whatsapp-runtime.zip" bridge.js package.json package-lock.json node_modules)
 
+      - name: Fetch pinned OpenWakeWord Hey Jarvis models
+        run: |
+          set -euo pipefail
+          OWW_REV=b49f3ab14cf558ac0c2aef73a5e6c83da7a08558
+          OWW_BASE="https://raw.githubusercontent.com/msnilsen/openwakeword-android/${OWW_REV}/openwakeword/src/main/assets/openwakeword"
+          DEST="android-app/app/src/main/assets/openwakeword"
+          mkdir -p "$DEST"
+          for asset in melspectrogram.onnx embedding_model.onnx hey_jarvis_v0.1.onnx; do
+            curl --fail --location --retry 3 --retry-all-errors "$OWW_BASE/$asset" -o "$DEST/$asset"
+            test -s "$DEST/$asset"
+          done
+          test "$(stat -c%s "$DEST/hey_jarvis_v0.1.onnx")" -gt 100000
+          test "$(stat -c%s "$DEST/embedding_model.onnx")" -gt 100000
+          test "$(stat -c%s "$DEST/melspectrogram.onnx")" -gt 100000
+
       - name: Verify bundled runtimes
         run: |
           node --check whatsapp/bridge.js
@@ -84,21 +99,6 @@ jobs:
           readelf -l android-app/app/src/main/assets/phonon/jarvis-phonon-worker | grep /system/bin/linker64
           sha256sum android-app/app/src/main/assets/mirage/mirage.cact
           readelf -h android-app/app/src/main/assets/mirage/mirage_worker | grep AArch64
-
-      - name: Fetch pinned OpenWakeWord Hey Jarvis models
-        run: |
-          set -euo pipefail
-          OWW_REV=b49f3ab14cf558ac0c2aef73a5e6c83da7a08558
-          OWW_BASE="https://raw.githubusercontent.com/msnilsen/openwakeword-android/${OWW_REV}/openwakeword/src/main/assets/openwakeword"
-          DEST="android-app/app/src/main/assets/openwakeword"
-          mkdir -p "$DEST"
-          for asset in melspectrogram.onnx embedding_model.onnx hey_jarvis_v0.1.onnx; do
-            curl --fail --location --retry 3 --retry-all-errors "$OWW_BASE/$asset" -o "$DEST/$asset"
-            test -s "$DEST/$asset"
-          done
-          test "$(stat -c%s "$DEST/hey_jarvis_v0.1.onnx")" -gt 100000
-          test "$(stat -c%s "$DEST/embedding_model.onnx")" -gt 100000
-          test "$(stat -c%s "$DEST/melspectrogram.onnx")" -gt 100000
 
       - name: Build and validate standalone APK
         working-directory: android-app
