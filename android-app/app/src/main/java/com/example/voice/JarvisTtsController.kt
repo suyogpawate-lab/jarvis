@@ -22,9 +22,7 @@ data class NativeVoiceOption(
  *  - `EDGE_NEURAL`: Native WebSocket (`en-GB-RyanNeural`, `-20Hz`, `-6%`)
  *  - `KITTEN`: On-device ONNX Runtime (`KittenTTS 2 Pico`, 24kHz)
  *  - `KOKORO`: On-device ONNX Runtime (`Kokoro-82M INT8`, 157 voices, 24kHz)
- *  - `SHERPA`: On-device ONNX Runtime (`en_GB-alan-medium` / `en_US-bryce-medium`, 22.05kHz)
  *  - `PIPER`: On-device ONNX Runtime (full English Piper VITS catalogue, 22.05kHz)
- *  - `SAY`: On-device ONNX Runtime chunked ZIP-Say streaming pipeline
  *  - `PHONON`: Persistent local ARM64 Phonon 31M Q8 worker (`edwin`, `toby`, `aldric`, …)
  *  - `ANDROID_NEURAL`: Android's configured default TextToSpeech engine/voice (no app-level voice override)
  */
