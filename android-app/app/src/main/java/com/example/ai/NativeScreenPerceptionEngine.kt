@@ -27,7 +27,7 @@ class NativeScreenPerceptionEngine(
 ) {
     companion object {
         private val ACTION_RE = Regex(
-            """^(?:(?:please\s+)?(?:jarvis[, ]+)?)(?:tap|click|press|select|open|choose|scroll|swipe|type|enter)\b|^(?:go back|go home|open notifications|show recents)\b""",
+            """^(?:(?:please\s+)?(?:jarvis[, ]+)?)(?:tap|touch|click|press|select|open|choose|scroll|swipe|type|enter)\b|^(?:go back|go home|open notifications|show recents)\b""",
             RegexOption.IGNORE_CASE
         )
         private val SCREEN_CONTEXT_RE = Regex(
