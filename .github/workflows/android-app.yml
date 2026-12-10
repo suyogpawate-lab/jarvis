@@ -1,4 +1,4 @@
-name: Build and publish JARVIS standalone APK (com.jarvis, CLI parity v5)
+name: Build and publish JARVIS standalone APK (com.jarvis, CLI parity v6)
 
 on:
   push:
