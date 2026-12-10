@@ -48,7 +48,7 @@ class NativeFastAgent {
             val text = prompt.trim()
             if (text.isEmpty()) return false
             return Regex(
-                """\b(send\s+(?:an?\s+)?email|email|gmail|whatsapp|set alarm|set timer|launch|open\s+(?:the\s+)?(?:app|url|website|browser)|tap|click|swipe|screen control|screen snapshot|read (?:the )?screen|what(?:'s| is) on (?:my )?screen|analyze (?:the )?screen|describe (?:the )?screen|battery|storage|ram|device memory|volume|flashlight|torch|wifi settings|wi-fi settings|bluetooth settings|search local knowledge|search local documents|website ip|ip address)\b""",
+                """\b(send\s+(?:an?\s+)?email|email|gmail|whatsapp|set alarm|set timer|launch|open\s+(?:the\s+)?(?:app|url|website|browser)|tap|click|swipe|screen control|screen snapshot|read (?:the )?screen|what(?:'s| is) on (?:my )?screen|analyze (?:the )?screen|describe (?:the )?screen|battery|storage|ram|device memory|volume|flashlight|torch|wifi settings|wi-fi settings|bluetooth settings|search local knowledge|search local documents|search the web|web search|look up online|look up on the web|deep research|overnight research|research status|website ip|ip address)\b""",
                 RegexOption.IGNORE_CASE
             ).containsMatchIn(text)
         }
@@ -479,7 +479,13 @@ class NativeFastAgent {
         "whatsapp_read_chat" -> "read WhatsApp chat ${args.optString("contact")}"
         "open_url" -> "open website ${args.optString("url")}"
         "launch_android_app" -> "launch ${args.optString("package")}"
-        "search_local_knowledge" -> "search local knowledge"\n        "web_search" -> "search the public web"\n        "web_fetch" -> "fetch a webpage"\n        "start_overnight_research" -> "start overnight research"\n        "research_status" -> "check research progress"\n        "resume_overnight_research" -> "resume overnight research"\n        "cancel_overnight_research" -> "cancel overnight research"
+        "search_local_knowledge" -> "search local knowledge"
+        "web_search" -> "search the public web"
+        "web_fetch" -> "fetch a webpage"
+        "start_overnight_research" -> "start overnight research"
+        "research_status" -> "check research progress"
+        "resume_overnight_research" -> "resume overnight research"
+        "cancel_overnight_research" -> "cancel overnight research"\n        "web_search" -> "search the public web"\n        "web_fetch" -> "fetch a webpage"\n        "start_overnight_research" -> "start overnight research"\n        "research_status" -> "check research progress"\n        "resume_overnight_research" -> "resume overnight research"\n        "cancel_overnight_research" -> "cancel overnight research"
         "set_alarm" -> "set Android alarm"
         "set_timer" -> "set Android timer"
         "screen_view" -> "analyze current screen"
