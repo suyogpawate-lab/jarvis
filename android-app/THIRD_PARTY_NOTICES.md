@@ -18,3 +18,11 @@ upstream OpenWakeWord project.
 
 The three ONNX assets are fetched at build time from the pinned Android port commit and are not checked
 into this repository. This keeps the source repository small while making the build reproducible.
+
+## Phonon model and voice embeddings
+
+The local Phonon S (31M) model and downloadable English voice embeddings are sourced from
+[gradium/phonon-31m-en](https://huggingface.co/gradium/phonon-31m-en) and
+[gradium/phonon-voices](https://huggingface.co/gradium/phonon-voices), respectively. These model and
+voice files are distributed under Apache License 2.0. The app downloads only the selected voice
+embedding into app-private storage.
