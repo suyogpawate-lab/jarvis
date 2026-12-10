@@ -115,6 +115,7 @@ data class JarvisUiState(
     val availableKittenVoices: List<VoicePresetOption> = emptyList(),
     val availableKokoroVoices: List<VoicePresetOption> = emptyList(),
     val availablePiperVoices: List<VoicePresetOption> = emptyList(),
+    val availablePhononVoices: List<VoicePresetOption> = emptyList(),
     val ttsPackStatuses: Map<TtsProvider, TtsPackStatus> = emptyMap(),
     val ttsDownloadProgress: TtsDownloadProgress? = null,
     val logFilter: LogSource? = null,
@@ -535,14 +536,16 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             val piper = cachedPiperVoiceCatalog ?: ttsModelManager.fetchPiperVoiceCatalog().also { fetched ->
                 if (fetched.isNotEmpty()) cachedPiperVoiceCatalog = fetched
             }
+            val phonon = runCatching { ttsModelManager.fetchPhononVoiceCatalog() }.getOrDefault(emptyList())
             _uiState.update { state ->
                 state.copy(
                     availableKittenVoices = kitten,
                     availableKokoroVoices = kokoro,
-                    availablePiperVoices = piper
+                    availablePiperVoices = piper,
+                    availablePhononVoices = phonon
                 )
             }
-            if (!catalogAssetsReady || piper.isEmpty() || kitten.isEmpty() || kokoro.isEmpty()) {
+            if (!catalogAssetsReady || piper.isEmpty() || kitten.isEmpty() || kokoro.isEmpty() || phonon.isEmpty()) {
                 ttsCatalogLoadStarted = false
             }
         }
