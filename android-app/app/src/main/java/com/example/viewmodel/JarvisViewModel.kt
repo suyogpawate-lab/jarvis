@@ -905,7 +905,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             settingsRepo.updateNativeVoiceName(voiceName)
             ttsController.setPreferredNativeVoice(voiceName)
-            appendLog(LogSource.VOICE_TTS, LogLevel.INFO, "Offline Android voice -> ${voiceName.ifBlank { "Auto en-GB" }}")
+            appendLog(LogSource.VOICE_TTS, LogLevel.INFO, "Android system TTS voice -> ${voiceName.ifBlank { "System default" }}")
         }
     }
 
@@ -2043,7 +2043,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             TtsProvider.PIPER -> "Piper ${s.piperVoice}"
             TtsProvider.SAY -> "Zip Say ${s.sherpaVoice}"
             TtsProvider.PHONON -> "Phonon ${s.phononVoice}"
-            TtsProvider.ANDROID_NEURAL -> "offline British English"
+            TtsProvider.ANDROID_NEURAL -> "Android system default voice"
         }
         speakReply("Systems online, sir. Jarvis speech engine calibrated to $label without Termux.")
     }
