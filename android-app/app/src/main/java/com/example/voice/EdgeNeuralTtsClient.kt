@@ -64,6 +64,21 @@ class EdgeNeuralTtsClient(private val context: Context) {
         }
     }
 
+    suspend fun prewarm(
+        voiceName: String = DEFAULT_VOICE,
+        pitch: String = DEFAULT_PITCH,
+        rate: String = DEFAULT_RATE
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val myGen = generation.incrementAndGet()
+        runCatching {
+            val audio = withTimeout(11_000L) {
+                synthesizeMp3("JARVIS is ready.", voiceName.ifBlank { DEFAULT_VOICE }, pitch, rate, myGen)
+            }
+            require(audio.isNotEmpty()) { "Edge Neural TTS warm-up returned empty audio." }
+            // Deliberately discard the warm-up audio; this never speaks during startup.
+        }
+    }
+
     suspend fun speak(
         text: String,
         voiceName: String = DEFAULT_VOICE,
