@@ -1329,8 +1329,8 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         if (!lower.startsWith("/search ") && !lower.startsWith("/deepsearch ") &&
             !lower.startsWith("/research") && !isAgent && !isDiscuss && !isResume) return false
 
-        val reply: String
-        val transport: String
+        var reply = ""
+        var transport = ""
         try {
             when {
                 isResume -> {
