@@ -350,8 +350,9 @@ class NativeOvernightResearchWorker(
             .setOnlyAlertOnce(true)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Cancel", cancel)
             .build()
+        val missionNotificationId = NOTIFICATION_ID + (missionId.hashCode() and 0x7fff)
         return ForegroundInfo(
-            NOTIFICATION_ID,
+            missionNotificationId,
             notification,
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         )
