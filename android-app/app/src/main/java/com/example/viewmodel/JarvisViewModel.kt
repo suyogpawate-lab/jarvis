@@ -536,6 +536,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     availablePiperVoices = piper
                 )
             }
+            if (piper.isEmpty()) ttsCatalogLoadStarted = false
         }
     }
 
