@@ -82,7 +82,15 @@ class JarvisTtsController(
                 val ready = withTimeoutOrNull(8_000L) { localReadySignal.await() } == true
                 onLog(if (ready) "Android system TTS engine initialized in background." else "Android system TTS initialization is still pending.", !ready)
             }
-            TtsProvider.EDGE_NEURAL -> onLog("Edge Neural TTS uses a remote synthesis session per utterance.", false)
+            TtsProvider.EDGE_NEURAL -> edgeClient.prewarm(
+                voiceName = settings.edgeVoiceName,
+                pitch = edgePitch(settings.ttsPitch),
+                rate = edgeRate(settings.ttsSpeed)
+            ).onSuccess {
+                onLog("Edge Neural TTS connection and voice synthesis warmed in background.", false)
+            }.onFailure {
+                onLog("Edge Neural TTS warm-up failed: ${it.message ?: it.javaClass.simpleName}", true)
+            }
             TtsProvider.PHONON -> onnxEngine.prewarmPhonon(settings.phononBaseUrl).onSuccess {
                 onLog("Phonon service health and model warm-up verified.", false)
             }.onFailure {
