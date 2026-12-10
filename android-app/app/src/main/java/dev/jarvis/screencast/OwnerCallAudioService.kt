@@ -110,11 +110,13 @@ class OwnerCallAudioService : Service() {
             ) { "Microphone permission is required for a JARVIS call." }
 
             val initialSettings = settingsRepo.settingsFlow.first()
-            ttsController.prewarmSelected(initialSettings) { message, warning ->
-                if (warning) android.util.Log.w("JARVIS-CALL-TTS", message)
-                else android.util.Log.i("JARVIS-CALL-TTS", message)
-            }
             JarvisConnectionService.onAudioReady(JarvisConnectionService.activeConnection)
+            scope.launch(Dispatchers.IO) {
+                ttsController.prewarmSelected(initialSettings) { message, warning ->
+                    if (warning) android.util.Log.w("JARVIS-CALL-TTS", message)
+                    else android.util.Log.i("JARVIS-CALL-TTS", message)
+                }
+            }
             val greeting = initialMessage.ifBlank {
                 "Hello. J.A.R.V.I.S. is ready. How can I help?"
             }
