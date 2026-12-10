@@ -52,11 +52,11 @@ class NativeFastAgent {
                 RegexOption.IGNORE_CASE
             ).containsMatchIn(prompt)
         fun requiresDiscussion(prompt: String): Boolean =
-            Regex("""\b(multi[- ]agent|agent discussion|discuss with agents|panel of experts|debate this)\b""", RegexOption.IGNORE_CASE)
+            Regex("""\b(multi[- ]agent|agent discussion|discussion with agents|discuss with agents|multiple agents|panel of experts|debate this|run a discussion)\b""", RegexOption.IGNORE_CASE)
                 .containsMatchIn(prompt)
 
         fun requiresOmniRouteReasoning(prompt: String): Boolean =
-            Regex("""\b(deep analysis|in[- ]depth|complex reasoning|architect(?:ure)?|system design|debug(?:ging)?|root cause|trade[- ]offs|formal proof|derive|prove|compare and contrast)\b""", RegexOption.IGNORE_CASE)
+            Regex("""\b(deep analysis|in[- ]depth|complex reasoning|complex task|complex problem|complicated task|think deeply|think through|reason through|architecture|architect|system design|debug(?:ging)?|root cause|trade[- ]offs|formal proof|derive|prove|compare and contrast|investigate thoroughly|technical analysis)\b""", RegexOption.IGNORE_CASE)
                 .containsMatchIn(prompt)
 
         fun requiresTools(prompt: String): Boolean {
