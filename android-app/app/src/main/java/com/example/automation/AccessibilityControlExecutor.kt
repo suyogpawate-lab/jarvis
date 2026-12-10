@@ -135,7 +135,7 @@ class AccessibilityControlExecutor(context: Context) {
             "JARVIS Accessibility Service is not enabled. Open Android Accessibility settings and enable J.A.R.V.I.S."
         }
         val socket = Socket()
-        socket.use { client ->
+        return socket.use { client ->
             client.connect(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 21341), 2500)
             client.soTimeout = 12000
             val writer = BufferedWriter(client.getOutputStream().writer(Charsets.UTF_8))
