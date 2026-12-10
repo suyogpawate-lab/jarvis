@@ -552,7 +552,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             settingsRepo.settingsFlow.collect { loaded ->
                 ttsController.setPreferredNativeVoice(loaded.nativeVoiceName)
-                val packs = ttsModelManager.allPackStatuses(loaded.sherpaVoice, loaded.piperVoice, loaded.kokoroVoice)
+                val packs = ttsModelManager.allPackStatuses(loaded.sherpaVoice, loaded.piperVoice, loaded.kokoroVoice, loaded.phononVoice)
                 _uiState.update { it.copy(settings = loaded, ttsPackStatuses = packs) }
                 val warmupKey = when (loaded.ttsProvider) {
                     TtsProvider.KITTEN -> "${loaded.ttsProvider.envKey}:${loaded.kittenVoice}"
@@ -925,6 +925,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         val hint = when (provider) {
             TtsProvider.SHERPA, TtsProvider.SAY -> s.sherpaVoice
             TtsProvider.PIPER -> s.piperVoice
+            TtsProvider.PHONON -> s.phononVoice
             TtsProvider.KOKORO -> s.kokoroVoice
             else -> ""
         }
@@ -958,7 +959,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun refreshTtsPackStatuses() {
         val s = _uiState.value.settings
-        val packs = ttsModelManager.allPackStatuses(s.sherpaVoice, s.piperVoice, s.kokoroVoice)
+        val packs = ttsModelManager.allPackStatuses(s.sherpaVoice, s.piperVoice, s.kokoroVoice, s.phononVoice)
         _uiState.update { it.copy(ttsPackStatuses = packs) }
     }
 
