@@ -399,7 +399,7 @@ enum class TtsProvider(
         envKey = "android_native",
         displayName = "Android System TTS (Device Default)",
         spec = "Android-configured TextToSpeech engine, voice, language, pitch and rate",
-        defaultVoice = "system-default"
+        defaultVoice = ""
     );
 
     companion object {
