@@ -1439,6 +1439,11 @@ fun EngineConfigScreen(
                 accent = theme.accent,
                 edge = theme.edge
             ) {
+                Text(
+                    text = "One-time setup is required: open Device Controls, enable J.A.R.V.I.S. under Android Accessibility settings for screen actions, then choose Start live cast and approve Android's screen-sharing prompt for visual perception. Keep the screen-sharing notification active while using Mirage. These permissions are separate.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkSecondary
+                )
                 OutlinedButton(
                     onClick = onOpenDeviceControls,
                     border = BorderStroke(1.dp, theme.accent),
