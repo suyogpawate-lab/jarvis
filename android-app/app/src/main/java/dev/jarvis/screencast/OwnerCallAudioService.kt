@@ -8,20 +8,18 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
 import android.os.Build
-import android.os.Bundle
 import android.os.IBinder
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import androidx.core.content.ContextCompat
 import com.example.ai.JarvisProviderClient
 import com.example.data.JarvisSettingsRepository
 import com.example.data.ProviderSecretStore
 import com.example.model.ChatMessage
+import com.example.model.JarvisSettings
 import com.example.voice.JarvisAudioRecorder
+import com.example.voice.JarvisTtsController
+import com.example.voice.TtsModelManager
 import com.example.voice.WhistleNeedleSttEngine
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -31,10 +29,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
-import java.util.Locale
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.coroutineContext
 
@@ -75,11 +70,11 @@ class OwnerCallAudioService : Service() {
     private val needle by lazy { WhistleNeedleSttEngine(applicationContext) }
     private val settingsRepo by lazy { JarvisSettingsRepository(applicationContext) }
     private val secretStore by lazy { ProviderSecretStore(applicationContext) }
-    private val utteranceWaiters = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
+    private val ttsController by lazy {
+        JarvisTtsController(applicationContext, TtsModelManager(applicationContext)) { _, _ -> }
+    }
 
     @Volatile private var conversationJob: Job? = null
-    @Volatile private var ttsReady = CompletableDeferred<Boolean>()
-    private lateinit var tts: TextToSpeech
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -88,47 +83,7 @@ class OwnerCallAudioService : Service() {
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification("Preparing local voice assistant…"))
 
-        tts = TextToSpeech(applicationContext) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                runCatching {
-                    tts.setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                            .build()
-                    )
-                    tts.language = Locale.UK
-                }
-                if (!ttsReady.isCompleted) ttsReady.complete(true)
-            } else if (!ttsReady.isCompleted) {
-                ttsReady.complete(false)
-            }
-        }
 
-        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) = Unit
-
-            override fun onDone(utteranceId: String?) {
-                utteranceId?.let { utteranceWaiters.remove(it)?.complete(Unit) }
-            }
-
-            @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) {
-                utteranceId?.let {
-                    utteranceWaiters.remove(it)?.completeExceptionally(
-                        IllegalStateException("Android TTS failed to speak.")
-                    )
-                }
-            }
-
-            override fun onError(utteranceId: String?, errorCode: Int) {
-                utteranceId?.let {
-                    utteranceWaiters.remove(it)?.completeExceptionally(
-                        IllegalStateException("Android TTS failed (code " + errorCode + ").")
-                    )
-                }
-            }
-        })
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -149,19 +104,21 @@ class OwnerCallAudioService : Service() {
 
     private suspend fun runConversation(initialMessage: String) {
         try {
-            val ready = withTimeout(12_000L) { ttsReady.await() }
-            check(ready) { "Android Text-to-Speech is unavailable on this device." }
             check(
                 ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
                     PackageManager.PERMISSION_GRANTED
             ) { "Microphone permission is required for a JARVIS call." }
 
             val initialSettings = settingsRepo.settingsFlow.first()
+            ttsController.prewarmSelected(initialSettings) { message, warning ->
+                if (warning) android.util.Log.w("JARVIS-CALL-TTS", message)
+                else android.util.Log.i("JARVIS-CALL-TTS", message)
+            }
             JarvisConnectionService.onAudioReady(JarvisConnectionService.activeConnection)
             val greeting = initialMessage.ifBlank {
                 "Hello. J.A.R.V.I.S. is ready. How can I help?"
             }
-            speak(greeting, initialSettings.ttsPitch, initialSettings.ttsSpeed)
+            speak(greeting, initialSettings)
 
             while (running.get() && coroutineContext.isActive) {
                 updateNotification("Listening for your voice…")
@@ -201,7 +158,7 @@ class OwnerCallAudioService : Service() {
                 }
                 val transcript = transcriptResult.getOrNull().orEmpty().trim()
                 if (transcript.isBlank()) {
-                    speak("I didn't catch that. Please say it again.", settings.ttsPitch, settings.ttsSpeed)
+                    speak("I didn't catch that. Please say it again.", settings)
                     continue
                 }
 
@@ -242,7 +199,7 @@ class OwnerCallAudioService : Service() {
                     transport = "telecom-call"
                 )
                 settingsRepo.saveChatHistory(history + userMessage + assistantMessage)
-                speak(answer.take(2600), settings.ttsPitch, settings.ttsSpeed)
+                speak(answer.take(2600), settings)
             }
         } catch (error: Throwable) {
             if (running.get()) {
@@ -256,19 +213,16 @@ class OwnerCallAudioService : Service() {
         }
     }
 
-    private suspend fun speak(text: String, pitch: Float, speed: Float) {
+    private suspend fun speak(text: String, settings: JarvisSettings) {
         if (text.isBlank()) return
-        val id = "jarvis_call_" + UUID.randomUUID()
-        val waiter = CompletableDeferred<Unit>()
-        utteranceWaiters[id] = waiter
-        tts.setPitch((0.85f * pitch).coerceIn(0.5f, 2.0f))
-        tts.setSpeechRate((0.94f * speed).coerceIn(0.5f, 2.0f))
-        val result = tts.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), id)
-        if (result != TextToSpeech.SUCCESS) {
-            utteranceWaiters.remove(id)
-            error("Android TTS rejected the call utterance (code " + result + ").")
-        }
-        withTimeout(45_000L) { waiter.await() }
+        ttsController.speak(
+            text = text,
+            settings = settings,
+            onLog = { message, warning ->
+                if (warning) android.util.Log.w("JARVIS-CALL-TTS", message)
+                else android.util.Log.d("JARVIS-CALL-TTS", message)
+            }
+        )
     }
 
     private fun createNotificationChannel() {
@@ -301,10 +255,7 @@ class OwnerCallAudioService : Service() {
         running.set(false)
         recorder.requestStop()
         conversationJob?.cancel()
-        utteranceWaiters.values.forEach { it.cancel() }
-        utteranceWaiters.clear()
-        runCatching { tts.stop() }
-        runCatching { tts.shutdown() }
+        runCatching { ttsController.release() }
         scope.cancel()
         super.onDestroy()
     }
