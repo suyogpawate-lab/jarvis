@@ -185,13 +185,13 @@ class TtsModelManager(context: Context) {
     private fun parsePhononVoiceCatalog(raw: String): Pair<List<VoicePresetOption>, Map<String, String>> {
         val ids = linkedMapOf<String, String>()
         val options = mutableListOf<VoicePresetOption>()
-        raw.lineSequence().forEach { line ->
+        raw.removePrefix("\uFEFF").lineSequence().forEach { line ->
             val entry = runCatching { JSONObject(line) }.getOrNull() ?: return@forEach
-            val rawVoiceId = entry.optString("voice_id").ifBlank {
-                entry.optString("id").ifBlank {
-                    entry.optString("file")
-                }
-            }.trim()
+            val rawVoiceId = entry.optString("voice_id")
+                .ifBlank { entry.optString("voiceId") }
+                .ifBlank { entry.optString("id") }
+                .ifBlank { entry.optString("file") }
+                .trim()
             val voiceId = rawVoiceId.substringAfterLast('/').substringBeforeLast('.').trim()
             if (voiceId.isBlank()) return@forEach
             val language = entry.optString("language").trim().lowercase(Locale.US)
