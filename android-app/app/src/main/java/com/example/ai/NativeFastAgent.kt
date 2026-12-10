@@ -48,10 +48,10 @@ class NativeFastAgent {
     companion object {
         fun requiresAgentTask(prompt: String): Boolean =
             Regex(
-                """\\b(multi-step workflow|end-to-end workflow|plan and execute|execute the (whole|entire) (task|workflow)|carry out the following steps|do all the steps|complete the full workflow)\\b""",
+                """\b(multi-step workflow|end-to-end workflow|plan and execute|execute the (whole|entire) (task|workflow)|carry out the following steps|do all the steps|complete the full workflow)\b""",
                 RegexOption.IGNORE_CASE
             ).containsMatchIn(prompt)
-        
+
         fun requiresTools(prompt: String): Boolean {
             val text = prompt.trim()
             if (text.isEmpty()) return false
