@@ -2839,7 +2839,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             }
             var pairingSessionReady = false
             var lastStatusError = ""
-            for (attempt in 0 until 30) {
+            for (attempt in 0 until 90) {
                 val status = baileysClient.fetchStatus(baseUrl, token)
                 if (status.isSuccess) {
                     val value = status.getOrThrow()
