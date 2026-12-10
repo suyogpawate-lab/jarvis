@@ -380,7 +380,7 @@ class OnnxNeuralTtsEngine(
                     // generated tail with a controlled 300 ms inter-sentence pause.
                     val piperSentenceEnd = provider == TtsProvider.PIPER && chunk.trimEnd().endsWith(".")
                     val speechChunk = if (provider == TtsProvider.PIPER) {
-                        chunk.trimEnd().removeSuffix(".").trimEnd()
+                        chunk.trimEnd().replace(Regex("[.!?…]+$"), "").trimEnd()
                     } else {
                         chunk
                     }
@@ -396,7 +396,7 @@ class OnnxNeuralTtsEngine(
                     }
                     playPcmBlocking(pcm, sampleRate = sampleRate, myGen = myGen)
                     if (idx < chunks.lastIndex && generation.get() == myGen) {
-                        val pauseMs = if (piperSentenceEnd) 300 else 120
+                        val pauseMs = if (piperSentenceEnd) 180 else 100
                         playSilenceBlocking(durationMs = pauseMs, sampleRate = sampleRate, myGen = myGen)
                     }
                 }
@@ -698,20 +698,43 @@ class OnnxNeuralTtsEngine(
 
     private fun trimSilence(audio: FloatArray, sampleRate: Int, threshold: Float = 0.008f): FloatArray {
         if (audio.isEmpty()) return audio
-        var first = -1
-        var last = -1
-        for (i in audio.indices) {
-            if (abs(audio[i]) > threshold) {
-                if (first == -1) first = i
-                last = i
+
+        var peak = 0f
+        for (sample in audio) peak = max(peak, abs(sample))
+        if (peak <= threshold) return audio
+
+        // Use a short-window RMS gate instead of a single-sample threshold. VITS models
+        // can emit a low-level noisy tail after a full stop; one stray sample previously
+        // kept several seconds of that tail in the playback buffer.
+        val window = max(1, (sampleRate * 0.02f).toInt())
+        val gate = max(threshold, peak * 0.025f)
+        var firstActive = -1
+        var lastActive = -1
+        var sumSquares = 0.0
+        var cursor = 0
+        while (cursor < audio.size) {
+            val end = min(audio.size, cursor + window)
+            sumSquares = 0.0
+            for (i in cursor until end) {
+                val value = audio[i].toDouble()
+                sumSquares += value * value
             }
+            val rms = kotlin.math.sqrt(sumSquares / (end - cursor).coerceAtLeast(1))
+            if (rms >= gate) {
+                if (firstActive < 0) firstActive = cursor
+                lastActive = end
+            }
+            cursor = end
         }
-        if (first == -1) return audio
+        if (firstActive < 0 || lastActive <= firstActive) return audio
+
         val padStart = (0.02f * sampleRate).toInt()
-        val padEnd = (0.03f * sampleRate).toInt()
-        val start = max(0, first - padStart)
-        val end = min(audio.size, last + padEnd)
-        return audio.copyOfRange(start, end)
+        // Retain 180 ms after the last voiced window for natural consonant release,
+        // but discard long model-generated silence/noise tails.
+        val padEnd = (0.18f * sampleRate).toInt()
+        val start = max(0, firstActive - padStart)
+        val end = min(audio.size, lastActive + padEnd)
+        return if (end > start) audio.copyOfRange(start, end) else audio
     }
 
     /**
