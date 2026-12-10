@@ -1,4 +1,4 @@
-name: Build and publish JARVIS standalone APK (com.jarvis, native research, agents, and voice v8)
+name: Build and publish JARVIS standalone APK (com.jarvis, native research, agents, and voice v9)
 
 on:
   push:
@@ -12,8 +12,8 @@ permissions:
   contents: write
 
 concurrency:
-  group: jarvis-android-apk-release-v8
-  cancel-in-progress: true
+  group: jarvis-android-apk-release-v9
+  cancel-in-progress: false
 
 jobs:
   build-and-publish:
@@ -82,7 +82,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | tee "$GITHUB_WORKSPACE/apk-badging.txt"
-          grep -F "package: name='com.jarvis' versionCode='6'" "$GITHUB_WORKSPACE/apk-badging.txt"
+          grep -F "package: name='com.jarvis' versionCode='7'" "$GITHUB_WORKSPACE/apk-badging.txt"
           grep -F "sdkVersion:'29'" "$GITHUB_WORKSPACE/apk-badging.txt"
           grep -F "targetSdkVersion:'35'" "$GITHUB_WORKSPACE/apk-badging.txt"
           cp "$APK" "$GITHUB_WORKSPACE/JARVIS.apk"
