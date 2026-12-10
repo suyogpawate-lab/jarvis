@@ -16,6 +16,7 @@ import com.example.ai.NativeWebSearchEngine
 import com.example.ai.NativeOvernightResearchWorker
 import com.example.ai.NativeResearchStore
 import com.example.ai.NativeDiscussionEngine
+import com.example.ai.NativeScreenPerceptionEngine
 import com.example.ai.NativeAgentTaskEngine
 import com.example.automation.AndroidAutomationExecutor
 import com.example.automation.AccessibilityControlExecutor
@@ -179,7 +180,8 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     private val mirageVision = MirageVisionEngine(application)
     private val androidSpeech = AndroidSpeechController(application)
     private val automationExecutor = AndroidAutomationExecutor(application)
-    private val accessibilityControl = AccessibilityControlExecutor()
+    private val accessibilityControl = AccessibilityControlExecutor(application)
+    private val screenPerception = NativeScreenPerceptionEngine(providerClient, mirageVision, accessibilityControl)
     private val ttsModelManager = TtsModelManager(application)
     private val ragHub = LocalRagKnowledgeHub(application)
     private val connectorsEngine = AppConnectorsEngine(secretStore)
@@ -1314,61 +1316,25 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 AutomationOutcome.NotMatched -> Unit
             }
 
-            // 3a. Local screen perception. The screen must first be shared through Android MediaProjection.
-            if (processed.lowercase(Locale.US) in setOf("/vision", "/mirage", "analyze screen", "describe screen", "what is on my screen")) {
-                val frame = ScreenFrameBus.latestFrame.value
-                val result = if (frame == null) {
-                    Result.failure<org.json.JSONObject>(
-                        IllegalStateException("No live screen frame is available. Open JARVIS Device Controls and start live cast first.")
-                    )
-                } else {
-                    mirageVision.analyze(frame)
+            // 3a. Native screen perception and closed-loop control, ported from screen_cast/perception.py.
+            val screenRequest = screenPerception.handleRequest(
+                processed,
+                _uiState.value.settings,
+                secretStore.currentKeys()
+            )
+            if (screenRequest != null) {
+                val reply = screenRequest.getOrElse { error ->
+                    val detail = error.message ?: "Screen perception/control failed."
+                    "Screen perception/control failed: $detail"
                 }
                 val latency = System.currentTimeMillis() - startMs
-                val reply = result.fold(
-                    onSuccess = { json -> "Local Mirage screen analysis:\n" + json.toString(2).take(12000) },
-                    onFailure = { error ->
-                        val detail = error.message ?: "Mirage analysis failed."
-                        if (detail.contains("mirage/mirage_worker") || detail.contains("mirage/mirage.cact")) {
-                            "Mirage assets are missing from this installation. Install the latest JARVIS APK built with the Mirage runtime assets."
-                        } else {
-                            "Local Mirage analysis failed: $detail"
-                        }
-                    }
-                )
                 _uiState.update { it.copy(isBusy = false, presenceState = JarvisPresenceState.STANDBY) }
                 appendLog(
                     LogSource.AUTOMATION,
-                    if (result.isSuccess) LogLevel.SUCCESS else LogLevel.WARN,
+                    if (screenRequest.isSuccess) LogLevel.SUCCESS else LogLevel.WARN,
                     reply.take(500)
                 )
-                appendAssistantReply(reply, "vision:mirage", latency)
-                finishVoiceTurn(reply, fromVoice = fromVoice)
-                return@launch
-            }
-
-            // 3a. Explicit local screen control through the enabled AccessibilityService.
-            val screenControlResult = accessibilityControl.tryHandle(processed)
-            if (screenControlResult != null) {
-                val latency = System.currentTimeMillis() - startMs
-                val reply = screenControlResult.getOrElse { error ->
-                    val detail = error.message ?: "Screen control failed."
-                    if (detail.contains("connect", ignoreCase = true) ||
-                        detail.contains("refused", ignoreCase = true) ||
-                        detail.contains("timed out", ignoreCase = true)
-                    ) {
-                        "Screen control is not connected. Open JARVIS Device Controls → Enable screen control, then enable J.A.R.V.I.S. in Android Accessibility settings."
-                    } else {
-                        "Screen control failed: $detail"
-                    }
-                }
-                _uiState.update { it.copy(isBusy = false, presenceState = JarvisPresenceState.STANDBY) }
-                appendLog(
-                    LogSource.AUTOMATION,
-                    if (screenControlResult.isSuccess) LogLevel.SUCCESS else LogLevel.WARN,
-                    reply.take(500)
-                )
-                appendAssistantReply(reply, "android:screen-control", latency)
+                appendAssistantReply(reply, "android:screen-perception", latency)
                 finishVoiceTurn(reply, fromVoice = fromVoice)
                 return@launch
             }
@@ -2231,11 +2197,13 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
                 "screen_view" -> {
                     val question = args.optString("question").trim().ifBlank { "Describe the current screen." }
-                    val frame = ScreenFrameBus.latestFrame.value
-                        ?: return fail("No live screen frame is available. Start live cast in JARVIS Device Controls first.")
-                    mirageVision.analyze(frame).fold(
-                        onSuccess = { json -> ok(json.toString(), json) },
-                        onFailure = { error -> fail("Local Mirage screen analysis failed: ${error.message ?: "unknown error"}") }
+                    screenPerception.describeScreen(
+                        question,
+                        _uiState.value.settings,
+                        secretStore.currentKeys()
+                    ).fold(
+                        onSuccess = { description -> ok(description) },
+                        onFailure = { error -> fail("Screen perception failed: ${error.message ?: "unknown error"}") }
                     )
                 }
 
