@@ -1253,7 +1253,7 @@ fun EngineConfigScreen(
             ) {
                 ToggleRow(
                     title = "Hands-Free \"Hey Jarvis\" Wake Word",
-                    subtitle = "100% native standalone wake listener + exact 10 wake responses & 15s natural conversation",
+                    subtitle = "On-device OpenWakeWord Hey Jarvis detector; Android speech recognition captures commands; 15s natural conversation window",
                     checked = uiState.wakeWordActive,
                     accent = theme.accent,
                     onCheckedChange = { enable ->
