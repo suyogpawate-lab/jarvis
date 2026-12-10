@@ -88,11 +88,26 @@ class NativeOvernightResearchWorker(
             }
             throw cancelled
         } catch (error: Exception) {
-            NativeResearchStore.update(applicationContext, missionId,
-                "status" to "FAILED",
-                "error" to "${error.javaClass.simpleName}: ${error.message.orEmpty().take(300)}",
-                "progress" to "Research stopped with an error. Saved evidence is preserved for resume.")
-            if (runAttemptCount < 2) Result.retry() else Result.failure()
+            val latest = NativeResearchStore.read(applicationContext, missionId)
+            val deadline = latest?.optLong("delivery_deadline_ms") ?: 0L
+            if (deadline > 0 && System.currentTimeMillis() >= deadline - DEADLINE_FINALIZATION_BUFFER_MS) {
+                val evidence = NativeResearchStore.readEvidence(applicationContext, missionId)
+                NativeResearchStore.writeEvidenceOnlyReport(applicationContext, missionId, latest ?: mission, evidence)
+                NativeResearchStore.update(applicationContext, missionId,
+                    "status" to "COMPLETED",
+                    "phase" to "complete",
+                    "partial_report" to true,
+                    "deadline_met" to false,
+                    "completed_at_ms" to System.currentTimeMillis(),
+                    "progress" to "A worker error occurred near the delivery deadline; saved evidence and completed analysis batches were written as a partial report.")
+                Result.success()
+            } else {
+                NativeResearchStore.update(applicationContext, missionId,
+                    "status" to "FAILED",
+                    "error" to "${error.javaClass.simpleName}: ${error.message.orEmpty().take(300)}",
+                    "progress" to "Research stopped with an error. Saved evidence is preserved for resume.")
+                if (runAttemptCount < 2) Result.retry() else Result.failure()
+            }
         }
     }
 
