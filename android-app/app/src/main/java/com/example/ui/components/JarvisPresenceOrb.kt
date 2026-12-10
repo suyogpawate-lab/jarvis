@@ -164,14 +164,15 @@ fun JarvisPresenceStage(
                             setEGLConfigChooser(8, 8, 8, 8, 0, 0)
                             preserveEGLContextOnPause = true
                             setRenderer(renderer)
-                            renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+                            renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
                             glViewRef = this
                         }
                     },
-                    update = {
+                    update = { view ->
                         renderer.targetTheme = themeId
                         renderer.targetState = presenceState
                         renderer.targetAudioLevel = audioLevel
+                        view.requestRender()
                     },
                     modifier = Modifier.fillMaxSize()
                 )
