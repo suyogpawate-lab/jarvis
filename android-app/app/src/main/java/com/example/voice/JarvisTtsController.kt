@@ -190,6 +190,9 @@ class JarvisTtsController(
             TtsProvider.KOKORO -> {
                 val voice = settings.kokoroVoice.ifBlank { "am_eric" }
                 onLog("Speaking locally via Kokoro-82M ONNX ($voice · 24kHz)", false)
+                onnxEngine.prewarmKokoro(voice).onFailure { error ->
+                    onLog("Kokoro pre-warm failed: ${error.message ?: error.javaClass.simpleName}", true)
+                }
                 onnxEngine.speakKokoro(
                     text = clean,
                     voiceId = voice,
@@ -202,6 +205,9 @@ class JarvisTtsController(
             TtsProvider.SHERPA -> {
                 val voice = settings.sherpaVoice.ifBlank { "alan" }
                 onLog("Speaking locally via Sherpa VITS ONNX ($voice · 22kHz)", false)
+                onnxEngine.prewarmSherpa(voice).onFailure { error ->
+                    onLog("Sherpa pre-warm failed: ${error.message ?: error.javaClass.simpleName}", true)
+                }
                 onnxEngine.speakPiperOrSherpa(
                     text = clean,
                     provider = TtsProvider.SHERPA,
@@ -228,6 +234,9 @@ class JarvisTtsController(
             TtsProvider.SAY -> {
                 val voice = settings.sherpaVoice.ifBlank { "alan" }
                 onLog("Streaming locally via ZIP-Say chunked VITS ONNX ($voice)", false)
+                onnxEngine.prewarmSherpa(voice).onFailure { error ->
+                    onLog("ZIP-Say pre-warm failed: ${error.message ?: error.javaClass.simpleName}", true)
+                }
                 onnxEngine.speakPiperOrSherpa(
                     text = clean,
                     provider = TtsProvider.SAY,
