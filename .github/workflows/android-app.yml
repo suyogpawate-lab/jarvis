@@ -1,4 +1,4 @@
-name: Build JARVIS Android source artifact (com.jarvis v1.5)
+name: Build JARVIS Android source artifact (com.jarvis v1.6)
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: jarvis-android-source-artifact-v1.4
+  group: jarvis-android-source-artifact-v1.6
   cancel-in-progress: false
 
 jobs:
@@ -120,7 +120,7 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-Android-v1.4
+          name: JARVIS-Android-v1.6
           path: JARVIS.apk
           if-no-files-found: error
           retention-days: 14
