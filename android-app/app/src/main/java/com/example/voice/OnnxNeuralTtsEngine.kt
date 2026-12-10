@@ -55,6 +55,8 @@ data class VoicePresetOption(
  *  - ZIP-Say Chunked VITS Pipeline (exact 50-word first chunk -> 15-word sentence chunks)
  *  - Phonon 31M HTTP client (`edwin`, `toby`, `aldric`, `trevor`, `hugh`, `spencer`, `bramwell`)
  */
+private data class KittenAudioChunk(val tokens: List<Long>, val pauseAfterMs: Int)
+
 class OnnxNeuralTtsEngine(
     private val modelManager: TtsModelManager
 ) {
@@ -140,7 +142,7 @@ class OnnxNeuralTtsEngine(
                 val vocab = loadVocabJson(vocabFile)
                 val styleTable = getOrLoadVoice(voicesFile, voiceName)
                 val session = getOrLoadSession(modelFile)
-                val warmupTokens = buildKittenTokenChunks("Hello.", vocab, g2pFile, maxTokens = 500).firstOrNull()
+                val warmupTokens = buildKittenTokenChunks("Hello.", vocab, g2pFile, maxTokens = 500).firstOrNull()?.tokens
                 if (!warmupTokens.isNullOrEmpty()) {
                     inferStyleTts2(session, warmupTokens, styleTable, 0.88f)
                 }
@@ -175,17 +177,17 @@ class OnnxNeuralTtsEngine(
             // chunks instead of truncating a long phoneme sequence at an arbitrary index.
             val tokenChunks = buildKittenTokenChunks(text, vocab, g2pFile, maxTokens = 500)
             var started = false
-            val audioQueue = Channel<Pair<Int, FloatArray>>(capacity = 1)
+            val audioQueue = Channel<Triple<Int, FloatArray, Int>>(capacity = 1)
             try {
                 coroutineScope {
                     val producer = launch(Dispatchers.Default) {
                         try {
-                            for ((idx, tokens) in tokenChunks.withIndex()) {
+                            for ((idx, chunk) in tokenChunks.withIndex()) {
                                 if (generation.get() != myGen) break
-                                if (tokens.isEmpty()) continue
-                                val pcm = inferStyleTts2(session, tokens, styleTable, speed.coerceIn(0.6f, 1.6f))
+                                if (chunk.tokens.isEmpty()) continue
+                                val pcm = inferStyleTts2(session, chunk.tokens, styleTable, speed.coerceIn(0.6f, 1.6f))
                                 if (pcm.isNotEmpty() && generation.get() == myGen) {
-                                    audioQueue.send(idx to pcm)
+                                    audioQueue.send(Triple(idx, pcm, chunk.pauseAfterMs))
                                 }
                             }
                         } finally {
@@ -193,7 +195,7 @@ class OnnxNeuralTtsEngine(
                         }
                     }
                     try {
-                        for ((idx, pcm) in audioQueue) {
+                        for ((idx, pcm, pauseAfterMs) in audioQueue) {
                             if (generation.get() != myGen) break
                             if (!started) {
                                 started = true
@@ -201,7 +203,7 @@ class OnnxNeuralTtsEngine(
                             }
                             playPcmBlocking(pcm, sampleRate = 24_000, myGen = myGen)
                             if (idx < tokenChunks.lastIndex && generation.get() == myGen) {
-                                playSilenceBlocking(durationMs = 120, sampleRate = 24_000, myGen = myGen)
+                                playSilenceBlocking(durationMs = pauseAfterMs, sampleRate = 24_000, myGen = myGen)
                             }
                         }
                     } finally {
@@ -427,10 +429,14 @@ class OnnxNeuralTtsEngine(
         vocab: Map<String, Long>,
         g2pFile: File,
         maxTokens: Int
-    ): List<List<Long>> {
-        val result = ArrayList<List<Long>>()
+    ): List<KittenAudioChunk> {
+        val result = ArrayList<KittenAudioChunk>()
         val sentences = splitSentences(text, maxWords = 1_000_000)
         for (sentence in sentences) {
+            val trimmedSentence = sentence.trim()
+            val sentencePause = if (
+                trimmedSentence.endsWith(".") || trimmedSentence.endsWith("!") || trimmedSentence.endsWith("?")
+            ) 300 else 200
             val words = sentence.split(Regex("\\s+")).filter { it.isNotBlank() }
             var currentText = ""
             var currentTokens = emptyList<Long>()
@@ -439,7 +445,7 @@ class OnnxNeuralTtsEngine(
                 val candidateIpa = phonemizer.toMisakiIpa(candidate, g2pFile)
                 val candidateTokens = encodeIpaTokens(candidateIpa, vocab, maxTokens = maxTokens + 1)
                 if (candidateTokens.size > maxTokens) {
-                    if (currentTokens.isNotEmpty()) result.add(currentTokens)
+                    if (currentTokens.isNotEmpty()) result.add(KittenAudioChunk(currentTokens, 200))
                     val singleIpa = phonemizer.toMisakiIpa(word, g2pFile)
                     val singleTokens = encodeIpaTokens(singleIpa, vocab, maxTokens = maxTokens + 1)
                     require(singleTokens.size <= maxTokens) {
@@ -452,7 +458,7 @@ class OnnxNeuralTtsEngine(
                     currentTokens = candidateTokens
                 }
             }
-            if (currentTokens.isNotEmpty()) result.add(currentTokens)
+            if (currentTokens.isNotEmpty()) result.add(KittenAudioChunk(currentTokens, sentencePause))
         }
         return result
     }
