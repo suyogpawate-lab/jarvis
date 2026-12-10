@@ -62,7 +62,7 @@ class MainActivity : Activity() {
             } else {
                 "DISABLED — enable J.A.R.V.I.S. in Accessibility settings"
             }
-            status.text = "Screen diagnostics\\nLive visual capture: $castStatus\\nAccessibility control: $accessibility"
+            status.text = "Screen diagnostics\nLive visual capture: $castStatus\nAccessibility control: $accessibility"
         })
         layout.addView(button("Enable screen control") {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
