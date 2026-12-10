@@ -104,8 +104,8 @@ internal class PhononNativeTtsEngine(
             "q8"
         ).directory(modelDir).start()
         process = child
-        input = BufferedWriter(OutputStreamWriter(child.outputStream(), Charsets.UTF_8))
-        output = BufferedReader(InputStreamReader(child.inputStream(), Charsets.UTF_8))
+        input = BufferedWriter(OutputStreamWriter(child.outputStream, Charsets.UTF_8))
+        output = BufferedReader(InputStreamReader(child.inputStream, Charsets.UTF_8))
 
         val readyLine = output?.readLine().orEmpty()
         val ready = runCatching { JSONObject(readyLine) }.getOrElse {
