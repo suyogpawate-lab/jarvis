@@ -155,8 +155,8 @@ class OnnxNeuralTtsEngine(
 
     suspend fun prewarmKokoro(voiceId: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val modelFile = modelManager.kokoroModelFile()
-            val voicesFile = modelManager.kokoroVoicesFile()
+            val modelFile = modelManager.kokoroModelFile(voiceId)
+            val voicesFile = modelManager.kokoroVoicesFile(voiceId)
             val g2pFile = modelManager.sharedG2pLexiconFile()
             require(modelFile.isFile && voicesFile.isFile && g2pFile.isFile) {
                 "Kokoro ONNX pack is not downloaded yet."
