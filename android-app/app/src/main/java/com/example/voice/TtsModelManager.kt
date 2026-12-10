@@ -68,9 +68,11 @@ class TtsModelManager(context: Context) {
         return if (voiceId.trim() in v11Ids) kokoroV11VoicesFile() else kokoroV1VoicesFile()
     }
 
-    fun kokoroAllVoiceNames(): List<String> =
-        (NpzVoiceReader.listVoiceNames(kokoroV1VoicesFile()) +
-            NpzVoiceReader.listVoiceNames(kokoroV11VoicesFile())).distinct().sorted()
+    fun kokoroAllVoiceNames(): List<String> {
+        val v11 = NpzVoiceReader.listVoiceNames(kokoroV11VoicesFile())
+        cachedKokoroV11VoiceIds = v11.toSet()
+        return (NpzVoiceReader.listVoiceNames(kokoroV1VoicesFile()) + v11).distinct().sorted()
+    }
 
     private fun usesKokoroV11Model(voiceId: String): Boolean {
         val id = voiceId.trim().lowercase(Locale.US)
