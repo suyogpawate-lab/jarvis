@@ -68,6 +68,7 @@ jobs:
 
       - name: Verify bundled runtimes
         run: |
+          node --check source/whatsapp/bridge.js
           test -s source/android-app/app/libnode/bin/arm64-v8a/libnode.so
           test -s source/android-app/app/src/main/assets/whistle/needle
           test -s source/android-app/app/src/main/assets/whistle/whistle.cact
