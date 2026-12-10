@@ -6,6 +6,7 @@ import android.media.MediaPlayer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -51,6 +52,39 @@ class EdgeNeuralTtsClient(private val context: Context) {
 
     @Volatile
     private var activeSocket: WebSocket? = null
+
+    /**
+     * Fetch the complete live Microsoft Edge Read Aloud voice list.
+     * Edge voices are cloud-hosted; the selected ShortName is used directly for synthesis.
+     */
+    suspend fun fetchVoiceCatalog(): List<EdgeVoiceOption> = withContext(Dispatchers.IO) {
+        runCatching {
+            val url = "https://speech.platform.bing.com/consumer/speech/synthesize/readaloud/voices/list?trustedclienttoken=$TRUSTED_CLIENT_TOKEN"
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", EDGE_USER_AGENT)
+                .header("Origin", "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold")
+                .header("Accept", "application/json")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) error("Edge voice catalogue HTTP ${response.code}")
+                val array = JSONArray(response.body?.string().orEmpty())
+                buildList {
+                    for (i in 0 until array.length()) {
+                        val item = array.optJSONObject(i) ?: continue
+                        val id = item.optString("ShortName").ifBlank { item.optString("Name") }
+                        if (id.isBlank()) continue
+                        val locale = item.optString("Locale")
+                        val gender = item.optString("Gender")
+                        val friendly = item.optString("FriendlyName").ifBlank { id }
+                        add(EdgeVoiceOption(id, listOf(locale, gender, friendly).filter { it.isNotBlank() }.joinToString(" · ")))
+                    }
+                }.distinctBy { it.id }
+                    .sortedWith(compareBy<EdgeVoiceOption> { !it.id.equals(DEFAULT_VOICE, true) }.thenBy { it.id })
+            }
+        }.getOrElse { emptyList() }
+    }
 
     fun interrupt() {
         generation.incrementAndGet()
