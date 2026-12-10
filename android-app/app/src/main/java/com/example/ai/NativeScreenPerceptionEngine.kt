@@ -224,8 +224,10 @@ class NativeScreenPerceptionEngine(
         val quoted = Regex("""["]([^"]{1,500})["]""").find(request)?.groupValues?.get(1)
             ?: Regex("""'([^']{1,500})'""").find(request)?.groupValues?.get(1)
         if (!quoted.isNullOrBlank()) return quoted
-        val direct = Regex("""^(?:please\s+)?(?:type|enter)\s+(.+)$""", RegexOption.IGNORE_CASE)
-            .matchEntire(request.trim())?.groupValues?.get(1)?.trim()
+        val direct = Regex(
+            """^(?:please\s+)?(?:type|enter)\s+(.+?)(?:\s+(?:into|in|on)\s+(?:the\s+)?(?:search|text|input|message|chat|email|name|username|field|box|bar).*)?$""",
+            RegexOption.IGNORE_CASE
+        ).matchEntire(request.trim())?.groupValues?.get(1)?.trim()
         return direct?.takeIf { it.isNotBlank() && it.length <= 500 }
     }
 
