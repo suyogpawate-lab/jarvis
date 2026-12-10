@@ -1,5 +1,7 @@
 package dev.jarvis.screencast
 
+import com.example.automation.AccessibilityControlExecutor
+
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -38,7 +40,8 @@ class MainActivity : Activity() {
                 "2. Enable J.A.R.V.I.S. in Android calling-account settings.\n" +
                 "3. Keep your SIM selected as the default outgoing account. Do NOT select J.A.R.V.I.S. as SIM call manager.\n" +
                 "4. Create the JARVIS Phone contact and allow contacts access.\n\n" +
-                "Call audio: native Android microphone, local transcription, configured AI provider, and Android Text-to-Speech."
+                "Call audio: native Android microphone, local transcription, configured AI provider, and Android Text-to-Speech.\n\n" +
+                "Screen perception requires live cast permission and an active frame stream. Screen control requires J.A.R.V.I.S. to be enabled in Android Accessibility settings. These are separate permissions."
             textSize = 16f
             setPadding(0, 0, 0, 24)
         }
@@ -47,6 +50,20 @@ class MainActivity : Activity() {
         layout.addView(button("Create JARVIS Phone contact") { setupJarvisContact() })
         layout.addView(button("Open calling-account settings") { openCallingAccountSettings() })
         layout.addView(button("Call JARVIS (local Phone UI)") { openPhoneDialerForJarvis() })
+        layout.addView(button("Check screen services") {
+            val frameAge = ScreenFrameBus.latestFrameAgeMs()
+            val castStatus = if (frameAge != null && frameAge <= 3_000L) {
+                "ACTIVE (latest frame ${frameAge}ms old)"
+            } else {
+                "NOT ACTIVE — start live cast"
+            }
+            val accessibility = if (AccessibilityControlExecutor(this).isAccessibilityEnabled()) {
+                "ENABLED"
+            } else {
+                "DISABLED — enable J.A.R.V.I.S. in Accessibility settings"
+            }
+            status.text = "Screen diagnostics\\nLive visual capture: $castStatus\\nAccessibility control: $accessibility"
+        })
         layout.addView(button("Enable screen control") {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         })
