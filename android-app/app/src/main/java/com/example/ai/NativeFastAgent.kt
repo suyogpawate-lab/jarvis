@@ -67,10 +67,10 @@ class NativeFastAgent {
                 RegexOption.IGNORE_CASE
             ).containsMatchIn(prompt)
             val implementationReasoning = Regex(
-                """\b(fix|implement|integrate|merge|refactor|migrate|build|rewrite|redesign|optimize)\b.{0,160}\b(app|project|feature|system|architecture|workflow|bugs?|issues?|modules?|components?)\b""",
+                """\b(fix|implement|integrate|merge|refactor|migrate|build|complete|finish|repair|rewrite|redesign|optimize)\b.{0,160}\b(app|project|feature|system|architecture|workflow|bugs?|issues?|modules?|components?)\b""",
                 setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
             ).containsMatchIn(prompt)
-            return explicitComplexity || implementationReasoning
+            return explicitComplexity || implementationReasoning || requiresAgentTask(prompt)
         }
 
         fun requiresTools(prompt: String): Boolean {
