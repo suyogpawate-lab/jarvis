@@ -26,3 +26,5 @@ The local Phonon S (31M) model and downloadable English voice embeddings are sou
 [gradium/phonon-voices](https://huggingface.co/gradium/phonon-voices), respectively. These model and
 voice files are distributed under Apache License 2.0. The app downloads only the selected voice
 embedding into app-private storage.
+
+The Android build fetches the pinned OpenWakeWord assets during CI; the Hey Jarvis detector runs locally on the device and does not send microphone audio to a remote wake-word service.
