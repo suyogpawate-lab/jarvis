@@ -187,11 +187,12 @@ class TtsModelManager(context: Context) {
         val options = mutableListOf<VoicePresetOption>()
         raw.lineSequence().forEach { line ->
             val entry = runCatching { JSONObject(line) }.getOrNull() ?: return@forEach
-            val voiceId = entry.optString("voice_id").ifBlank {
+            val rawVoiceId = entry.optString("voice_id").ifBlank {
                 entry.optString("id").ifBlank {
-                    entry.optString("file").substringAfterLast('/').substringBeforeLast('.')
+                    entry.optString("file")
                 }
             }.trim()
+            val voiceId = rawVoiceId.substringAfterLast('/').substringBeforeLast('.').trim()
             if (voiceId.isBlank()) return@forEach
             val language = entry.optString("language").trim().lowercase(Locale.US)
             val locale = entry.optString("locale").trim().lowercase(Locale.US)
