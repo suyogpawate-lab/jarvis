@@ -22,6 +22,8 @@ class NativeDiscussionEngine(
         val cleanTopic = topic.trim().take(3000)
         require(cleanTopic.length >= 4) { "Discussion topic is too short." }
 
+        val omniEndpoint = settings.omniRouteBaseUrl.ifBlank { JarvisAiProvider.OMNIROUTE.defaultBaseUrl }
+        onProgress("Discussion: all analyst, specialist, reviewer and synthesis calls are routed to OmniRoute at $omniEndpoint.")
         onProgress("Discussion: gathering independent public-web evidence.")
         val sources = runCatching { webSearch.searchAndFetch(cleanTopic, 5) }.getOrDefault(emptyList())
         val evidence = sources.mapIndexed { index, pair ->
