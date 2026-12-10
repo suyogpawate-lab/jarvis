@@ -263,8 +263,8 @@ class OnnxNeuralTtsEngine(
     ): Result<Unit> = withContext(Dispatchers.IO) {
         val myGen = generation.incrementAndGet()
         runCatching {
-            val modelFile = modelManager.kokoroModelFile()
-            val voicesFile = modelManager.kokoroVoicesFile()
+            val modelFile = modelManager.kokoroModelFile(voiceId)
+            val voicesFile = modelManager.kokoroVoicesFile(voiceId)
             val g2pFile = modelManager.sharedG2pLexiconFile()
             require(modelFile.isFile && voicesFile.isFile) {
                 "Kokoro-82M ONNX pack is not downloaded yet."
