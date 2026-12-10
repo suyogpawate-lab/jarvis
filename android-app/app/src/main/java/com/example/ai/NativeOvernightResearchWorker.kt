@@ -133,7 +133,7 @@ class NativeOvernightResearchWorker(
         for (variant in variants) {
             if (isStopped || System.currentTimeMillis() >= segmentEnd ||
                 System.currentTimeMillis() >= collectionDeadline ||
-                NativeResearchStore.read(applicationContext, missionId)?.optInt("source_count", 0) ?: 0 >= MAX_SOURCES) break
+                (NativeResearchStore.read(applicationContext, missionId)?.optInt("source_count", 0) ?: 0) >= MAX_SOURCES
             rounds++
             val results = runCatching { search.search(variant, limit = 8) }.getOrDefault(emptyList())
             for (result in results) {
@@ -404,7 +404,10 @@ class NativeOvernightResearchWorker(
             var hour = match.groupValues[2].toInt()
             val minute = match.groupValues[3].ifBlank { "0" }.toInt()
             val meridiem = match.groupValues[4].lowercase(Locale.US)
-            require(minute in 0..59 && hour in 0..if (meridiem.isBlank()) 23 else 12 && (meridiem.isBlank() || hour >= 1)) {
+            val maxHour = if (meridiem.isBlank()) 23 else 12
+            require(minute in 0..59 && hour in 0..maxHour && (meridiem.isBlank() || hour in 1..12)) {
+                "Invalid delivery time."
+            }
                 "Invalid delivery time."
             }
             if (meridiem.isNotBlank()) hour = hour % 12 + if (meridiem == "pm") 12 else 0
@@ -413,11 +416,6 @@ class NativeOvernightResearchWorker(
             if (match.groupValues[1].isNotBlank() || !target.isAfter(now)) target = target.plusDays(1)
             return target.toInstant().toEpochMilli()
         }
-
-        private fun networkConstraints() = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .setRequiresBatteryNotLow(true)
-            .build()
 
         private const val DEFAULT_COLLECTION_MS = 6 * 60 * 60 * 1000L
     }
