@@ -38,7 +38,9 @@ function currentStatusPayload() {
     ok: true,
     connected: connectionState === "open",
     state: connectionState,
-    socketReady: !!sock && typeof sock.requestPairingCode === "function",
+    socketReady: !!sock &&
+      typeof sock.requestPairingCode === "function" &&
+      (connectionState === "connecting" || connectionState === "open"),
     lastError,
     qr: latestQr,
     pairingCode: latestPairingCode,
@@ -426,8 +428,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (!sock ||
           typeof sock.requestPairingCode !== "function" ||
-          connectionState === "closed" ||
-          connectionState === "error") {
+          (connectionState !== "connecting" && connectionState !== "open")) {
         return sendJson(res, 503, { ok: false, error: lastError || "Baileys socket is not ready yet. Wait for the bridge to initialize, then retry." });
       }
 
