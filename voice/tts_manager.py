@@ -28,11 +28,18 @@ def _normal_kokoro_voice():
 def _paplay_raw_audio_command(sample_width: int, sample_rate: int, channels: int) -> list[str]:
     """Build a low-latency PulseAudio paplay command for raw PCM audio."""
     formats = {1: "u8", 2: "s16le", 4: "s32le"}
-    audio_format = formats.get(int(sample_width), "s16le")
+    width = int(sample_width)
+    if width not in formats:
+        raise RuntimeError(f"Unsupported PCM sample width: {width}")
+    rate = int(sample_rate)
+    channel_count = int(channels)
+    if rate <= 0 or channel_count <= 0:
+        raise RuntimeError("PCM sample rate and channel count must be positive")
+    audio_format = formats[width]
     return [
         "paplay", "--raw",
-        f"--channels={int(channels)}",
-        f"--rate={int(sample_rate)}",
+        f"--channels={channel_count}",
+        f"--rate={rate}",
         f"--format={audio_format}",
     ]
 
