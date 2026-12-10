@@ -115,120 +115,28 @@ fun MiniJarvisDustOrb(
     orbSize: Dp,
     modifier: Modifier = Modifier
 ) {
-    val particles = remember { buildMiniSphereParticles(136) }
-    val infinite = rememberInfiniteTransition(label = "jarvis_mini_orb")
-    val phase by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 6800, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "orb_phase"
-    )
-    val pulse by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1500, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "orb_pulse"
-    )
-
-    val energy = when (presenceState) {
-        JarvisPresenceState.STANDBY -> 0.18f + 0.08f * pulse
-        JarvisPresenceState.LISTENING -> 0.58f + audioLevel.coerceIn(0f, 1f) * 0.55f
-        JarvisPresenceState.THINKING -> 0.64f + 0.22f * pulse
-        JarvisPresenceState.SPEAKING -> 0.55f + 0.38f * pulse + audioLevel.coerceIn(0f, 1f) * 0.25f
-        JarvisPresenceState.ALERT -> 0.72f + 0.25f * pulse
-    }
-
-    val coreColor = if (presenceState == JarvisPresenceState.ALERT) {
-        AlertCrimson
-    } else if (themeId.isRainbow) {
-        Color.hsv((phase * 57.2958f) % 360f, 0.75f, 0.96f)
-    } else {
-        themeId.accent
-    }
-    val secondaryColor = if (presenceState == JarvisPresenceState.ALERT) {
-        Color(0xFFFF7A7A)
-    } else if (themeId.isRainbow) {
-        Color.hsv(((phase * 57.2958f) + 120f) % 360f, 0.72f, 0.98f)
-    } else {
-        themeId.gradEnd
-    }
-
+    // Static status indicator: no particle simulation, infinite transition, or per-frame redraw.
+    val coreColor = if (presenceState == JarvisPresenceState.ALERT) AlertCrimson else themeId.accent
+    val active = presenceState != JarvisPresenceState.STANDBY
     Canvas(modifier = modifier.size(orbSize)) {
-        val cx = size.width * 0.5f
-        val cy = size.height * 0.5f
-        val baseRadius = (size.minDimension * 0.38f) * (1f + energy * 0.14f)
-
-        // Ambient radial core haze
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val radius = size.minDimension * 0.31f
         drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    coreColor.copy(alpha = (0.42f + energy * 0.25f).coerceAtMost(0.82f)),
-                    secondaryColor.copy(alpha = 0.18f),
-                    Color.Transparent
-                ),
-                center = Offset(cx, cy),
-                radius = size.minDimension * 0.50f
-            ),
-            radius = size.minDimension * 0.50f,
-            center = Offset(cx, cy)
+            color = coreColor.copy(alpha = if (active) 0.20f else 0.10f),
+            radius = radius * 1.65f,
+            center = center
         )
-
-        val spinSpeed = when (presenceState) {
-            JarvisPresenceState.THINKING -> 2.4f
-            JarvisPresenceState.SPEAKING -> 1.8f
-            JarvisPresenceState.LISTENING -> 1.5f
-            JarvisPresenceState.ALERT -> 2.1f
-            JarvisPresenceState.STANDBY -> 1.0f
-        }
-        val rotY = phase * spinSpeed
-        val rotX = 0.45f * sin(phase * 0.7f)
-        val cosY = cos(rotY)
-        val sinY = sin(rotY)
-        val cosX = cos(rotX)
-        val sinX = sin(rotX)
-
-        // 3D dust cloud projection
-        particles.forEach { p ->
-            val wobble = 1f + 0.12f * energy * sin(phase * 3f + p.phaseOffset)
-            val r = baseRadius * p.radiusScale * wobble
-            val sinPhi = sin(p.phi)
-            val x0 = r * sinPhi * cos(p.theta)
-            val y0 = r * cos(p.phi)
-            val z0 = r * sinPhi * sin(p.theta)
-
-            // Rotate Y then X
-            val x1 = x0 * cosY - z0 * sinY
-            val z1 = x0 * sinY + z0 * cosY
-            val y2 = y0 * cosX - z1 * sinX
-            val z2 = y0 * sinX + z1 * cosX
-
-            val depth = ((z2 / (baseRadius * 1.4f)) + 1f) * 0.5f
-            val alpha = (0.24f + depth * 0.76f).coerceIn(0.15f, 1f)
-            val px = cx + x1
-            val py = cy + y2
-            val dotRadius = (size.minDimension * 0.015f) * p.sizeBias * (0.65f + depth * 0.75f)
-            val color = if (depth > 0.58f) coreColor else secondaryColor
-
+        drawCircle(
+            color = coreColor.copy(alpha = 0.88f),
+            radius = radius * (1f + if (active) audioLevel.coerceIn(0f, 1f) * 0.05f else 0f),
+            center = center
+        )
+        if (active) {
             drawCircle(
-                color = color.copy(alpha = alpha),
-                radius = dotRadius.coerceAtLeast(0.8f),
-                center = Offset(px, py)
-            )
-        }
-
-        // Crisp subtle reactive halo ring when actively listening / speaking / thinking
-        if (presenceState != JarvisPresenceState.STANDBY) {
-            drawCircle(
-                color = coreColor.copy(alpha = (0.35f + 0.35f * pulse).coerceAtMost(0.85f)),
-                radius = baseRadius * (1.16f + 0.08f * pulse),
-                center = Offset(cx, cy),
-                style = Stroke(width = 1.6f)
+                color = themeId.gradEnd.copy(alpha = 0.72f),
+                radius = radius * 1.42f,
+                center = center,
+                style = Stroke(width = 1.2.dp.toPx())
             )
         }
     }
