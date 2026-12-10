@@ -559,6 +559,8 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     TtsProvider.KOKORO -> "${loaded.ttsProvider.envKey}:${loaded.kokoroVoice}"
                     TtsProvider.PIPER -> "${loaded.ttsProvider.envKey}:${loaded.piperVoice}"
                     TtsProvider.SHERPA, TtsProvider.SAY -> "${loaded.ttsProvider.envKey}:${loaded.sherpaVoice}"
+                    TtsProvider.EDGE_NEURAL -> "${loaded.ttsProvider.envKey}:${loaded.edgeVoiceName}:${loaded.ttsPitch}:${loaded.ttsSpeed}"
+                    TtsProvider.PHONON -> "${loaded.ttsProvider.envKey}:${loaded.phononBaseUrl}:${loaded.phononVoice}"
                     else -> loaded.ttsProvider.envKey
                 }
                 if (lastTtsWarmupKey != warmupKey) {
