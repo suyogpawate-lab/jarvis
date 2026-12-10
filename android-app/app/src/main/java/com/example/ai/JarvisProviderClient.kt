@@ -111,6 +111,7 @@ class JarvisProviderClient {
                 prompt = prompt,
                 recentMessages = recentMessages,
                 memories = memories,
+                systemPrompt = settings.systemPrompt,
                 onPartialText = onPartialText
             )
         }
@@ -238,6 +239,7 @@ class JarvisProviderClient {
                 prompt = prompt,
                 recentMessages = recentMessages,
                 memories = memories,
+                systemPrompt = systemPrompt,
                 onPartialText = onPartialText
             )
             if (attempt.isSuccess) {
