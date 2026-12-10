@@ -405,8 +405,12 @@ enum class TtsProvider(
     );
 
     companion object {
-        fun fromEnv(value: String?): TtsProvider =
-            entries.firstOrNull { it.envKey.equals(value?.trim(), ignoreCase = true) } ?: EDGE_NEURAL
+        fun fromEnv(value: String?): TtsProvider {
+            val key = value?.trim()?.lowercase()
+            // Legacy Sherpa and ZIP-Say were the same Piper VITS ONNX path.
+            if (key == "sherpa" || key == "say") return PIPER
+            return entries.firstOrNull { it.envKey.equals(key, ignoreCase = true) } ?: EDGE_NEURAL
+        }
     }
 }
 
