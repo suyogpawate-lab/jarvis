@@ -31,11 +31,7 @@ class NativeScreenPerceptionEngine(
             RegexOption.IGNORE_CASE
         )
         private val SCREEN_CONTEXT_RE = Regex(
-            """\b(?:on\s+(?:my\s+|the\s+)?screen|(?:my|this|current)\s+screen|screen\s+(?:shows?|contents?|right now|currently)|current\s+display|visible\s+(?:page|screen)|currently\s+open|current\s+page|this\s+page|this\s+app|that\s+app|what am i looking at|what is in front of me|notification shade|quick settings|what(?:'|’)s on (?:my )?screen|what is on (?:my )?screen)\b""",
-            RegexOption.IGNORE_CASE
-        )
-        private val HIGH_IMPACT_RE = Regex(
-            """\b(send|post|publish|submit|purchase|buy|pay|transfer|delete|remove|confirm order|place order|share|invite|block|unfollow)\b""",
+            """\b(?:on\s+(?:my\s+|the\s+)?screen|(?:my|this|current)\s+screen|screen\s+(?:shows?|contents?|right now|currently)|current\s+display|visible\s+(?:page|screen)|currently\s+open|current\s+page|this\s+page|this\s+app|that\s+app|what am i looking at|what is in front of me|notification shade|quick settings|what(?:'|’)s on (?:(?:my|the) )?screen|what is on (?:(?:my|the) )?screen)\b""",
             RegexOption.IGNORE_CASE
         )
         private val DIRECT_HIGH_IMPACT_RE = Regex(
@@ -48,7 +44,7 @@ class NativeScreenPerceptionEngine(
         val text = raw.trim()
         if (text.isEmpty()) return false
         val normalized = text.lowercase(Locale.US)
-        if (normalized in setOf("/vision", "/mirage", "analyze screen", "describe screen")) return true
+        if (normalized in setOf("/vision", "/mirage", "analyze screen", "describe screen", "read screen", "read this screen", "screen snapshot", "what is on screen")) return true
         return SCREEN_CONTEXT_RE.containsMatchIn(text) || ACTION_RE.containsMatchIn(text)
     }
 
