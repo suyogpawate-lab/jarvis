@@ -2748,8 +2748,8 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     fun startBaileysBridge() {
         val app = getApplication<Application>()
         val cfg = WhatsAppAutoReplyBus.configFlow.value
-        val useEmbedded = cfg.transportMode == WhatsAppTransportMode.AUTO_NATIVE &&
-            cfg.baileysBridgeUrl.isBlank()
+        val useEmbedded = cfg.transportMode == WhatsAppTransportMode.AUTO_NATIVE ||
+            (cfg.transportMode == WhatsAppTransportMode.DUAL && cfg.baileysBridgeUrl.isBlank())
         if (!useEmbedded) {
             val validRes = runCatching { baileysClient.validateBridgeUrl(cfg.baileysBridgeUrl) }
             validRes.onFailure { err ->
@@ -2790,7 +2790,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             }
             var pairingSessionReady = false
             var lastStatusError = ""
-            repeat(30) {
+            for (attempt in 0 until 30) {
                 val status = baileysClient.fetchStatus(baseUrl, token)
                 if (status.isSuccess) {
                     val value = status.getOrThrow()
@@ -2802,7 +2802,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     }
                     if (value.qrRaw.isNotBlank() || value.pairingCode.isNotBlank()) {
                         pairingSessionReady = true
-                        return@repeat
+                        break
                     }
                     lastStatusError = value.statusMessage
                 } else {
