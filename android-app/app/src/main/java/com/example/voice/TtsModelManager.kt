@@ -63,18 +63,16 @@ class TtsModelManager(context: Context) {
     fun kokoroV1VoicesFile(): File = File(rootDir, "kokoro/voices-v1.0.bin")
     fun kokoroV11VoicesFile(): File = File(rootDir, "kokoro/voices-v1.1-zh.bin")
 
-    fun kokoroVoicesFile(voiceId: String = "am_eric"): File {
-        val v11Ids = cachedKokoroV11VoiceIds ?: synchronized(this) {
-            cachedKokoroV11VoiceIds ?: NpzVoiceReader.listVoiceNames(kokoroV11VoicesFile()).toSet()
-                .also { cachedKokoroV11VoiceIds = it }
-        }
-        return if (voiceId.trim() in v11Ids) kokoroV11VoicesFile() else kokoroV1VoicesFile()
-    }
+    fun kokoroVoicesFile(voiceId: String = "am_eric"): File =
+        if (usesKokoroV11Model(voiceId)) kokoroV11VoicesFile() else kokoroV1VoicesFile()
 
     fun kokoroAllVoiceNames(): List<String> {
         val v11 = NpzVoiceReader.listVoiceNames(kokoroV11VoicesFile())
         cachedKokoroV11VoiceIds = v11.toSet()
-        return (NpzVoiceReader.listVoiceNames(kokoroV1VoicesFile()) + v11)
+        // The three English voices shipped in the v1.1-zh checkpoint are included
+        // even before that checkpoint is downloaded; selecting one downloads only v1.1.
+        return (NpzVoiceReader.listVoiceNames(kokoroV1VoicesFile()) + v11 +
+            listOf("af_maple", "af_sol", "bf_vale"))
             .filter { id ->
                 id.startsWith("af_") || id.startsWith("am_") ||
                     id.startsWith("bf_") || id.startsWith("bm_")
