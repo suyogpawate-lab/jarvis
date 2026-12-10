@@ -456,8 +456,9 @@ class NativeOvernightResearchWorker(
         private fun parseDeliveryDeadline(raw: String?): Long? {
             val value = raw?.trim().orEmpty()
             if (value.isBlank()) return null
-            val match = Regex("(?i)(tomorrow\\s+)?(?:by|at)?\\s*(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?").find(value)
-                ?: error("Delivery time must look like 'by 5:30 AM' or 'tomorrow at 5:30 AM'.")
+            val match = Regex(
+                "(?i)^\\s*(tomorrow\\s+)?(?:by|at)?\\s*(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?(?:\\s+tomorrow)?\\s*$"
+            ).matchEntire(value) ?: error("Delivery time must look like 'by 5:30 AM' or 'tomorrow at 5:30 AM'.")
             var hour = match.groupValues[2].toInt()
             val minute = match.groupValues[3].ifBlank { "0" }.toInt()
             val meridiem = match.groupValues[4].lowercase(Locale.US)
@@ -468,7 +469,8 @@ class NativeOvernightResearchWorker(
             if (meridiem.isNotBlank()) hour = hour % 12 + if (meridiem == "pm") 12 else 0
             val now = ZonedDateTime.now()
             var target = now.withHour(hour).withMinute(minute).withSecond(0).withNano(0)
-            if (match.groupValues[1].isNotBlank() || !target.isAfter(now)) target = target.plusDays(1)
+            val explicitTomorrow = match.groupValues[1].isNotBlank() || value.contains("tomorrow", ignoreCase = true)
+            if (explicitTomorrow || !target.isAfter(now)) target = target.plusDays(1)
             return target.toInstant().toEpochMilli()
         }
 
