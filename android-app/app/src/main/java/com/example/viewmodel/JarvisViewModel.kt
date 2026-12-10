@@ -53,6 +53,8 @@ import com.example.voice.NativeVoiceOption
 import com.example.voice.TtsDownloadProgress
 import com.example.voice.TtsModelManager
 import com.example.voice.TtsPackStatus
+import com.example.voice.VoicePresetOption
+import com.example.voice.NpzVoiceReader
 import com.example.voice.VoiceSessionMode
 import com.example.voice.WakeWordEngine
 import com.example.voice.WhistleNeedleSttEngine
@@ -110,6 +112,9 @@ data class JarvisUiState(
     val memories: List<MemoryFact> = emptyList(),
     val scheduledTasks: List<ScheduledTaskItem> = emptyList(),
     val availableNativeVoices: List<NativeVoiceOption> = emptyList(),
+    val availableKittenVoices: List<VoicePresetOption> = emptyList(),
+    val availableKokoroVoices: List<VoicePresetOption> = emptyList(),
+    val availablePiperVoices: List<VoicePresetOption> = emptyList(),
     val ttsPackStatuses: Map<TtsProvider, TtsPackStatus> = emptyMap(),
     val ttsDownloadProgress: TtsDownloadProgress? = null,
     val logFilter: LogSource? = null,
@@ -188,6 +193,9 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     @Volatile
     private var pendingOutgoingGroupSend: PendingGroupSend? = null
+
+    @Volatile private var lastTtsWarmupKey = ""
+    @Volatile private var cachedPiperVoiceCatalog: List<VoicePresetOption>? = null
 
     private val ttsController = JarvisTtsController(application, ttsModelManager) { speaking, label ->
         if (speaking) {
@@ -502,6 +510,31 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun refreshTtsVoiceCatalogs() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val kitten = runCatching {
+                NpzVoiceReader.listVoiceNames(ttsModelManager.kittenVoicesFile()).map { id ->
+                    VoicePresetOption("${id}_en", id.replaceFirstChar { it.uppercase() } + " (Kitten Pico)")
+                }
+            }.getOrDefault(emptyList())
+            val kokoro = runCatching {
+                NpzVoiceReader.listVoiceNames(ttsModelManager.kokoroVoicesFile()).map { id ->
+                    VoicePresetOption(id, id)
+                }
+            }.getOrDefault(emptyList())
+            val piper = cachedPiperVoiceCatalog ?: ttsModelManager.fetchPiperVoiceCatalog()
+                .takeIf { it.isNotEmpty() }?.also { cachedPiperVoiceCatalog = it }
+                ?: emptyList()
+            _uiState.update { state ->
+                state.copy(
+                    availableKittenVoices = kitten,
+                    availableKokoroVoices = kokoro,
+                    availablePiperVoices = piper
+                )
+            }
+        }
+    }
+
     private fun refreshNativeVoicesDelayed() {
         viewModelScope.launch {
             delay(1_200L)
@@ -516,24 +549,22 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 ttsController.setPreferredNativeVoice(loaded.nativeVoiceName)
                 val packs = ttsModelManager.allPackStatuses(loaded.sherpaVoice, loaded.piperVoice)
                 _uiState.update { it.copy(settings = loaded, ttsPackStatuses = packs) }
-                if (loaded.ttsProvider == TtsProvider.KITTEN &&
-                    ttsModelManager.isPackInstalled(TtsProvider.KITTEN, loaded.kittenVoice)
-                ) {
-                    viewModelScope.launch {
-                        ttsController.prewarmKitten(loaded.kittenVoice) { msg, warn ->
+                val warmupKey = when (loaded.ttsProvider) {
+                    TtsProvider.KITTEN -> "${loaded.ttsProvider.envKey}:${loaded.kittenVoice}"
+                    TtsProvider.KOKORO -> "${loaded.ttsProvider.envKey}:${loaded.kokoroVoice}"
+                    TtsProvider.PIPER -> "${loaded.ttsProvider.envKey}:${loaded.piperVoice}"
+                    TtsProvider.SHERPA, TtsProvider.SAY -> "${loaded.ttsProvider.envKey}:${loaded.sherpaVoice}"
+                    else -> loaded.ttsProvider.envKey
+                }
+                if (lastTtsWarmupKey != warmupKey) {
+                    lastTtsWarmupKey = warmupKey
+                    viewModelScope.launch(Dispatchers.IO) {
+                        ttsController.prewarmSelected(loaded) { msg, warn ->
                             appendLog(LogSource.VOICE_TTS, if (warn) LogLevel.WARN else LogLevel.INFO, msg)
                         }
                     }
                 }
-                if (loaded.ttsProvider == TtsProvider.PIPER &&
-                    ttsModelManager.isPackInstalled(TtsProvider.PIPER, loaded.piperVoice)
-                ) {
-                    viewModelScope.launch {
-                        ttsController.prewarmPiper(loaded.piperVoice) { msg, warn ->
-                            appendLog(LogSource.VOICE_TTS, if (warn) LogLevel.WARN else LogLevel.INFO, msg)
-                        }
-                    }
-                }
+                refreshTtsVoiceCatalogs()
                 if (!didApplyInitialWakeSetting) {
                     didApplyInitialWakeSetting = true
                     if (loaded.handsFreeWakeWord && hasMicPermission() && wakeWordEngine.isAvailable()) {
@@ -897,6 +928,8 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.update { it.copy(ttsDownloadProgress = null) }
             refreshTtsPackStatuses()
             res.onSuccess {
+                lastTtsWarmupKey = ""
+                refreshTtsVoiceCatalogs()
                 appendLog(LogSource.VOICE_TTS, LogLevel.SUCCESS, "${provider.displayName} ONNX pack installed offline.")
                 if (provider == TtsProvider.PIPER) {
                     ttsController.prewarmPiper(hint) { msg, warn ->
@@ -2747,22 +2780,47 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     fun requestBaileysPairingCode(phoneNumber: String) {
         val cfg = WhatsAppAutoReplyBus.configFlow.value
         val token = secretStore.getBaileysBridgeToken()
-        val baseUrl = if (cfg.transportMode == WhatsAppTransportMode.AUTO_NATIVE && cfg.baileysBridgeUrl.isBlank()) {
-            "http://127.0.0.1:23841"
-        } else cfg.baileysBridgeUrl
+        val useEmbedded = cfg.transportMode == WhatsAppTransportMode.AUTO_NATIVE ||
+            (cfg.transportMode == WhatsAppTransportMode.DUAL && cfg.baileysBridgeUrl.isBlank())
+        val baseUrl = if (useEmbedded) "http://127.0.0.1:23841" else cfg.baileysBridgeUrl
         viewModelScope.launch {
-            if (cfg.transportMode == WhatsAppTransportMode.AUTO_NATIVE) {
-                runCatching { JarvisWhatsAppBridgeService.start(getApplication()) }
-            }
+            if (useEmbedded) runCatching { JarvisWhatsAppBridgeService.start(getApplication()) }
             WhatsAppAutoReplyBus.updateBaileysStatus {
-                it.copy(statusMessage = "Requesting 8-digit WhatsApp pairing code…")
+                it.copy(statusMessage = "Starting Baileys and waiting for its pairing session…")
+            }
+            var pairingSessionReady = false
+            var lastStatusError = ""
+            repeat(30) {
+                val status = baileysClient.fetchStatus(baseUrl, token)
+                if (status.isSuccess) {
+                    val value = status.getOrThrow()
+                    if (value.connected) {
+                        val msg = "WhatsApp is already linked to this Baileys session."
+                        WhatsAppAutoReplyBus.updateBaileysStatus { value.copy(serviceRunning = true, statusMessage = msg) }
+                        _uiState.update { it.copy(statusBanner = msg) }
+                        return@launch
+                    }
+                    if (value.qrRaw.isNotBlank() || value.pairingCode.isNotBlank()) {
+                        pairingSessionReady = true
+                        return@repeat
+                    }
+                    lastStatusError = value.statusMessage
+                } else {
+                    lastStatusError = status.exceptionOrNull()?.message.orEmpty()
+                }
+                delay(500L)
+            }
+            if (!pairingSessionReady) {
+                val msg = "Baileys did not become pairing-ready. ${lastStatusError.ifBlank { "Check the embedded runtime status and retry." }}"
+                WhatsAppAutoReplyBus.updateBaileysStatus { it.copy(statusMessage = msg) }
+                _uiState.update { it.copy(statusBanner = msg) }
+                appendLog(LogSource.AUTOMATION, LogLevel.WARN, msg)
+                return@launch
             }
             val res = baileysClient.requestPairingCode(baseUrl, token, phoneNumber)
             res.onSuccess { code ->
                 val msg = "Pairing code ready: $code — enter in WhatsApp → Linked Devices."
-                WhatsAppAutoReplyBus.updateBaileysStatus {
-                    it.copy(pairingCode = code, statusMessage = msg)
-                }
+                WhatsAppAutoReplyBus.updateBaileysStatus { it.copy(pairingCode = code, statusMessage = msg) }
                 _uiState.update { it.copy(statusBanner = msg) }
                 appendLog(LogSource.AUTOMATION, LogLevel.SUCCESS, "Received Baileys 8-digit pairing code.")
             }.onFailure { err ->
