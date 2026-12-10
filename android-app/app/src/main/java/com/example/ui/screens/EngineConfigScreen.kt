@@ -187,6 +187,7 @@ fun EngineConfigScreen(
     onSelectSttEngine: (SttEngine) -> Unit,
     onTestTts: () -> Unit,
     onClearMemories: () -> Unit,
+    onSaveSystemPrompt: (String) -> Unit,
     onUpdateToggles: (Boolean?, Boolean?, Boolean?, Boolean?) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -211,6 +212,12 @@ fun EngineConfigScreen(
     var customApiKeyField by remember { mutableStateOf(uiState.providerKeys.customApiKey) }
 
     var showApiKey by remember { mutableStateOf(false) }
+    var systemPromptField by rememberSaveable { mutableStateOf(uiState.settings.systemPrompt) }
+    var systemPromptDirty by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.settings.systemPrompt) {
+        if (!systemPromptDirty) systemPromptField = uiState.settings.systemPrompt
+    }
 
     var ttsSpeedField by rememberSaveable { mutableStateOf(uiState.settings.ttsSpeed) }
     var ttsPitchField by rememberSaveable { mutableStateOf(uiState.settings.ttsPitch) }
@@ -692,6 +699,68 @@ fun EngineConfigScreen(
                         }
                         Spacer(Modifier.width(6.dp))
                         Text(if (uiState.isTestingProvider) "Testing…" else "Test Connection", color = theme.accent)
+                    }
+                }
+            }
+        }
+
+        // Editable global system prompt, persisted in Android DataStore.
+        item {
+            SectionCard(
+                title = "JARVIS SYSTEM PROMPT",
+                subtitle = "Visible and editable at any time. Changes apply to subsequent native FastAgent tool calls.",
+                accent = theme.accent,
+                edge = theme.edge,
+                trailing = {
+                    Icon(Icons.Filled.Code, contentDescription = null, tint = theme.accent, modifier = Modifier.size(20.dp))
+                }
+            ) {
+                OutlinedTextField(
+                    value = systemPromptField,
+                    onValueChange = {
+                        systemPromptField = it
+                        systemPromptDirty = true
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(300.dp)
+                        .testTag("jarvis_system_prompt_editor"),
+                    label = { Text("System prompt") },
+                    placeholder = { Text("Define JARVIS identity, rules, routing and response style…") },
+                    minLines = 10,
+                    maxLines = 18,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                    colors = fieldColors
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${systemPromptField.length}/20000",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = InkSecondary
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    OutlinedButton(
+                        onClick = {
+                            systemPromptField = uiState.settings.systemPrompt
+                            systemPromptDirty = false
+                        }
+                    ) { Text("Reset unsaved") }
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            onSaveSystemPrompt(systemPromptField)
+                            systemPromptDirty = false
+                        },
+                        enabled = systemPromptField.isNotBlank() && systemPromptField.length <= 20000 && systemPromptDirty,
+                        colors = ButtonDefaults.buttonColors(containerColor = theme.accent, contentColor = theme.onAccent)
+                    ) {
+                        Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Save prompt")
                     }
                 }
             }
