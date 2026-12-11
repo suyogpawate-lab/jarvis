@@ -9,6 +9,10 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.workDataOf
 import com.example.ai.CodingTaskClassifier
 import com.example.ai.JarvisProviderClient
 import com.example.ai.NativeFastAgent
@@ -23,6 +27,8 @@ import com.example.ai.NativeAgentTaskEngine
 import com.example.automation.AndroidAutomationExecutor
 import com.example.automation.AccessibilityControlExecutor
 import com.example.automation.AutomationOutcome
+import com.example.automation.NativeScheduledAutomationStore
+import com.example.automation.NativeScheduledAutomationWorker
 import com.example.data.JarvisSettingsRepository
 import com.example.data.ProviderApiKeys
 import com.example.data.ProviderSecretStore
@@ -97,7 +103,6 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 private const val TAG = "JarvisViewModel"
@@ -331,7 +336,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     private val logIdSeq = AtomicLong(1L)
     private val timeFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
-    private val scheduledJobs = ConcurrentHashMap<String, Job>()
 
     private var voiceJob: Job? = null
 
@@ -354,6 +358,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     knowledgeHubOnline = true
                 ),
                 ragDocuments = ragHub.currentDocuments(),
+                scheduledTasks = NativeScheduledAutomationStore.list(application),
                 connectedConnectors = secretStore.connectedConnectorsFlow.value,
                 gmailAddress = secretStore.getGmailAddress(),
                 whatsAppConfig = initialWaConfig,
@@ -1101,7 +1106,8 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun cancelScheduledTask(id: String) {
-        scheduledJobs.remove(id)?.cancel()
+        WorkManager.getInstance(getApplication()).cancelUniqueWork(id)
+        NativeScheduledAutomationStore.remove(getApplication(), id)
         _uiState.update { cur -> cur.copy(scheduledTasks = cur.scheduledTasks.filterNot { it.id == id }) }
         appendLog(LogSource.AUTOMATION, LogLevel.INFO, "Cancelled scheduled automation [$id].")
     }
@@ -1774,25 +1780,35 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             triggerAtMs = System.currentTimeMillis() + req.delayMs,
             label = req.label
         )
+        NativeScheduledAutomationStore.put(getApplication(), item)
         _uiState.update { it.copy(scheduledTasks = it.scheduledTasks + item) }
-        appendLog(LogSource.AUTOMATION, LogLevel.INFO, "Armed automation [$id] in ${req.delayMs / 1000}s -> ${req.commandToRun}")
+        val request = OneTimeWorkRequestBuilder<NativeScheduledAutomationWorker>()
+            .setInitialDelay(req.delayMs.coerceAtLeast(0L), java.util.concurrent.TimeUnit.MILLISECONDS)
+            .setInputData(
+                workDataOf(
+                    NativeScheduledAutomationWorker.KEY_ID to id,
+                    NativeScheduledAutomationWorker.KEY_COMMAND to req.commandToRun,
+                    NativeScheduledAutomationWorker.KEY_LABEL to req.label
+                )
+            )
+            .build()
+        WorkManager.getInstance(getApplication()).enqueueUniqueWork(
+            id,
+            ExistingWorkPolicy.REPLACE,
+            request
+        )
+        appendLog(
+            LogSource.AUTOMATION,
+            LogLevel.INFO,
+            "Persisted automation [$id] in ${req.delayMs / 1000}s -> ${req.commandToRun}"
+        )
 
-        val job = viewModelScope.launch {
-            delay(req.delayMs)
-            scheduledJobs.remove(id)
+        // This coroutine only refreshes the visible list while the app process is alive.
+        // WorkManager owns the actual execution and survives process death/reboot.
+        viewModelScope.launch {
+            delay(req.delayMs.coerceAtLeast(0L))
             _uiState.update { cur -> cur.copy(scheduledTasks = cur.scheduledTasks.filterNot { it.id == id }) }
-            if (req.commandToRun.startsWith("REMINDER: ")) {
-                val msg = req.commandToRun.removePrefix("REMINDER: ").trim()
-                val announcement = "Reminder: $msg"
-                appendLog(LogSource.AUTOMATION, LogLevel.SUCCESS, announcement)
-                appendAssistantReply(announcement, "scheduler", 0L)
-                speakReply(announcement)
-            } else {
-                appendLog(LogSource.AUTOMATION, LogLevel.SUCCESS, "Executing scheduled automation -> ${req.commandToRun}")
-                sendCommand(req.commandToRun, fromVoice = false)
-            }
         }
-        scheduledJobs[id] = job
     }
 
     /**
@@ -3410,8 +3426,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             JarvisBubbleBus.actionDelegate = null
         }
         voiceJob?.cancel()
-        scheduledJobs.values.forEach { it.cancel() }
-        scheduledJobs.clear()
         audioRecorder.requestStop()
         androidSpeech.release()
         wakeWordEngine.stopAll()
