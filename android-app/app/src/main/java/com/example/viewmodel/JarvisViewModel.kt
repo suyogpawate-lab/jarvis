@@ -2061,6 +2061,55 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
         return try {
             when (name) {
+                "deep_search" -> {
+                    val query = args.optString("query").trim()
+                    if (query.length < 2) return fail("A research question is required.")
+                    val perQuery = args.optInt("limit", 4).coerceIn(2, 6)
+                    val variants = listOf(query, "$query technical documentation", "$query recent research").distinct()
+                    val seen = linkedSetOf<String>()
+                    val evidence = mutableListOf<String>()
+                    for (variant in variants) {
+                        val pages = webSearchEngine.searchAndFetch(variant, perQuery)
+                        for ((result, page) in pages) {
+                            if (!seen.add(result.url)) continue
+                            evidence += buildString {
+                                append("[${result.source}] ${result.title}\n${result.url}\n")
+                                append((page?.text?.take(1600) ?: result.snippet).take(1600))
+                                if (result.publishedAt.isNotBlank()) append("\nPublished: ${result.publishedAt}")
+                            }
+                            if (evidence.size >= 12) break
+                        }
+                        if (evidence.size >= 12) break
+                    }
+                    if (evidence.isEmpty()) fail("No usable public-web evidence was returned.")
+                    else ok("Deep-search evidence for '$query':\n\n" + evidence.joinToString("\n\n---\n\n"),
+                        JSONObject().put("source_count", evidence.size))
+                }
+
+                "social_accounts" -> {
+                    val statuses = AppConnectorId.entries.joinToString("\n") { connector ->
+                        "${connector.displayName}: ${if (connectorsEngine.isConnected(connector)) "connected" else "not connected"} — ${connector.capabilities}"
+                    }
+                    ok("Supported social/app connectors (read-only status):\n$statuses")
+                }
+
+                "social_review" -> {
+                    val platform = args.optString("platform").trim().lowercase(Locale.US)
+                    val limit = args.optInt("limit", 6).coerceIn(1, 8)
+                    val result = when (platform) {
+                        "github" -> connectorsEngine.githubNotifications(limit)
+                        "reddit" -> connectorsEngine.redditFrontPage(sort = "hot", limit = limit)
+                        "youtube" -> connectorsEngine.youtubeSubscriptions(limit)
+                        "meta" -> connectorsEngine.metaPages()
+                        "linkedin" -> connectorsEngine.linkedinProfile()
+                        else -> return fail("Supported platforms: github, reddit, youtube, meta, linkedin.")
+                    }
+                    result.fold(
+                        onSuccess = { ok(it.summary, JSONObject().put("platform", platform).put("connector", it.connector.key)) },
+                        onFailure = { fail(it.message ?: "Social connector request failed.") }
+                    )
+                }
+
                 "defensive_osint" -> {
                     val target = args.optString("target").trim()
                     val type = args.optString("type").trim()
