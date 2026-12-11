@@ -72,6 +72,11 @@ The control bridge remains on 127.0.0.1:21345; the audio stream is on
 127.0.0.1:21344. The audio handshake uses a per-install token stored in
 Android private preferences and retrieved over the loopback control bridge.
 
+To prevent acoustic feedback on devices whose hardware echo canceller is
+insufficient, the microphone continues draining during JARVIS playback but
+sends silence until playback ends. This is intentionally half-duplex: speak
+after JARVIS finishes its current turn.
+
 ### Termux API
 
 The existing local HTTP bridge exposes:
