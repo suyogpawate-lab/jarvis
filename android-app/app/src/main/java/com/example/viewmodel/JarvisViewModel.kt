@@ -2004,6 +2004,26 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
         return try {
             when (name) {
+                "request_owner_call" -> {
+                    val reason = args.optString("reason").trim().ifBlank { "owner_input_required" }
+                    val message = args.optString("message").trim()
+                    val priority = args.optString("priority", "high").trim().lowercase(Locale.US)
+                    if (message.isBlank()) return fail("An owner-call message is required.")
+                    if (priority !in setOf("high", "urgent")) return fail("Owner calls are restricted to high or urgent blocked decisions.")
+                    val accepted = JarvisConnectionService.incomingCall(
+                        getApplication(),
+                        message,
+                        reason
+                    )
+                    if (accepted) {
+                        ok("Requested a local JARVIS call to the owner.", JSONObject()
+                            .put("reason", reason)
+                            .put("priority", priority))
+                    } else {
+                        fail("Android Telecom did not accept the JARVIS call. Enable JARVIS calling in Device Controls and retry.")
+                    }
+                }
+
                 "whatsapp_send" -> {
                     val to = args.optString("to").trim()
                     val message = args.optString("message").trim()
