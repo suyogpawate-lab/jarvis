@@ -10,6 +10,7 @@ import java.util.UUID
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
 
 data class NativeVoiceOption(
     val name: String,
@@ -39,6 +40,7 @@ class JarvisTtsController(
     private var localReady = false
 
     private val localReadySignal = CompletableDeferred<Boolean>()
+    private val localUtteranceWaiters = ConcurrentHashMap<String, CompletableDeferred<Boolean>>()
 
     private val localTts: TextToSpeech = run {
         val appContext = context.applicationContext
@@ -182,10 +184,23 @@ class JarvisTtsController(
             // Android's configured engine and voice remain authoritative.
             localTts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) { onSpeakingChanged(true, "android-system") }
-                override fun onDone(utteranceId: String?) { onSpeakingChanged(false, "android-system") }
+                override fun onDone(utteranceId: String?) {
+                    utteranceId?.let { localUtteranceWaiters.remove(it)?.complete(true) }
+                    onSpeakingChanged(false, "android-system")
+                }
                 @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) { onSpeakingChanged(false, "android-system") }
-                override fun onError(utteranceId: String?, errorCode: Int) { onSpeakingChanged(false, "android-system") }
+                override fun onError(utteranceId: String?) {
+                    utteranceId?.let { localUtteranceWaiters.remove(it)?.complete(false) }
+                    onSpeakingChanged(false, "android-system")
+                }
+                override fun onError(utteranceId: String?, errorCode: Int) {
+                    utteranceId?.let { localUtteranceWaiters.remove(it)?.complete(false) }
+                    onSpeakingChanged(false, "android-system")
+                }
+                override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                    utteranceId?.let { localUtteranceWaiters.remove(it)?.complete(false) }
+                    onSpeakingChanged(false, "android-system")
+                }
             })
         }
     }
@@ -404,10 +419,21 @@ class JarvisTtsController(
         // the user's Android Text-to-Speech settings.
         onLog("Speaking via Android system-selected TTS voice ($activeName)", false)
         val utteranceId = "jarvis_${UUID.randomUUID()}"
+        val completion = CompletableDeferred<Boolean>()
+        localUtteranceWaiters[utteranceId] = completion
         val status = localTts.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
         if (status != TextToSpeech.SUCCESS) {
+            localUtteranceWaiters.remove(utteranceId)
             onLog("Offline Android TTS speak() failed (code=$status).", true)
             onSpeakingChanged(false, "offline-error")
+            return false
+        }
+        val completed = withTimeoutOrNull(120_000L) { completion.await() } == true
+        localUtteranceWaiters.remove(utteranceId)
+        if (!completed) {
+            runCatching { localTts.stop() }
+            onLog("Android system TTS did not report utterance completion.", true)
+            onSpeakingChanged(false, "offline-timeout")
             return false
         }
         return true
@@ -443,11 +469,14 @@ class JarvisTtsController(
     }
 
     private fun sanitizeForSpeech(text: String): String {
-        return text
+        val normalizedName = text.replace(
+            Regex("""\\bJ[\\s._-]*A[\\s._-]*R[\\s._-]*V[\\s._-]*I[\\s._-]*S\\.?\\b""", RegexOption.IGNORE_CASE),
+            "Jarvis"
+        )
+        return normalizedName
             .replace(Regex("```[\\s\\S]*?```"), " code block omitted ")
-            .replace(Regex("[*_`#>]"), "")
+            .replace(Regex("[*_\x60#>]"), "")
             .replace(Regex("\\s+"), " ")
             .trim()
             .take(12000)
-    }
-}
+    }}
