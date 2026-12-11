@@ -89,7 +89,7 @@ class JarvisWhatsAppBridgeService : Service() {
                 val useEmbedded = cfg.transportMode == WhatsAppTransportMode.AUTO_NATIVE ||
                     (cfg.transportMode == WhatsAppTransportMode.DUAL && cfg.baileysBridgeUrl.isBlank())
                 val url = if (useEmbedded) "http://127.0.0.1:23841" else cfg.baileysBridgeUrl.trim()
-                val token = secretStore.getBaileysBridgeToken()
+                var token = secretStore.getBaileysBridgeToken()
 
                 if (useEmbedded) {
                     val embedded = EmbeddedBaileysRuntime.start(applicationContext)
@@ -102,6 +102,8 @@ class JarvisWhatsAppBridgeService : Service() {
                         delay(5_000L)
                         continue
                     }
+                    // The embedded runtime may create the bridge token during start().
+                    token = secretStore.getBaileysBridgeToken()
                 }
                 if (url.isBlank()) {
                     WhatsAppAutoReplyBus.updateBaileysStatus {
