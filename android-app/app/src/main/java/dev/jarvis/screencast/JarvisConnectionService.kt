@@ -12,6 +12,7 @@ import android.telecom.PhoneAccount
 import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
 import java.util.UUID
+import java.security.MessageDigest
 
 /**
  * JARVIS is a local Phone-app call provider only.
@@ -28,6 +29,9 @@ class JarvisConnectionService : ConnectionService() {
         private const val ACCOUNT_ID = "jarvis-local-owner"
         private const val PREFS = "jarvis_owner_calls"
         private const val TOKEN_KEY = "audio_token"
+        private const val LAST_CALL_FINGERPRINT = "last_call_fingerprint"
+        private const val LAST_CALL_AT = "last_call_at"
+        private const val CALL_DEDUPE_WINDOW_MS = 600_000L
         private const val JARVIS_NANP = "12025550147"
         private const val JARVIS_LOCAL = "2025550147"
 
@@ -50,13 +54,32 @@ class JarvisConnectionService : ConnectionService() {
 
         fun incomingCall(context: Context, message: String, reason: String): Boolean {
             return try {
+                val cleanMessage = message.trim().take(1200)
+                val cleanReason = reason.trim().take(100)
+                require(cleanMessage.isNotBlank()) { "A call message is required." }
+                val identity = "$cleanReason\\n$cleanMessage".toByteArray(Charsets.UTF_8)
+                val fingerprint = MessageDigest.getInstance("SHA-256")
+                    .digest(identity)
+                    .joinToString("") { "%02x".format(it) }
+                val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val now = System.currentTimeMillis()
+                if (prefs.getString(LAST_CALL_FINGERPRINT, null) == fingerprint &&
+                    now - prefs.getLong(LAST_CALL_AT, 0L) < CALL_DEDUPE_WINDOW_MS
+                ) {
+                    android.util.Log.i("JARVIS-CALL", "Suppressed duplicate owner call request within the dedupe window.")
+                    return true
+                }
                 registerAccount(context)
                 val extras = Bundle().apply {
-                    putString(EXTRA_MESSAGE, message.take(1200))
-                    putString(EXTRA_REASON, reason.take(100))
+                    putString(EXTRA_MESSAGE, cleanMessage)
+                    putString(EXTRA_REASON, cleanReason)
                 }
                 val telecom = context.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
                 telecom.addNewIncomingCall(accountHandle(context), extras)
+                prefs.edit()
+                    .putString(LAST_CALL_FINGERPRINT, fingerprint)
+                    .putLong(LAST_CALL_AT, now)
+                    .apply()
                 true
             } catch (error: Exception) {
                 android.util.Log.e("JARVIS-CALL", "Could not report local incoming call to Telecom", error)
