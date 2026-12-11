@@ -135,6 +135,7 @@ data class JarvisUiState(
     val activeTtsLabel: String = "",
     val autoScrollLogs: Boolean = true,
     val statusBanner: String? = null,
+    val contactPermissionRequestId: Int = 0,
     // Local RAG Knowledge Hub
     val ragDocuments: List<RagDocument> = emptyList(),
     val ragSearchResults: List<RagSearchHit> = emptyList(),
@@ -198,6 +199,9 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     @Volatile
     private var pendingOutgoingGroupSend: PendingGroupSend? = null
+
+    @Volatile
+    private var pendingContactCall: Pair<String, Boolean>? = null
 
     @Volatile private var lastTtsWarmupKey = ""
     @Volatile private var activeTtsWarmupKey = ""
@@ -1317,6 +1321,11 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     return@launch
                 }
 
+                AutomationOutcome.ContactsPermissionRequired -> {
+                    requestContactsPermission(processed, fromVoice)
+                    return@launch
+                }
+
                 is AutomationOutcome.ScheduleRequest -> {
                     val latency = System.currentTimeMillis() - startMs
                     _uiState.update { it.copy(isBusy = false, presenceState = JarvisPresenceState.STANDBY) }
@@ -1707,6 +1716,50 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
         }
+    }
+
+    private fun requestContactsPermission(command: String, fromVoice: Boolean) {
+        pendingContactCall = command to fromVoice
+        _uiState.update {
+            it.copy(
+                isBusy = false,
+                presenceState = JarvisPresenceState.STANDBY,
+                contactPermissionRequestId = it.contactPermissionRequestId + 1,
+                statusBanner = "JARVIS needs Contacts access once to find saved phone numbers. No number is stored in JARVIS."
+            )
+        }
+        appendLog(LogSource.AUTOMATION, LogLevel.INFO, "Waiting for one-time Android Contacts permission to resolve a call recipient.")
+    }
+
+    fun onContactsPermissionResult(granted: Boolean) {
+        val pending = pendingContactCall ?: return
+        pendingContactCall = null
+        val (command, fromVoice) = pending
+        if (!granted) {
+            val reply = "Contacts access was not granted, so I couldn't look up that saved contact. You can enable Contacts permission once in Android app settings; I won't need you to repeat their number if they're in your address book."
+            appendAssistantReply(reply, "android:contacts-permission", 0L)
+            _uiState.update { it.copy(statusBanner = reply) }
+            finishVoiceTurn(if (fromVoice) reply else null, fromVoice = fromVoice)
+            return
+        }
+        when (val result = automationExecutor.tryHandle(command)) {
+            is AutomationOutcome.Handled -> {
+                appendLog(LogSource.AUTOMATION, LogLevel.SUCCESS, result.logDetail)
+                appendAssistantReply(result.reply, "android:${result.category}", 0L)
+                finishVoiceTurn(if (fromVoice) result.reply else null, fromVoice = fromVoice)
+            }
+            AutomationOutcome.ContactsPermissionRequired -> {
+                val reply = "Android still hasn't granted Contacts access. Enable it in App info → Permissions → Contacts."
+                appendAssistantReply(reply, "android:contacts-permission", 0L)
+                finishVoiceTurn(if (fromVoice) reply else null, fromVoice = fromVoice)
+            }
+            else -> {
+                val reply = "I couldn't resolve that contact request."
+                appendAssistantReply(reply, "android:contacts", 0L)
+                finishVoiceTurn(if (fromVoice) reply else null, fromVoice = fromVoice)
+            }
+        }
+        _uiState.update { it.copy(isBusy = false, presenceState = JarvisPresenceState.STANDBY) }
     }
 
     private fun scheduleNativeAutomation(req: AutomationOutcome.ScheduleRequest) {
