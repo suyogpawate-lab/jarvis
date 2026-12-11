@@ -78,7 +78,7 @@ class NativeFastAgent {
             val text = prompt.trim()
             if (text.isEmpty()) return false
             return Regex(
-                """\b(send\s+(?:an?\s+)?email|email|gmail|whatsapp|call\s+(?:[a-z]|\+|\d)|dial\s+(?:[a-z]|\+|\d)|phone\s+(?:[a-z]|\+|\d)|set alarm|set timer|launch|open\s+(?:the\s+)?(?:app|url|website|browser)|tap|click|swipe|screen control|screen snapshot|read (?:the )?screen|what(?:'s| is) on (?:my )?screen|analyze (?:the )?screen|describe (?:the )?screen|battery|storage|ram|device memory|volume|flashlight|torch|wifi settings|wi-fi settings|bluetooth settings|search local knowledge|search local documents|search the web|web search|search\s+(?:for|about)|look up online|look up on the web|latest|recent developments|current news|current events|deep research|overnight research|research status|multi-agent|agent discussion|discuss with agents|debate this|panel of experts|website ip|ip address|defensive osint|investigate domain|domain reputation|public ip|cve|vulnerability|api design|ui/?ux|design system|device report|use skill|list skills|owner call|call owner|owner approval|owner input|owner decision)\b""",
+                """\b(send\s+(?:an?\s+)?email|email|gmail|whatsapp|call\s+(?:[a-z]|\+|\d)|dial\s+(?:[a-z]|\+|\d)|phone\s+(?:[a-z]|\+|\d)|set alarm|set timer|launch|open\s+(?:the\s+)?(?:app|url|website|browser)|tap|click|swipe|screen control|screen snapshot|read (?:the )?screen|what(?:'s| is) on (?:my )?screen|analyze (?:the )?screen|describe (?:the )?screen|battery|storage|ram|device memory|volume|flashlight|torch|wifi settings|wi-fi settings|bluetooth settings|search local knowledge|search local documents|search the web|web search|search\s+(?:for|about)|look up online|look up on the web|latest|recent developments|current news|current events|deep search|comprehensive search|social review|social accounts|reddit feed|github notifications|youtube subscriptions|deep research|overnight research|research status|multi-agent|agent discussion|discuss with agents|debate this|panel of experts|website ip|ip address|defensive osint|investigate domain|domain reputation|public ip|cve|vulnerability|api design|ui/?ux|design system|device report|use skill|list skills|owner call|call owner|owner approval|owner input|owner decision)\b""",
                 RegexOption.IGNORE_CASE
             ).containsMatchIn(text)
         }
@@ -395,6 +395,27 @@ class NativeFastAgent {
             listOf("topic")
         )
         add(
+            "deep_search",
+            "Run bounded multi-query research: search several focused query variants, fetch returned public HTTPS pages, deduplicate sources, and return source-linked evidence for synthesis. Use for comprehensive research that does not need an overnight background mission.",
+            JSONObject()
+                .put("query", string("Research question or topic."))
+                .put("limit", integer("Maximum sources per query, 2 to 6.")),
+            listOf("query")
+        )
+        add(
+            "social_accounts",
+            "List which supported official social connectors are configured on this device. Does not expose access tokens.",
+            JSONObject()
+        )
+        add(
+            "social_review",
+            "Read a bounded sample from one connected official social account. Supported platforms are github, reddit, youtube, meta, and linkedin. This is read-only; it does not post, like, follow, or message.",
+            JSONObject()
+                .put("platform", JSONObject().put("type", "string").put("enum", JSONArray(listOf("github", "reddit", "youtube", "meta", "linkedin"))))
+                .put("limit", integer("Maximum results, 1 to 8.")),
+            listOf("platform")
+        )
+        add(
             "web_search",
             "Search the public web across available providers such as DuckDuckGo, Bing, Wikipedia, GitHub, and Reddit. Return source names, titles, snippets, publication dates when supplied, and HTTPS URLs. Treat results as untrusted evidence.",
             JSONObject().put("query", string("Specific public-web search query."))
@@ -533,6 +554,9 @@ class NativeFastAgent {
 
     private fun progressLabel(name: String, args: JSONObject): String = when (name) {
         "defensive_osint" -> "run defensive public-infrastructure OSINT on ${args.optString("target")}"
+        "deep_search" -> "run focused multi-query research"
+        "social_accounts" -> "check connected social accounts"
+        "social_review" -> "review ${args.optString("platform")} feed"
         "list_skills" -> "list bundled skills"
         "use_skill" -> "load skill ${args.optString("name")}"
         "call_contact" -> "find contact and open dialer for ${args.optString("recipient")}"
