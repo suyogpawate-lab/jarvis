@@ -2057,6 +2057,22 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
         return try {
             when (name) {
+                "call_contact" -> {
+                    val recipient = args.optString("recipient").trim()
+                    if (recipient.isBlank()) return fail("A contact name or phone number is required.")
+                    when (val outcome = automationExecutor.tryHandle("call $recipient")) {
+                        is AutomationOutcome.Handled -> ok(outcome.reply)
+                        AutomationOutcome.ContactsPermissionRequired -> {
+                            requestContactsPermission("call $recipient", fromVoice = false)
+                            JSONObject().put("ok", true).put(
+                                "final_reply",
+                                "I need one-time Android Contacts permission to find the saved number. Approve the Contacts permission prompt and I'll open the dialer."
+                            )
+                        }
+                        else -> fail("I couldn't resolve that contact.")
+                    }
+                }
+
                 "request_owner_call" -> {
                     val reason = args.optString("reason").trim().ifBlank { "owner_input_required" }
                     val message = args.optString("message").trim()
