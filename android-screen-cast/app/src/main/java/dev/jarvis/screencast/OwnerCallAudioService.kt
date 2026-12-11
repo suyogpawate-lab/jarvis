@@ -14,6 +14,8 @@ import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
+import java.util.concurrent.atomic.AtomicLong
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.net.InetSocketAddress
@@ -262,6 +264,11 @@ class OwnerCallAudioService : Service() {
             JarvisConnectionService.onAudioReady(callAtStart)
             android.util.Log.i("JARVIS-CALL", "Local full-duplex audio connected")
 
+            // Half-duplex echo gate: the Android 10 tablet's vendor AEC may not
+            // reliably remove speaker playback. Keep draining the mic but send
+            // silence while JARVIS downlink speech is active.
+            val downlinkSpeaking = AtomicBoolean(false)
+            val lastDownlinkVoiceAt = AtomicLong(0L)
             val microphoneThread = thread(name = "JarvisCallMic", isDaemon = true) {
                 val frame = ByteArray(FRAME_BYTES)
                 var consecutiveReadErrors = 0
@@ -316,6 +323,9 @@ class OwnerCallAudioService : Service() {
                     }
                     consecutiveReadErrors = 0
                     if (count < frame.size) java.util.Arrays.fill(frame, count, frame.size, 0.toByte())
+                    if (downlinkSpeaking.get()) {
+                        java.util.Arrays.fill(frame, 0, frame.size, 0.toByte())
+                    }
                     try {
                         liveOutput.write(frame)
                         liveOutput.flush()
@@ -331,6 +341,21 @@ class OwnerCallAudioService : Service() {
 
             val downlink = ByteArray(FRAME_BYTES)
             while (running.get() && readExactly(liveInput, downlink)) {
+                var peak = 0
+                var sampleOffset = 0
+                while (sampleOffset + 1 < downlink.size) {
+                    val sample = ((downlink[sampleOffset + 1].toInt() shl 8) or
+                        (downlink[sampleOffset].toInt() and 0xff)).toShort().toInt()
+                    peak = maxOf(peak, kotlin.math.abs(sample))
+                    sampleOffset += 2
+                }
+                val now = SystemClock.elapsedRealtime()
+                if (peak >= 180) {
+                    lastDownlinkVoiceAt.set(now)
+                    downlinkSpeaking.set(true)
+                } else if (downlinkSpeaking.get() && now - lastDownlinkVoiceAt.get() > 350L) {
+                    downlinkSpeaking.set(false)
+                }
                 var offset = 0
                 while (offset < downlink.size && running.get()) {
                     val written = track.write(downlink, offset, downlink.size - offset, AudioTrack.WRITE_BLOCKING)
