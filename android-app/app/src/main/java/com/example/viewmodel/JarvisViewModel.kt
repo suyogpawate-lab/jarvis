@@ -75,6 +75,7 @@ import com.example.whatsapp.WhatsAppContextTurn
 import com.example.whatsapp.WhatsAppOutgoingDispatcher
 import com.example.whatsapp.WhatsAppOutgoingResult
 import com.example.whatsapp.WhatsAppTransportMode
+import dev.jarvis.screencast.JarvisConnectionService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -2906,7 +2907,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     fun requestBaileysPairingCode(phoneNumber: String) {
         val cfg = WhatsAppAutoReplyBus.configFlow.value
-        val token = secretStore.getBaileysBridgeToken()
         val useEmbedded = cfg.transportMode == WhatsAppTransportMode.AUTO_NATIVE ||
             (cfg.transportMode == WhatsAppTransportMode.DUAL && cfg.baileysBridgeUrl.isBlank())
         val baseUrl = if (useEmbedded) "http://127.0.0.1:23841" else cfg.baileysBridgeUrl
@@ -2917,8 +2917,12 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             }
             var pairingSessionReady = false
             var lastStatusError = ""
+            var pairingToken = secretStore.getBaileysBridgeToken()
             for (attempt in 0 until 90) {
-                val status = baileysClient.fetchStatus(baseUrl, token)
+                // EmbeddedBaileysRuntime creates its auth token during service startup.
+                // Refresh it on every poll instead of reusing the pre-start empty value.
+                pairingToken = secretStore.getBaileysBridgeToken()
+                val status = baileysClient.fetchStatus(baseUrl, pairingToken)
                 if (status.isSuccess) {
                     val value = status.getOrThrow()
                     if (value.connected) {
@@ -2944,7 +2948,8 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 appendLog(LogSource.AUTOMATION, LogLevel.WARN, msg)
                 return@launch
             }
-            val res = baileysClient.requestPairingCode(baseUrl, token, phoneNumber)
+            pairingToken = secretStore.getBaileysBridgeToken()
+            val res = baileysClient.requestPairingCode(baseUrl, pairingToken, phoneNumber)
             res.onSuccess { code ->
                 val msg = "Pairing code ready: $code — enter in WhatsApp → Linked Devices."
                 WhatsAppAutoReplyBus.updateBaileysStatus { it.copy(pairingCode = code, statusMessage = msg) }
