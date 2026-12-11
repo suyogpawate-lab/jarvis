@@ -396,7 +396,7 @@ class OnnxNeuralTtsEngine(
                     }
                     playPcmBlocking(pcm, sampleRate = sampleRate, myGen = myGen)
                     if (idx < chunks.lastIndex && generation.get() == myGen) {
-                        val pauseMs = if (piperSentenceEnd) 180 else 100
+                        val pauseMs = if (piperSentenceEnd) 200 else 100
                         playSilenceBlocking(durationMs = pauseMs, sampleRate = sampleRate, myGen = myGen)
                     }
                 }
