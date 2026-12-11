@@ -471,7 +471,7 @@ class JarvisTtsController(
 
     private fun sanitizeForSpeech(text: String): String {
         val normalizedName = text.replace(
-            Regex("""\\bJ[\\s._-]*A[\\s._-]*R[\\s._-]*V[\\s._-]*I[\\s._-]*S\\.?\\b""", RegexOption.IGNORE_CASE),
+            Regex("""\bJ[\s._-]*A[\s._-]*R[\s._-]*V[\s._-]*I[\s._-]*S\.?\b""", RegexOption.IGNORE_CASE),
             "Jarvis"
         )
         return normalizedName
@@ -480,4 +480,6 @@ class JarvisTtsController(
             .replace(Regex("\\s+"), " ")
             .trim()
             .take(12000)
-    }}
+    }
+
+}
