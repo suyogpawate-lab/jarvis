@@ -121,7 +121,7 @@ class OwnerCallAudioService : Service() {
                 }
             }
             val greeting = initialMessage.ifBlank {
-                "Hello. J.A.R.V.I.S. is ready. How can I help?"
+                "Hello. Jarvis is ready. How can I help?"
             }
             speak(greeting, initialSettings)
 
@@ -228,6 +228,8 @@ class OwnerCallAudioService : Service() {
                 else android.util.Log.d("JARVIS-CALL-TTS", message)
             }
         )
+        // Allow the speaker path and room acoustics to settle before reopening the microphone.
+        delay(250L)
     }
 
     private fun createNotificationChannel() {
