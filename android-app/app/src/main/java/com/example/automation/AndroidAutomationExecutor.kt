@@ -144,7 +144,7 @@ class AndroidAutomationExecutor(private val context: Context) {
 
         // 8. Calls / Dialer. Resolve names from the Android address book;
         // never ask the owner to re-enter a saved contact's number.
-        val callMatch = Regex("""^(?:call|dial|phone)\s+(.+)$""", RegexOption.IGNORE_CASE).find(text)
+        val callMatch = Regex("""^(?:(?:please|can you|could you)\s+)?(?:call|dial|phone)\s+(.+)$""", RegexOption.IGNORE_CASE).find(text)
         if (callMatch != null) {
             val recipient = callMatch.groupValues[1].trim().trimEnd('.', '!', '?')
             return when (val resolved = contactResolver.resolve(recipient)) {
