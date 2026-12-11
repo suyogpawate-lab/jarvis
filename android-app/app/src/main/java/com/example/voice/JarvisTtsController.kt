@@ -476,7 +476,7 @@ class JarvisTtsController(
         )
         return normalizedName
             .replace(Regex("```[\\s\\S]*?```"), " code block omitted ")
-            .replace(Regex("[*_\x60#>]"), "")
+            .replace(Regex("""[*_`#>]"""), "")
             .replace(Regex("\\s+"), " ")
             .trim()
             .take(12000)
