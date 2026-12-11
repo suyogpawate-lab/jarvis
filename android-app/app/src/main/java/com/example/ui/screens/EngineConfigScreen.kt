@@ -276,7 +276,7 @@ fun EngineConfigScreen(
         item {
             SectionCard(
                 title = "AI PROVIDER CONFIG (IN-APP · NO TERMUX)",
-                subtitle = "Configure Groq key rotation or your private OmniRoute endpoint.",
+                subtitle = "Choose Groq, OmniRoute, a local model server, or a custom OpenAI-compatible endpoint.",
                 accent = theme.accent,
                 edge = theme.edge,
                 trailing = {
@@ -288,7 +288,7 @@ fun EngineConfigScreen(
                     )
                 }
             ) {
-                listOf(JarvisAiProvider.GROQ, JarvisAiProvider.OMNIROUTE).forEach { provider ->
+                listOf(JarvisAiProvider.GROQ, JarvisAiProvider.OMNIROUTE, JarvisAiProvider.LOCAL, JarvisAiProvider.CUSTOM).forEach { provider ->
                     val selected = uiState.settings.aiProvider == provider
                     val badgeText = when (provider) {
                         JarvisAiProvider.GROQ -> {
