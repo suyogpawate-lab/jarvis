@@ -78,7 +78,7 @@ class NativeFastAgent {
             val text = prompt.trim()
             if (text.isEmpty()) return false
             return Regex(
-                """\b(send\s+(?:an?\s+)?email|email|gmail|whatsapp|call\s+(?:[a-z]|\+|\d)|dial\s+(?:[a-z]|\+|\d)|phone\s+(?:[a-z]|\+|\d)|set alarm|set timer|launch|open\s+(?:the\s+)?(?:app|url|website|browser)|tap|click|swipe|screen control|screen snapshot|read (?:the )?screen|what(?:'s| is) on (?:my )?screen|analyze (?:the )?screen|describe (?:the )?screen|battery|storage|ram|device memory|volume|flashlight|torch|wifi settings|wi-fi settings|bluetooth settings|search local knowledge|search local documents|search the web|web search|search\s+(?:for|about)|look up online|look up on the web|latest|recent developments|current news|current events|deep research|overnight research|research status|multi-agent|agent discussion|discuss with agents|debate this|panel of experts|website ip|ip address|api design|ui/?ux|design system|device report|use skill|list skills|owner call|call owner|owner approval|owner input|owner decision)\b""",
+                """\b(send\s+(?:an?\s+)?email|email|gmail|whatsapp|call\s+(?:[a-z]|\+|\d)|dial\s+(?:[a-z]|\+|\d)|phone\s+(?:[a-z]|\+|\d)|set alarm|set timer|launch|open\s+(?:the\s+)?(?:app|url|website|browser)|tap|click|swipe|screen control|screen snapshot|read (?:the )?screen|what(?:'s| is) on (?:my )?screen|analyze (?:the )?screen|describe (?:the )?screen|battery|storage|ram|device memory|volume|flashlight|torch|wifi settings|wi-fi settings|bluetooth settings|search local knowledge|search local documents|search the web|web search|search\s+(?:for|about)|look up online|look up on the web|latest|recent developments|current news|current events|deep research|overnight research|research status|multi-agent|agent discussion|discuss with agents|debate this|panel of experts|website ip|ip address|defensive osint|investigate domain|domain reputation|public ip|cve|vulnerability|api design|ui/?ux|design system|device report|use skill|list skills|owner call|call owner|owner approval|owner input|owner decision)\b""",
                 RegexOption.IGNORE_CASE
             ).containsMatchIn(text)
         }
@@ -470,6 +470,14 @@ class NativeFastAgent {
             listOf("action")
         )
         add(
+            "defensive_osint",
+            "Investigate public internet infrastructure only: DNS/RDAP metadata for a public domain or IP, or public CVE records for a software product. Do not use for private-person identification, phone-number lookup, username tracking, credential discovery, or private-network scanning.",
+            JSONObject()
+                .put("target", string("Public domain, literal public IP, or software product/version."))
+                .put("type", JSONObject().put("type", "string").put("enum", JSONArray(listOf("domain", "ip", "software")))),
+            listOf("target", "type")
+        )
+        add(
             "website_ip",
             "Resolve the DNS address records for a domain name.",
             JSONObject().put("host", string("Domain name, such as example.com.")),
@@ -524,6 +532,7 @@ class NativeFastAgent {
     }
 
     private fun progressLabel(name: String, args: JSONObject): String = when (name) {
+        "defensive_osint" -> "run defensive public-infrastructure OSINT on ${args.optString("target")}"
         "list_skills" -> "list bundled skills"
         "use_skill" -> "load skill ${args.optString("name")}"
         "call_contact" -> "find contact and open dialer for ${args.optString("recipient")}"
