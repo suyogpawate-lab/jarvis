@@ -68,7 +68,7 @@ AlarmManager.
 - Telecom owns call state and audio routing; the companion does not replace
   the default Phone app.
 
-The control bridge remains on 127.0.0.1:21342; the audio stream is on
+The control bridge remains on 127.0.0.1:21345; the audio stream is on
 127.0.0.1:21344. The audio handshake uses a per-install token stored in
 Android private preferences and retrieved over the loopback control bridge.
 
