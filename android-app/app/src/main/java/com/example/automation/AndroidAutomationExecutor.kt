@@ -32,6 +32,8 @@ sealed interface AutomationOutcome {
         val label: String,
         val reply: String
     ) : AutomationOutcome
+
+    data object ContactsPermissionRequired : AutomationOutcome
 }
 
 /**
@@ -40,6 +42,7 @@ sealed interface AutomationOutcome {
  * and `automation/scheduler.py` without requiring Termux.
  */
 class AndroidAutomationExecutor(private val context: Context) {
+    private val contactResolver = AndroidContactResolver(context)
 
     fun tryHandle(rawInput: String): AutomationOutcome {
         val text = rawInput.trim()
@@ -139,15 +142,30 @@ class AndroidAutomationExecutor(private val context: Context) {
             )
         }
 
-        // 8. Calls / Dialer
-        val callMatch = Regex("""^(?:call|dial)\s+([+\d\s\-()]{3,})$""", RegexOption.IGNORE_CASE).find(text)
+        // 8. Calls / Dialer. Resolve names from the Android address book;
+        // never ask the owner to re-enter a saved contact's number.
+        val callMatch = Regex("""^(?:call|dial|phone)\s+(.+)$""", RegexOption.IGNORE_CASE).find(text)
         if (callMatch != null) {
-            val number = callMatch.groupValues[1].trim()
-            return launchIntent(
-                Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(number)}")),
-                "Opening the dialer for $number.",
-                "ACTION_DIAL tel:$number"
-            )
+            val recipient = callMatch.groupValues[1].trim().trimEnd('.', '!', '?')
+            return when (val resolved = contactResolver.resolve(recipient)) {
+                is ContactLookupResult.Found -> launchIntent(
+                    Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(resolved.number)}")),
+                    "Opening the dialer for ${resolved.displayName}. Review the number and tap Call to place the call.",
+                    "ACTION_DIAL contact=${resolved.displayName}"
+                )
+                is ContactLookupResult.Ambiguous -> AutomationOutcome.Handled(
+                    "I found more than one matching contact. Which one did you mean?\n" +
+                        resolved.candidates.mapIndexed { index, item -> "${index + 1}. $item" }.joinToString("\n"),
+                    "Contact lookup returned ${resolved.candidates.size} matches.",
+                    "contacts"
+                )
+                ContactLookupResult.NotFound -> AutomationOutcome.Handled(
+                    "I couldn't find '$recipient' in your Android contacts. Save this person in the Contacts app and ask again, or provide the number once.",
+                    "No address-book match for recipient '$recipient'.",
+                    "contacts"
+                )
+                ContactLookupResult.PermissionRequired -> AutomationOutcome.ContactsPermissionRequired
+            }
         }
 
         // 9. SMS / Text
