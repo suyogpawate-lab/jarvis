@@ -40,6 +40,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -155,6 +156,18 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
     ) {
         // Proceed starting the floating bubble regardless; foreground service still functions cleanly
         viewModel.setFloatingBubbleEnabled(true)
+    }
+
+    val contactsPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        viewModel.onContactsPermissionResult(granted)
+    }
+
+    LaunchedEffect(uiState.contactPermissionRequestId) {
+        if (uiState.contactPermissionRequestId > 0) {
+            contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+        }
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
