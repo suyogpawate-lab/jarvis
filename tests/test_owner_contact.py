@@ -1,5 +1,7 @@
+import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from automation.owner_contact import OwnerContactManager
@@ -16,6 +18,19 @@ class FakeOwnerContactManager(OwnerContactManager):
 
 
 class OwnerContactTests(unittest.TestCase):
+    def test_owner_call_port_is_separate_from_tts_and_migrates_legacy_value(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("JARVIS_OWNER_CALL_PORT", None)
+                manager = OwnerContactManager(state_path=Path(directory) / "default.json")
+                self.assertEqual(manager.port, 21345)
+            with patch.dict(os.environ, {"JARVIS_OWNER_CALL_PORT": "21342"}):
+                manager = OwnerContactManager(state_path=Path(directory) / "legacy.json")
+                self.assertEqual(manager.port, 21345)
+            with patch.dict(os.environ, {"JARVIS_OWNER_CALL_PORT": "21400"}):
+                manager = OwnerContactManager(state_path=Path(directory) / "custom.json")
+                self.assertEqual(manager.port, 21400)
+
     def test_duplicate_event_is_suppressed(self):
         with tempfile.TemporaryDirectory() as directory:
             manager = FakeOwnerContactManager(Path(directory) / "events.json")
