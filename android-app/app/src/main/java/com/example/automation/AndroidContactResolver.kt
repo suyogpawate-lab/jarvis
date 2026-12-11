@@ -20,13 +20,31 @@ sealed interface ContactLookupResult {
  * into JARVIS preferences or chat memory.
  */
 class AndroidContactResolver(private val context: Context) {
-    fun resolve(recipient: String): ContactLookupResult {
+    fun resolve(recipient: String, rememberedContactFacts: List<String> = emptyList()): ContactLookupResult {
         val query = recipient.trim()
         if (query.isBlank()) return ContactLookupResult.NotFound
 
         val digits = query.filter(Char::isDigit)
         if (digits.length in 7..15 && query.all { it.isDigit() || it in "+ -()." }) {
             return ContactLookupResult.Found(query, query)
+        }
+
+        // A number explicitly saved by the owner through JARVIS's memory command
+        // is a fallback when the person is not in Android Contacts.
+        val rememberedPattern = Regex("""^(.+?)'s (?:WhatsApp/)?phone number is ([+\\d][\\d\\s\\-()]*)$""", RegexOption.IGNORE_CASE)
+        val remembered = rememberedContactFacts.mapNotNull { fact ->
+            val match = rememberedPattern.matchEntire(fact.trim()) ?: return@mapNotNull null
+            val name = match.groupValues[1].trim()
+            val number = match.groupValues[2].trim()
+            if (name.equals(query, ignoreCase = true) &&
+                number.filter(Char::isDigit).length in 7..15
+            ) name to number else null
+        }.distinctBy { it.second.filter(Char::isDigit) }
+        if (remembered.size == 1) {
+            return ContactLookupResult.Found(remembered[0].first, remembered[0].second)
+        }
+        if (remembered.size > 1) {
+            return ContactLookupResult.Ambiguous(remembered.take(6).map { (name, number) -> "$name — $number" })
         }
 
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) !=
