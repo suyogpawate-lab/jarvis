@@ -30,7 +30,7 @@ load_env()
 from voice.phonon_tts import ROOT, WORKER_BIN, _build_worker, _voice_and_quant, model_dir
 
 HOST = "127.0.0.1"
-PORT = 21342
+PORT = int(os.environ.get("JARVIS_PHONON_SERVER_PORT", "21346"))
 MAX_TEXT_CHARS = 20000
 _worker_lock = threading.RLock()
 _state_lock = threading.Lock()
