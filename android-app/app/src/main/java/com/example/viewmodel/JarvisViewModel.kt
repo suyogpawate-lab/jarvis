@@ -13,6 +13,7 @@ import com.example.ai.CodingTaskClassifier
 import com.example.ai.JarvisProviderClient
 import com.example.ai.NativeFastAgent
 import com.example.ai.NativeSkillEngine
+import com.example.ai.NativeOsintEngine
 import com.example.ai.NativeWebSearchEngine
 import com.example.ai.NativeOvernightResearchWorker
 import com.example.ai.NativeResearchStore
@@ -177,6 +178,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     private val providerClient = JarvisProviderClient()
     private val nativeFastAgent = NativeFastAgent()
     private val nativeSkillEngine = NativeSkillEngine(application)
+    private val nativeOsintEngine = NativeOsintEngine()
     private val webSearchEngine = NativeWebSearchEngine()
     private val discussionEngine = NativeDiscussionEngine(providerClient)
     private val agentTaskEngine = NativeAgentTaskEngine(application, providerClient)
@@ -2059,6 +2061,16 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
         return try {
             when (name) {
+                "defensive_osint" -> {
+                    val target = args.optString("target").trim()
+                    val type = args.optString("type").trim()
+                    if (target.isBlank()) return fail("A public domain, IP, or software target is required.")
+                    nativeOsintEngine.investigate(target, type).fold(
+                        onSuccess = { ok(it) },
+                        onFailure = { fail(it.message ?: "Defensive OSINT request failed.") }
+                    )
+                }
+
                 "list_skills" -> {
                     val catalog = nativeSkillEngine.catalogText()
                     ok(if (catalog.isBlank()) "No bundled skills are available." else "Bundled specialist skills:\n$catalog")
