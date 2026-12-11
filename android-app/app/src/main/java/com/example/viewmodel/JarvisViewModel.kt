@@ -1311,7 +1311,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             }
 
             // 3. Standalone Android 10+ Native Intents & Automations (no Termux)
-            when (val auto = automationExecutor.tryHandle(processed)) {
+            when (val auto = automationExecutor.tryHandle(processed, _uiState.value.memories.map { it.text })) {
                 is AutomationOutcome.Handled -> {
                     val latency = System.currentTimeMillis() - startMs
                     _uiState.update { it.copy(isBusy = false, presenceState = JarvisPresenceState.STANDBY) }
@@ -1742,7 +1742,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             finishVoiceTurn(if (fromVoice) reply else null, fromVoice = fromVoice)
             return
         }
-        when (val result = automationExecutor.tryHandle(command)) {
+        when (val result = automationExecutor.tryHandle(command, _uiState.value.memories.map { it.text })) {
             is AutomationOutcome.Handled -> {
                 appendLog(LogSource.AUTOMATION, LogLevel.SUCCESS, result.logDetail)
                 appendAssistantReply(result.reply, "android:${result.category}", 0L)
@@ -2060,7 +2060,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 "call_contact" -> {
                     val recipient = args.optString("recipient").trim()
                     if (recipient.isBlank()) return fail("A contact name or phone number is required.")
-                    when (val outcome = automationExecutor.tryHandle("call $recipient")) {
+                    when (val outcome = automationExecutor.tryHandle("call $recipient", _uiState.value.memories.map { it.text })) {
                         is AutomationOutcome.Handled -> ok(outcome.reply)
                         AutomationOutcome.ContactsPermissionRequired -> {
                             requestContactsPermission("call $recipient", fromVoice = false)
@@ -2282,7 +2282,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     val label = args.optString("label").trim()
                     val time = String.format(Locale.US, "%02d:%02d", hour, minute)
                     val command = "set alarm for $time" + if (label.isNotBlank()) " for $label" else ""
-                    when (val outcome = automationExecutor.tryHandle(command)) {
+                    when (val outcome = automationExecutor.tryHandle(command, _uiState.value.memories.map { it.text })) {
                         is AutomationOutcome.Handled -> ok(outcome.reply)
                         else -> fail("Android did not accept the alarm request.")
                     }
@@ -2293,7 +2293,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     if (seconds !in 1..86_400) return fail("Timer duration must be between 1 second and 24 hours.")
                     val label = args.optString("label").trim()
                     val command = "set timer for $seconds seconds" + if (label.isNotBlank()) " for $label" else ""
-                    when (val outcome = automationExecutor.tryHandle(command)) {
+                    when (val outcome = automationExecutor.tryHandle(command, _uiState.value.memories.map { it.text })) {
                         is AutomationOutcome.Handled -> ok(outcome.reply)
                         else -> fail("Android did not accept the timer request.")
                     }
