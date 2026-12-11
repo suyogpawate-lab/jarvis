@@ -329,7 +329,7 @@ class NativeFastAgent {
             JSONObject()
                 .put("reason", string("Short reason for the call, such as approval_required or missing_owner_decision."))
                 .put("message", string("Concise spoken message explaining exactly what decision or input is required."))
-                .put("priority", JSONObject().put("type", "string").put("enum", JSONArray(listOf("high", "urgent"))).put("description", "Only high or urgent owner-blocking situations.")),
+                .put("priority", JSONObject().put("type", "string").put("enum", JSONArray(listOf("normal", "high", "urgent"))).put("description", "Only high or urgent owner-blocking situations.")),
             listOf("reason", "message", "priority")
         )
         add(
