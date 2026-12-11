@@ -19,7 +19,10 @@ class OwnerContactManager:
 
     def __init__(self, host="127.0.0.1", port=None, state_path="data/owner_contact/events.json"):
         self.host = str(host)
-        self.port = int(port or os.environ.get("JARVIS_OWNER_CALL_PORT", "21345"))
+        configured_port = int(port or os.environ.get("JARVIS_OWNER_CALL_PORT", "21345"))
+        # 21342 is reserved for Sherpa TTS; migrate the former call-bridge
+        # default even when an older .env explicitly pinned it.
+        self.port = 21345 if configured_port == 21342 else configured_port
         self.state_path = Path(state_path)
         self._lock = threading.RLock()
 
