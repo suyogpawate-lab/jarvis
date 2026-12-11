@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.ai.CodingTaskClassifier
 import com.example.ai.JarvisProviderClient
 import com.example.ai.NativeFastAgent
+import com.example.ai.NativeSkillEngine
 import com.example.ai.NativeWebSearchEngine
 import com.example.ai.NativeOvernightResearchWorker
 import com.example.ai.NativeResearchStore
@@ -175,6 +176,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     private val secretStore = ProviderSecretStore(application)
     private val providerClient = JarvisProviderClient()
     private val nativeFastAgent = NativeFastAgent()
+    private val nativeSkillEngine = NativeSkillEngine(application)
     private val webSearchEngine = NativeWebSearchEngine()
     private val discussionEngine = NativeDiscussionEngine(providerClient)
     private val agentTaskEngine = NativeAgentTaskEngine(application, providerClient)
@@ -2057,6 +2059,20 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
         return try {
             when (name) {
+                "list_skills" -> {
+                    val catalog = nativeSkillEngine.catalogText()
+                    ok(if (catalog.isBlank()) "No bundled skills are available." else "Bundled specialist skills:\n$catalog")
+                }
+
+                "use_skill" -> {
+                    val skillName = args.optString("name").trim()
+                    if (skillName.isBlank()) return fail("A skill name is required.")
+                    nativeSkillEngine.load(skillName).fold(
+                        onSuccess = { ok("Loaded skill '$skillName'. Apply the following guidance to the current request:\n\n$it") },
+                        onFailure = { fail(it.message ?: "Skill could not be loaded.") }
+                    )
+                }
+
                 "call_contact" -> {
                     val recipient = args.optString("recipient").trim()
                     if (recipient.isBlank()) return fail("A contact name or phone number is required.")
