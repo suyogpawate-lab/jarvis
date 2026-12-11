@@ -111,7 +111,7 @@ def _synthesize_to_wav(text: str) -> Path:
     text = prepare_text(text)
     # Piper VITS can synthesize an excessive prosodic tail for terminal full stops.
     # Sentence boundaries are retained by the caller; the player controls the gap.
-    text = re.sub(r"[.!?…]+$", "", text).strip()
+    text = re.sub(r"\.+$", "", text).strip()
     if not text:
         raise RuntimeError("Piper received empty text.")
     cfg = _settings()
