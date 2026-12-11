@@ -104,6 +104,8 @@ def speak_pipeline(text: str, speed: float = 1.0) -> None:
                     if next_future is not None:
                         next_future.add_done_callback(_remove_future_audio)
                     return
+                if index + 1 < len(chunks) and chunk.rstrip().endswith("."):
+                    time.sleep(0.2)
                 if next_future is not None:
                     future = next_future
 
