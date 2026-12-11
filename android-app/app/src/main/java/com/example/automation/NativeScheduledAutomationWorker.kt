@@ -8,7 +8,6 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import com.example.MainActivity
 import com.example.model.ScheduledTaskItem
 import org.json.JSONArray
 import org.json.JSONObject
