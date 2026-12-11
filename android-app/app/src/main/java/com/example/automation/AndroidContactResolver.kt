@@ -31,7 +31,7 @@ class AndroidContactResolver(private val context: Context) {
 
         // A number explicitly saved by the owner through JARVIS's memory command
         // is a fallback when the person is not in Android Contacts.
-        val rememberedPattern = Regex("""^(.+?)'s (?:WhatsApp/)?phone number is ([+\\d][\\d\\s\\-()]*)$""", RegexOption.IGNORE_CASE)
+        val rememberedPattern = Regex("""^(.+?)'s (?:WhatsApp/)?phone number is ([+\d][\d\s\-()]*)$""", RegexOption.IGNORE_CASE)
         val remembered = rememberedContactFacts.mapNotNull { fact ->
             val match = rememberedPattern.matchEntire(fact.trim()) ?: return@mapNotNull null
             val name = match.groupValues[1].trim()
