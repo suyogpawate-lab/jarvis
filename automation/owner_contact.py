@@ -19,7 +19,7 @@ class OwnerContactManager:
 
     def __init__(self, host="127.0.0.1", port=None, state_path="data/owner_contact/events.json"):
         self.host = str(host)
-        self.port = int(port or os.environ.get("JARVIS_OWNER_CALL_PORT", "21342"))
+        self.port = int(port or os.environ.get("JARVIS_OWNER_CALL_PORT", "21345"))
         self.state_path = Path(state_path)
         self._lock = threading.RLock()
 
