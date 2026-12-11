@@ -45,6 +45,7 @@ from monitoring.health_manager import HealthManager
 from android.android_tools import AndroidTools
 from monitoring.notification_ingestor import NotificationIngestor
 from agents.fast_agent import FastAgent
+from tools.registry import registry as tool_registry
 from social import manager as social_manager
 from automation.scheduler import AutomationScheduler
 from voice.tts_manager import tts
@@ -92,6 +93,24 @@ class CommandDispatcher:
         # Groq calls WhatsApp through a tool; the dispatcher owns the
         # actual send (group confirmation gate, contact/group resolution).
         self.fast_agent.whatsapp_send_handler = self._whatsapp_tool_send
+
+        # Expose the shared Android owner-call bridge to Groq FastAgent. The
+        # model may request a call only when blocked on an important decision.
+        tool_registry.register(
+            "request_owner_call",
+            "Request a local Android JARVIS Phone call only when the task is blocked and cannot safely continue without the owner's decision or approval. Never use for routine updates, completion notices, or questions that can be asked in chat. Avoid repeating the same request.",
+            {
+                "type": "object",
+                "properties": {
+                    "reason": {"type": "string", "minLength": 1, "maxLength": 100},
+                    "message": {"type": "string", "minLength": 1, "maxLength": 1200},
+                    "priority": {"type": "string", "enum": ["normal", "high", "urgent"]},
+                },
+                "required": ["reason", "message", "priority"],
+                "additionalProperties": False,
+            },
+            self._request_owner_call_tool,
+        )
 
 
         # Injected by jarvis.py after the WhatsApp confirmation
@@ -1904,6 +1923,25 @@ Rules:
             to=recipient,
             message=message,
         )
+
+    def _request_owner_call_tool(self, arguments):
+        reason = str(arguments.get("reason") or "").strip()
+        message = str(arguments.get("message") or "").strip()
+        priority = str(arguments.get("priority") or "normal").strip().lower()
+        if not reason or not message:
+            return {"ok": False, "error": "A reason and concise owner-call message are required."}
+        if priority not in {"normal", "high", "urgent"}:
+            return {"ok": False, "error": "Owner-call priority must be normal, high, or urgent."}
+        try:
+            return self.jarvis.call_owner(
+                reason=reason,
+                message=message,
+                priority=priority,
+                source="groq_fast_agent",
+                dedupe_seconds=600,
+            )
+        except Exception as exc:
+            return {"ok": False, "error": f"Owner call failed: {type(exc).__name__}: {exc}"}
 
     def _whatsapp_tool_send(self, to, message):
         """
