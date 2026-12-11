@@ -2009,7 +2009,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     val message = args.optString("message").trim()
                     val priority = args.optString("priority", "high").trim().lowercase(Locale.US)
                     if (message.isBlank()) return fail("An owner-call message is required.")
-                    if (priority !in setOf("high", "urgent")) return fail("Owner calls are restricted to high or urgent blocked decisions.")
+                    if (priority !in setOf("normal", "high", "urgent")) return fail("Owner calls are restricted to blocked decisions with normal, high, or urgent priority.")
                     val accepted = JarvisConnectionService.incomingCall(
                         getApplication(),
                         message,
