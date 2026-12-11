@@ -412,12 +412,13 @@ class JarvisTtsController(
                 return false
             }
         }
-        val activeName = runCatching { localTts.voice?.name }.getOrNull()
-            ?.takeIf { it.isNotBlank() } ?: "Android system default"
-        // For the Android-system provider, leave the engine's own configured
-        // pitch/rate untouched. The app's neural-engine sliders must not reset
-        // the user's Android Text-to-Speech settings.
-        onLog("Speaking via Android system-selected TTS voice ($activeName)", false)
+        val engineName = runCatching { localTts.defaultEngine }.getOrNull()
+            ?.takeIf { it.isNotBlank() } ?: "Android default engine"
+        val activeName = runCatching {
+            localTts.voice?.let { "${it.name} / ${it.locale.toLanguageTag()}" }
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Android system default voice"
+        // No app-side voice, locale, pitch, or rate assignment is made here.
+        onLog("Speaking via Android system-selected TTS engine ($engineName), voice ($activeName)", false)
         val utteranceId = "jarvis_${UUID.randomUUID()}"
         val completion = CompletableDeferred<Boolean>()
         localUtteranceWaiters[utteranceId] = completion
