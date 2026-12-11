@@ -78,7 +78,7 @@ class NativeFastAgent {
             val text = prompt.trim()
             if (text.isEmpty()) return false
             return Regex(
-                """\b(send\s+(?:an?\s+)?email|email|gmail|whatsapp|set alarm|set timer|launch|open\s+(?:the\s+)?(?:app|url|website|browser)|tap|click|swipe|screen control|screen snapshot|read (?:the )?screen|what(?:'s| is) on (?:my )?screen|analyze (?:the )?screen|describe (?:the )?screen|battery|storage|ram|device memory|volume|flashlight|torch|wifi settings|wi-fi settings|bluetooth settings|search local knowledge|search local documents|search the web|web search|search\s+(?:for|about)|look up online|look up on the web|latest|recent developments|current news|current events|deep research|overnight research|research status|multi-agent|agent discussion|discuss with agents|debate this|panel of experts|website ip|ip address|owner call|call owner|owner approval|owner input|owner decision)\b""",
+                """\b(send\s+(?:an?\s+)?email|email|gmail|whatsapp|call\\s+(?:[a-z]|\\+|\\d)|dial\\s+(?:[a-z]|\\+|\\d)|phone\\s+(?:[a-z]|\\+|\\d)|set alarm|set timer|launch|open\s+(?:the\s+)?(?:app|url|website|browser)|tap|click|swipe|screen control|screen snapshot|read (?:the )?screen|what(?:'s| is) on (?:my )?screen|analyze (?:the )?screen|describe (?:the )?screen|battery|storage|ram|device memory|volume|flashlight|torch|wifi settings|wi-fi settings|bluetooth settings|search local knowledge|search local documents|search the web|web search|search\s+(?:for|about)|look up online|look up on the web|latest|recent developments|current news|current events|deep research|overnight research|research status|multi-agent|agent discussion|discuss with agents|debate this|panel of experts|website ip|ip address|owner call|call owner|owner approval|owner input|owner decision)\b""",
                 RegexOption.IGNORE_CASE
             ).containsMatchIn(text)
         }
@@ -324,6 +324,12 @@ class NativeFastAgent {
         fun integer(description: String) = JSONObject().put("type", "integer").put("description", description)
 
         add(
+            "call_contact",
+            "Resolve a person's name from the device owner's Android Contacts and open the system dialer for the matched saved number. Do not ask for a mobile number if a matching contact exists. If multiple contacts match, ask which one; if none match, explain that the person must be saved in Contacts or the number supplied once. The user confirms the call in the dialer.",
+            JSONObject().put("recipient", string("Person's saved contact name or an explicit phone number.")),
+            listOf("recipient")
+        )
+        add(
             "request_owner_call",
             "Request a local JARVIS Phone call to the device owner only when the task is blocked and cannot safely continue without an important owner decision or approval. Never use for routine updates, completion notices, or questions that can be asked in chat. Do not repeat a call for the same issue.",
             JSONObject()
@@ -507,6 +513,7 @@ class NativeFastAgent {
     }
 
     private fun progressLabel(name: String, args: JSONObject): String = when (name) {
+        "call_contact" -> "find contact and open dialer for ${args.optString("recipient")}"
         "whatsapp_send" -> "send WhatsApp to ${args.optString("to")}"
         "whatsapp_read_chat" -> "read WhatsApp chat ${args.optString("contact")}"
         "open_url" -> "open website ${args.optString("url")}"
