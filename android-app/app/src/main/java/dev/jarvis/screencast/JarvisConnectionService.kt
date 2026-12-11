@@ -145,7 +145,7 @@ class JarvisConnectionService : ConnectionService() {
 
         val connection = OwnerConnection(
             this,
-            "Hello. J.A.R.V.I.S. is ready. How can I help?",
+            "Hello. Jarvis is ready. How can I help?",
             incoming = false
         )
         activeConnection = connection
