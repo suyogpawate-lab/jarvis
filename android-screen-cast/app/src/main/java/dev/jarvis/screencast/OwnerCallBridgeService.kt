@@ -21,7 +21,7 @@ class OwnerCallBridgeService : Service() {
         const val ACTION_ALARM_CALL = "dev.jarvis.screencast.owner.ALARM_CALL"
         private const val CHANNEL = "jarvis_owner_bridge"
         private const val FOREGROUND_ID = 21343
-        private const val PORT = 21342
+        private const val PORT = 21345
     }
     @Volatile private var running = false
     private var server: ServerSocket? = null
