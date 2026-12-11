@@ -1325,7 +1325,11 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 is AutomationOutcome.Handled -> {
                     val latency = System.currentTimeMillis() - startMs
                     _uiState.update { it.copy(isBusy = false, presenceState = JarvisPresenceState.STANDBY) }
-                    appendLog(LogSource.AUTOMATION, LogLevel.SUCCESS, auto.logDetail)
+                    appendLog(
+                        LogSource.AUTOMATION,
+                        if (auto.category == "contacts") LogLevel.WARN else LogLevel.SUCCESS,
+                        auto.logDetail
+                    )
                     appendAssistantReply(auto.reply, "android:${auto.category}", latency)
                     finishVoiceTurn(auto.reply, fromVoice = fromVoice)
                     return@launch
@@ -2154,7 +2158,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     val recipient = args.optString("recipient").trim()
                     if (recipient.isBlank()) return fail("A contact name or phone number is required.")
                     when (val outcome = automationExecutor.tryHandle("call $recipient", _uiState.value.memories.map { it.text })) {
-                        is AutomationOutcome.Handled -> ok(outcome.reply)
+                        is AutomationOutcome.Handled -> if (outcome.category == "contacts") fail(outcome.reply) else ok(outcome.reply)
                         AutomationOutcome.ContactsPermissionRequired -> {
                             requestContactsPermission("call $recipient", fromVoice = false)
                             JSONObject().put("ok", true).put(
