@@ -1812,6 +1812,12 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             delay(req.delayMs.coerceAtLeast(0L))
             _uiState.update { cur -> cur.copy(scheduledTasks = cur.scheduledTasks.filterNot { it.id == id }) }
+            if (req.commandToRun.startsWith("REMINDER: ")) {
+                val announcement = "Reminder: " + req.commandToRun.removePrefix("REMINDER: ").trim()
+                appendLog(LogSource.AUTOMATION, LogLevel.SUCCESS, announcement)
+                appendAssistantReply(announcement, "scheduler", 0L)
+                speakReply(announcement)
+            }
         }
     }
 
