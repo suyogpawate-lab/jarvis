@@ -323,6 +323,11 @@ class OwnerCallAudioService : Service() {
                     }
                     consecutiveReadErrors = 0
                     if (count < frame.size) java.util.Arrays.fill(frame, count, frame.size, 0.toByte())
+                    if (downlinkSpeaking.get() &&
+                        SystemClock.elapsedRealtime() - lastDownlinkVoiceAt.get() > 350L
+                    ) {
+                        downlinkSpeaking.set(false)
+                    }
                     if (downlinkSpeaking.get()) {
                         java.util.Arrays.fill(frame, 0, frame.size, 0.toByte())
                     }
