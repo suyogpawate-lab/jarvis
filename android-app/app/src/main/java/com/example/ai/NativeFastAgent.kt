@@ -78,7 +78,7 @@ class NativeFastAgent {
             val text = prompt.trim()
             if (text.isEmpty()) return false
             return Regex(
-                """\b(send\s+(?:an?\s+)?email|email|gmail|whatsapp|set alarm|set timer|launch|open\s+(?:the\s+)?(?:app|url|website|browser)|tap|click|swipe|screen control|screen snapshot|read (?:the )?screen|what(?:'s| is) on (?:my )?screen|analyze (?:the )?screen|describe (?:the )?screen|battery|storage|ram|device memory|volume|flashlight|torch|wifi settings|wi-fi settings|bluetooth settings|search local knowledge|search local documents|search the web|web search|search\s+(?:for|about)|look up online|look up on the web|latest|recent developments|current news|current events|deep research|overnight research|research status|multi-agent|agent discussion|discuss with agents|debate this|panel of experts|website ip|ip address)\b""",
+                """\b(send\s+(?:an?\s+)?email|email|gmail|whatsapp|set alarm|set timer|launch|open\s+(?:the\s+)?(?:app|url|website|browser)|tap|click|swipe|screen control|screen snapshot|read (?:the )?screen|what(?:'s| is) on (?:my )?screen|analyze (?:the )?screen|describe (?:the )?screen|battery|storage|ram|device memory|volume|flashlight|torch|wifi settings|wi-fi settings|bluetooth settings|search local knowledge|search local documents|search the web|web search|search\s+(?:for|about)|look up online|look up on the web|latest|recent developments|current news|current events|deep research|overnight research|research status|multi-agent|agent discussion|discuss with agents|debate this|panel of experts|website ip|ip address|owner call|call owner|owner approval|owner input|owner decision)\b""",
                 RegexOption.IGNORE_CASE
             ).containsMatchIn(text)
         }
@@ -323,6 +323,15 @@ class NativeFastAgent {
         fun string(description: String) = JSONObject().put("type", "string").put("description", description)
         fun integer(description: String) = JSONObject().put("type", "integer").put("description", description)
 
+        add(
+            "request_owner_call",
+            "Request a local JARVIS Phone call to the device owner only when the task is blocked and cannot safely continue without an important owner decision or approval. Never use for routine updates, completion notices, or questions that can be asked in chat. Do not repeat a call for the same issue.",
+            JSONObject()
+                .put("reason", string("Short reason for the call, such as approval_required or missing_owner_decision."))
+                .put("message", string("Concise spoken message explaining exactly what decision or input is required."))
+                .put("priority", JSONObject().put("type", "string").put("enum", JSONArray(listOf("high", "urgent"))).put("description", "Only high or urgent owner-blocking situations.")),
+            listOf("reason", "message", "priority")
+        )
         add(
             "delegate_to_omniroute",
             "Delegate a difficult reasoning, research-synthesis, or planning subtask to OmniRoute. Returns analysis only; cannot execute actions.",
