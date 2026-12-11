@@ -283,8 +283,8 @@ enum class JarvisThemeId(
 }
 
 /**
- * AI provider identifiers retained for settings migration. The Android UI exposes
- * Groq and OmniRoute; legacy local/custom selections are normalized to Groq.
+ * AI provider identifiers for the standalone Android app.
+ * Groq handles native tool execution; OmniRoute handles complex reasoning and discussions.
  */
 enum class JarvisAiProvider(
     val envKey: String,
@@ -325,7 +325,9 @@ enum class JarvisAiProvider(
     companion object {
         fun fromEnv(value: String?): JarvisAiProvider =
             when (value?.trim()?.lowercase()) {
+                "local" -> LOCAL
                 "omniroute" -> OMNIROUTE
+                "custom" -> CUSTOM
                 else -> GROQ
             }
     }
