@@ -115,8 +115,6 @@ object NativeAppUpdater {
             activity.runOnUiThread {
                 if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                 result.onSuccess { apk ->
-                    activity.getSharedPreferences(PREFS, 0).edit()
-                        .putString(KEY_ASSET_UPDATED, updatedAt).apply()
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                         !activity.packageManager.canRequestPackageInstalls()
                     ) {
@@ -137,6 +135,8 @@ object NativeAppUpdater {
                         setDataAndType(uri, "application/vnd.android.package-archive")
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
+                    activity.getSharedPreferences(PREFS, 0).edit()
+                        .putString(KEY_ASSET_UPDATED, updatedAt).apply()
                     activity.startActivity(install)
                 }.onFailure {
                     Toast.makeText(activity, "Update not installed: ${it.message}", Toast.LENGTH_LONG).show()
