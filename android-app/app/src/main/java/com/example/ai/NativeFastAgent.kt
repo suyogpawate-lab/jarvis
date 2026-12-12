@@ -78,7 +78,7 @@ class NativeFastAgent {
             val text = prompt.trim()
             if (text.isEmpty()) return false
             return Regex(
-                """\b(send\s+(?:an?\s+)?email|email|gmail|whatsapp|call\s+(?:[a-z]|\+|\d)|dial\s+(?:[a-z]|\+|\d)|phone\s+(?:[a-z]|\+|\d)|set alarm|set timer|launch|open\s+(?:the\s+)?(?:app|url|website|browser)|tap|click|swipe|screen control|screen snapshot|read (?:the )?screen|what(?:'s| is) on (?:my )?screen|analyze (?:the )?screen|describe (?:the )?screen|battery|storage|ram|device memory|volume|flashlight|torch|wifi settings|wi-fi settings|bluetooth settings|search local knowledge|search local documents|search the web|web search|search\s+(?:for|about)|look up online|look up on the web|latest|recent developments|current news|current events|tor transport|tor proxy|enable tor|disable tor|deep search|comprehensive search|social review|social accounts|reddit feed|github notifications|youtube subscriptions|deep research|overnight research|research status|multi-agent|agent discussion|discuss with agents|debate this|panel of experts|website ip|ip address|defensive osint|investigate domain|domain reputation|public ip|cve|vulnerability|api design|ui/?ux|design system|device report|use skill|list skills|owner call|call owner|owner approval|owner input|owner decision)\b""",
+                """\b(send\s+(?:an?\s+)?email|email|gmail|whatsapp|call\s+(?:[a-z]|\+|\d)|dial\s+(?:[a-z]|\+|\d)|phone\s+(?:[a-z]|\+|\d)|set alarm|set timer|launch|open\s+(?:the\s+)?(?:app|url|website|browser)|tap|click|swipe|screen control|screen snapshot|read (?:the )?screen|what(?:'s| is) on (?:my )?screen|analyze (?:the )?screen|describe (?:the )?screen|battery|storage|ram|device memory|volume|flashlight|torch|wifi settings|wi-fi settings|bluetooth settings|search local knowledge|search local documents|search the web|web search|search\s+(?:for|about)|look up online|look up on the web|latest|recent developments|current news|current events|identity graph|identity context|save account context|link my accounts|search identity context|tor transport|tor proxy|enable tor|disable tor|deep search|comprehensive search|social review|social accounts|reddit feed|github notifications|youtube subscriptions|deep research|overnight research|research status|multi-agent|agent discussion|discuss with agents|debate this|panel of experts|website ip|ip address|defensive osint|investigate domain|domain reputation|public ip|cve|vulnerability|api design|ui/?ux|design system|device report|use skill|list skills|owner call|call owner|owner approval|owner input|owner decision)\b""",
                 RegexOption.IGNORE_CASE
             ).containsMatchIn(text)
         }
@@ -323,6 +323,27 @@ class NativeFastAgent {
         fun string(description: String) = JSONObject().put("type", "string").put("description", description)
         fun integer(description: String) = JSONObject().put("type", "integer").put("description", description)
 
+        add(
+            "save_identity_context",
+            "Save context only for an account the user explicitly identifies as their own and explicitly asks to link. This is local-only; never discover accounts or save access tokens.",
+            JSONObject()
+                .put("provider", string("Provider: github, gmail, reddit, youtube, meta, linkedin, or other."))
+                .put("account_label", string("User-supplied label for their own account."))
+                .put("subject", string("Context topic, such as a project or preference."))
+                .put("context", string("User-authorized context to store locally.")),
+            listOf("provider", "account_label", "subject", "context")
+        )
+        add(
+            "search_identity_context",
+            "Search the user's local, explicitly linked identity/context graph. Does not search the web or investigate other people.",
+            JSONObject().put("query", string("Keywords to search local account context.")),
+            listOf("query")
+        )
+        add(
+            "identity_context_summary",
+            "Summarize the local identity/context graph and explicitly linked accounts.",
+            JSONObject()
+        )
         add(
             "list_skills",
             "List the specialist SKILL.md guidance bundled in this standalone Android app. Use this before applying a specialist workflow.",
