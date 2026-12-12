@@ -46,7 +46,8 @@ class NativeIdentityContextGraph(context: Context) {
             val label = labels[item.optString("identity_key")] ?: return@mapNotNull null
             val subject = item.optString("subject")
             val detail = item.optString("text")
-            val score = terms.count("$label $subject $detail".lowercase(Locale.US)::contains)
+            val haystack = "$label $subject $detail".lowercase(Locale.US)
+            val score = terms.count { term -> haystack.contains(term) }
             if (score == 0) null else score to "[$label] $subject: $detail"
         }.sortedByDescending { it.first }.take(limit.coerceIn(1, 12)).map { it.second }
     }
