@@ -727,9 +727,10 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun startHealthLoop() {
         viewModelScope.launch {
+            // Keep periodic endpoint probes infrequent; explicit settings/actions still refresh immediately.
             while (isActive) {
                 refreshHealth(silent = true)
-                delay(10_000L)
+                delay(60_000L)
             }
         }
     }
