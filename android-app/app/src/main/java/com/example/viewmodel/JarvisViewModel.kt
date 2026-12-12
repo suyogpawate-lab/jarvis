@@ -2120,12 +2120,12 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                             "web_search" -> {
                                 val hits = webSearchEngine.search(step.query, 5)
                                 if (hits.isEmpty()) "No web results for: " + step.query
-                                else hits.joinToString("\\n") { hit -> hit.title + " — " + hit.url + "\\n" + hit.snippet.take(220) }
+                                else hits.joinToString("\n") { hit -> hit.title + " — " + hit.url + "\n" + hit.snippet.take(220) }
                             }
                             "local_knowledge_search" -> {
                                 val hits = ragHub.search(step.query, 4)
                                 if (hits.isEmpty()) "No local knowledge matches for: " + step.query
-                                else hits.joinToString("\\n") { hit -> "[" + hit.documentName + "] " + hit.content.take(350) }
+                                else hits.joinToString("\n") { hit -> "[" + hit.documentName + "] " + hit.content.take(350) }
                             }
                             "social_read" -> {
                                 val result = when (step.platform) {
@@ -2144,9 +2144,9 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                             }
                             else -> return fail("Workflow action was not allowed.")
                         }
-                        outputs += "Step " + (index + 1) + " (" + step.action + "):\\n" + output.take(1800)
+                        outputs += "Step " + (index + 1) + " (" + step.action + "):\n" + output.take(1800)
                     }
-                    ok("Skill workflow '" + workflow.name + "' completed using bounded read-only actions:\\n\\n" + outputs.joinToString("\\n\\n"))
+                    ok("Skill workflow '" + workflow.name + "' completed using bounded read-only actions:\n\n" + outputs.joinToString("\n\n"))
                 }
 
                 "register_mcp_server" -> {
@@ -2161,7 +2161,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 "list_mcp_servers" -> {
                     val servers = nativeMcpClient.servers()
                     if (servers.isEmpty()) ok("No remote MCP servers are registered.")
-                    else ok("Registered remote MCP servers:\\n" + servers.joinToString("\\n") { it.name + " — " + it.endpoint })
+                    else ok("Registered remote MCP servers:\n" + servers.joinToString("\n") { it.name + " — " + it.endpoint })
                 }
 
                 "list_mcp_tools" -> {
@@ -2189,7 +2189,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     }
                     nativeMcpClient.callTool(server, toolName, parsedArgs).fold(
                         onSuccess = { payload ->
-                            ok("MCP tool '$toolName' on '$server' returned untrusted data:\\n" + payload.toString().take(4000))
+                            ok("MCP tool '$toolName' on '$server' returned untrusted data:\n" + payload.toString().take(4000))
                         },
                         onFailure = { fail(it.message ?: "MCP tool call failed.") }
                     )
