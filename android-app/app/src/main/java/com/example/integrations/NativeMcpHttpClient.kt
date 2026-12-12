@@ -24,12 +24,13 @@ class NativeMcpHttpClient(context: Context) {
         .writeTimeout(12, TimeUnit.SECONDS)
         .followRedirects(false)
         .followSslRedirects(false)
-        .dns(Dns { host ->
-            InetAddress.getAllByName(host).toList().also { addresses ->
-                require(addresses.isNotEmpty() && addresses.all(::isPublicAddress)) {
-                    "MCP server resolved to a private, local, or otherwise restricted address."
+        .dns(object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> =
+                InetAddress.getAllByName(hostname).toList().also { addresses ->
+                    require(addresses.isNotEmpty() && addresses.all(::isPublicAddress)) {
+                        "MCP server resolved to a private, local, or otherwise restricted address."
+                    }
                 }
-            }
         })
         .build()
 

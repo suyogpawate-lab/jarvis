@@ -46,3 +46,10 @@ The six-window workspace remains a desktop/web feature; Android uses its native 
 ## OCRia Nano 1.5 in Local RAG
 
 PDF and image ingestion uses the LiteParse WebAssembly runtime with OCRia-nano-1.5. It runs locally on the device CPU, preserves native PDF text where available, and adds OCR plus learned layout/table extraction for scanned pages. The app bundles the small LiteParse WASM runtime; OCRia model files are downloaded and checksum-verified on the first OCR import rather than inflating the APK with model weights. Parsing is serialized to one worker to limit peak memory. Existing native PDF text extraction remains the fallback when the OCR runtime cannot initialize.
+
+
+## Dual-model local perception: OCRia Nano 1.5 + Cactus Mirage
+
+The Android Local RAG importer runs OCRia Nano 1.5 for document text, tables and layout, then runs the already-bundled Cactus Mirage worker on images and up to eight rendered PDF pages. Mirage contributes scene descriptions, objects, visible text, relations and events to the same searchable document before the existing chunking, SQLite and BM25 stages. Both models run on-device, sequentially, and share the single Mirage worker already used by live screen perception; no second Mirage model copy is bundled.
+
+Live screen capture and perception already use that same Mirage worker through `ScreenFrameBus` and `NativeScreenPerceptionEngine`. Accessibility remains the source of actionable element indexes; Mirage detections are visual evidence, never click coordinates. Raw screen frames remain local and ephemeral.

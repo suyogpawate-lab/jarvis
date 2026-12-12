@@ -2,11 +2,15 @@ package com.example.rag
 
 import android.content.ContentValues
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Xml
+import com.example.voice.MirageVisionEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,6 +19,7 @@ import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.zip.Inflater
@@ -56,7 +61,10 @@ data class RagIngestResult(
  *  - True BM25 + exact-phrase hybrid ranking over all local chunks
  *  - Automatic RAG grounding context injection for JARVIS chat, voice, bubble, and WhatsApp replies
  */
-class LocalRagKnowledgeHub(private val context: Context) {
+class LocalRagKnowledgeHub(
+    private val context: Context,
+    private val mirageVision: MirageVisionEngine? = null
+) {
 
     private val dbHelper = KnowledgeDbHelper(context.applicationContext)
     private val _documents = MutableStateFlow<List<RagDocument>>(emptyList())
@@ -387,22 +395,81 @@ class LocalRagKnowledgeHub(private val context: Context) {
             ext == "docx" || mimeType.contains("wordprocessingml", ignoreCase = true) ->
                 extractDocxText(bytes)
             ext == "pdf" || mimeType.equals("application/pdf", ignoreCase = true) -> {
-                // LiteParse keeps native PDF text and invokes OCRia-nano-1.5 for
-                // scanned/sparse pages. Preserve the lightweight native parser as fallback.
-                val parsed = try {
-                    OcriaNanoParser.parse(context, bytes)
-                } catch (_: Exception) {
-                    ""
-                }
-                parsed.ifBlank { extractPdfText(bytes) }
+                // OCRia handles document text/layout; Mirage adds page-level visual semantics.
+                // Both run locally and sequentially, sharing the single app Mirage worker.
+                val ocrText = runCatching { OcriaNanoParser.parse(context, bytes) }
+                    .getOrDefault("")
+                    .ifBlank { extractPdfText(bytes) }
+                val visualText = describePdfWithMirage(bytes)
+                listOf(ocrText, visualText).filter { it.isNotBlank() }.joinToString("\n\n")
             }
-            ext in setOf("jpg", "jpeg", "png", "webp", "bmp", "gif") || mimeType.startsWith("image/") ->
-                OcriaNanoParser.parse(context, bytes)
+            ext in setOf("jpg", "jpeg", "png", "webp", "bmp", "gif") || mimeType.startsWith("image/") -> {
+                val ocrText = runCatching { OcriaNanoParser.parse(context, bytes) }.getOrDefault("")
+                val visualText = describeImageWithMirage(bytes, "Imported image")
+                listOf(ocrText, visualText).filter { it.isNotBlank() }.joinToString("\n\n")
+            }
             else ->
                 String(bytes, Charsets.UTF_8)
                     .replace("\u0000", " ")
                     .trim()
         }
+    }
+
+    /**
+     * Runs Mirage on up to eight PDF pages, one at a time, keeping bitmap memory bounded.
+     * OCRia remains responsible for document OCR and table/layout extraction.
+     */
+    private suspend fun describePdfWithMirage(bytes: ByteArray): String {
+        if (mirageVision == null) return ""
+        val tempPdf = File(context.cacheDir, "jarvis-rag-${System.nanoTime()}.pdf")
+        return try {
+            tempPdf.writeBytes(bytes)
+            ParcelFileDescriptor.open(tempPdf, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+                PdfRenderer(descriptor).use { renderer ->
+                    val pageDescriptions = ArrayList<String>()
+                    val pageLimit = minOf(renderer.pageCount, 8)
+                    for (index in 0 until pageLimit) {
+                        val page = renderer.openPage(index)
+                        try {
+                            val scale = minOf(1.0, 1024.0 / maxOf(page.width, page.height).toDouble())
+                            val width = (page.width * scale).toInt().coerceAtLeast(1)
+                            val height = (page.height * scale).toInt().coerceAtLeast(1)
+                            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                            try {
+                                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                val output = ByteArrayOutputStream()
+                                bitmap.compress(Bitmap.CompressFormat.JPEG, 82, output)
+                                val description = describeImageWithMirage(output.toByteArray(), "PDF page ${index + 1}")
+                                if (description.isNotBlank()) pageDescriptions.add(description)
+                            } finally {
+                                bitmap.recycle()
+                            }
+                        } finally {
+                            page.close()
+                        }
+                    }
+                    pageDescriptions.joinToString("\n\n")
+                }
+            }
+        } catch (_: Exception) {
+            // Keep document OCR/native extraction usable when a PDF page cannot be rendered.
+            ""
+        } finally {
+            tempPdf.delete()
+        }
+    }
+
+    private suspend fun describeImageWithMirage(bytes: ByteArray, label: String): String {
+        val engine = mirageVision ?: return ""
+        val result = engine.analyze(bytes).getOrNull() ?: return ""
+        val keys = listOf("reasoning", "scene", "objects", "regions", "text", "relations", "events")
+        val sections = keys.mapNotNull { key ->
+            val value = result.opt(key) ?: return@mapNotNull null
+            if (value == org.json.JSONObject.NULL || value.toString() in setOf("[]", "{}", "")) null
+            else "${key.uppercase(Locale.US)}: ${value.toString().take(2800)}"
+        }
+        if (sections.isEmpty()) return ""
+        return "[MIRAGE VISUAL ANALYSIS — ${label}]\n" + sections.joinToString("\n")
     }
 
     /**
