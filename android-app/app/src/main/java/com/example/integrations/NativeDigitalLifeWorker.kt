@@ -39,8 +39,8 @@ class NativeDigitalLifeWorker(context: Context, params: WorkerParameters) : Coro
             .digest(summary.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
         val prefs = applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getString(KEY_LAST_DIGEST, "") == digest) return Result.success()
-        prefs.edit().putString(KEY_LAST_DIGEST, digest).apply()
         if (!NotificationManagerCompat.from(applicationContext).areNotificationsEnabled()) return Result.success()
+        prefs.edit().putString(KEY_LAST_DIGEST, digest).apply()
 
         val manager = applicationContext.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
