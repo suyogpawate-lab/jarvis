@@ -36,6 +36,7 @@ import com.example.data.ProviderSecretStore
 import com.example.data.UserMemoryExtractor
 import com.example.integrations.AppConnectorId
 import com.example.integrations.AppConnectorsEngine
+import com.example.integrations.NativeDigitalLifeWorker
 import com.example.model.ChatMessage
 import com.example.model.JarvisAiProvider
 import com.example.model.JarvisPresenceState
@@ -2102,6 +2103,17 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         },
                         onFailure = { fail(it.message ?: "Could not configure Tor transport.") }
                     )
+                }
+
+                "set_gmail_monitoring" -> {
+                    val enabled = args.optBoolean("enabled", false)
+                    if (enabled) NativeDigitalLifeWorker.enable(getApplication())
+                    else NativeDigitalLifeWorker.disable(getApplication())
+                    ok(if (enabled) {
+                        "Gmail monitoring enabled. Android will check unread messages on a best-effort schedule no more often than every 15 minutes, when network is available. Allow JARVIS notifications to receive alerts."
+                    } else {
+                        "Gmail monitoring disabled. No further background checks will be scheduled."
+                    }, JSONObject().put("enabled", enabled).put("minimum_interval_minutes", 15))
                 }
 
                 "save_identity_context" -> {
