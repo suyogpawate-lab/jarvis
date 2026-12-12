@@ -4,7 +4,7 @@ JARVIS uses one persistent local Cactus Mirage worker for live Android screen pe
 
 ## Screen capture and control
 
-The Android screen-cast receiver provides fresh, in-memory frames. Mirage describes each frame locally, producing structured scene, object, text, relation and event observations. Only the bounded text description and a fresh Accessibility hierarchy are passed to Groq for reasoning. Raw screen pixels are not uploaded or persisted.
+The Android screen-cast receiver provides fresh, in-memory frames. OCRia Nano 1.5 extracts visible text/layout while Mirage describes scenes, objects, spatial relations and events. Both run locally and sequentially; only their bounded text outputs and a fresh Accessibility hierarchy are passed to Groq for reasoning. Raw screen pixels are not uploaded or persisted.
 
 For Android screen control, Accessibility is the authoritative source of actionable element indexes. Mirage detections are visual evidence only; they are never treated as click coordinates. The controller validates one action, executes it through the existing Accessibility service, and checks a fresh post-action hierarchy. Consequential actions remain blocked by the generic controller.
 
