@@ -18,6 +18,19 @@ This is the standalone Android project under `android-app/`. It targets Android 
 
 The CI workflow installs JDK 21, Node 24.20, Android SDK platform/build tools, NDK 26.3, and CMake 3.22.1. It fetches a checksum-pinned Node.js Mobile arm64 runtime; builds Mirage's worker against the pinned Cactus Android ARM64 static library; downloads and SHA-256 verifies the pinned Mirage model; installs WhatsApp production dependencies; creates `whatsapp-runtime.zip`; builds `:app:assembleDebug`; and uploads `JARVIS-Android-debug`.
 
+
+## Persistent user data and in-app updates
+
+JARVIS stores settings, memories and chat history in Android DataStore, and its Local RAG index/documents in app-private storage. Android's Auto Backup and device-transfer rules include app data while excluding the encrypted provider-secret preferences. With Android backup enabled, eligible settings, memories, history and local app files can be restored after a reinstall or device migration; cloud backup/restore timing and availability are controlled by Android and the user's Google/device backup settings.
+
+**For normal upgrades, do not uninstall JARVIS.** The app checks the stable `android-latest` GitHub release in the background after the first screen is shown. If a newer APK is available, it offers an Update action, downloads and verifies the APK package identity/version, then hands it to Android's package installer. Android requires the user to approve installation. Installing over the existing `com.jarvis` package with the same release signing key preserves the app's private databases, documents, settings, memories, chat history and downloaded model assets. JARVIS never silently replaces its own APK.
+
+If Android asks for permission to install unknown apps, enable that permission for JARVIS in system settings and return to the app to retry. An uninstall still deletes local app data unless Android successfully restores an eligible backup; provider secrets are intentionally excluded and may need to be entered again.
+
+## Low-power presence display
+
+The HUD presence indicator is now a lightweight static Compose-drawn ring with state/audio-level feedback. It does not create an OpenGL surface, allocate particle buffers, or run a continuous graphics frame loop. This removes the old GPU dust-particle renderer from the visible HUD path and reduces idle rendering/battery work.
+
 ## First-run setup
 
 1. Add a Groq API key in Engine settings.
