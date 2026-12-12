@@ -2087,6 +2087,21 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
         return try {
             when (name) {
+                "configure_tor_transport" -> {
+                    val enabled = args.optBoolean("enabled", false)
+                    val port = args.optInt("port", 9050)
+                    runCatching { webSearchEngine.configureTor(enabled, port) }.fold(
+                        onSuccess = {
+                            ok(if (enabled) {
+                                "Tor transport enabled for JARVIS web search and page fetch through 127.0.0.1:$port. Ensure Orbot or another local Tor SOCKS proxy is running."
+                            } else {
+                                "Tor transport disabled. JARVIS web research will use the normal network connection."
+                            }, JSONObject().put("tor_enabled", enabled).put("port", port))
+                        },
+                        onFailure = { fail(it.message ?: "Could not configure Tor transport.") }
+                    )
+                }
+
                 "deep_search" -> {
                     val query = args.optString("query").trim()
                     if (query.length < 2) return fail("A research question is required.")
