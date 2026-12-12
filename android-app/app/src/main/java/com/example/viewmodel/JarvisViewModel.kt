@@ -29,6 +29,7 @@ import com.example.automation.AccessibilityControlExecutor
 import com.example.automation.AutomationOutcome
 import com.example.automation.NativeScheduledAutomationStore
 import com.example.automation.NativeScheduledAutomationWorker
+import com.example.data.NativeIdentityContextGraph
 import com.example.data.JarvisSettingsRepository
 import com.example.data.ProviderApiKeys
 import com.example.data.ProviderSecretStore
@@ -179,6 +180,7 @@ data class JarvisUiState(
 class JarvisViewModel(application: Application) : AndroidViewModel(application) {
 
     private val settingsRepo = JarvisSettingsRepository(application)
+    private val identityContextGraph = NativeIdentityContextGraph(application)
     private val secretStore = ProviderSecretStore(application)
     private val providerClient = JarvisProviderClient()
     private val nativeFastAgent = NativeFastAgent()
@@ -2101,6 +2103,27 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         onFailure = { fail(it.message ?: "Could not configure Tor transport.") }
                     )
                 }
+
+                "save_identity_context" -> {
+                    val provider = args.optString("provider")
+                    val label = args.optString("account_label")
+                    val subject = args.optString("subject")
+                    val contextText = args.optString("context")
+                    identityContextGraph.saveOwnAccountContext(provider, label, subject, contextText).fold(
+                        onSuccess = { ok(it) },
+                        onFailure = { fail(it.message ?: "Could not save local identity context.") }
+                    )
+                }
+
+                "search_identity_context" -> {
+                    val query = args.optString("query").trim()
+                    if (query.isBlank()) return fail("A local context search query is required.")
+                    val hits = identityContextGraph.search(query)
+                    if (hits.isEmpty()) ok("No matching local identity/context records were found.")
+                    else ok("Local identity/context matches:\n" + hits.joinToString("\n"))
+                }
+
+                "identity_context_summary" -> ok(identityContextGraph.summary())
 
                 "deep_search" -> {
                     val query = args.optString("query").trim()
