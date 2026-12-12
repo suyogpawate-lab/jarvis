@@ -647,3 +647,7 @@ The first live event adapter is WhatsApp. The existing social connector continue
 
 
 The Android source branch was refreshed after the December 12 integration note. The release workflow verifies that it builds the latest archived Android source before replacing the one-click APK asset; a stale build is not published.
+
+
+### APK build fix
+The Android release workflow builds from `archive/android-app-source-2026-12-08`; it runs the Android unit tests and validates the APK before updating the `android-latest` release asset.
