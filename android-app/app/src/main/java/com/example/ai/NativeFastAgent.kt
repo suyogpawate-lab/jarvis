@@ -78,7 +78,7 @@ class NativeFastAgent {
             val text = prompt.trim()
             if (text.isEmpty()) return false
             return Regex(
-                """\b(send\s+(?:an?\s+)?email|email|gmail|whatsapp|call\s+(?:[a-z]|\+|\d)|dial\s+(?:[a-z]|\+|\d)|phone\s+(?:[a-z]|\+|\d)|set alarm|set timer|launch|open\s+(?:the\s+)?(?:app|url|website|browser)|tap|click|swipe|screen control|screen snapshot|read (?:the )?screen|what(?:'s| is) on (?:my )?screen|analyze (?:the )?screen|describe (?:the )?screen|battery|storage|ram|device memory|volume|flashlight|torch|wifi settings|wi-fi settings|bluetooth settings|search local knowledge|search local documents|search the web|web search|search\s+(?:for|about)|look up online|look up on the web|latest|recent developments|current news|current events|mcp server|register mcp|list mcp tools|call mcp tool|gmail monitoring|monitor gmail|identity graph|identity context|save account context|link my accounts|search identity context|tor transport|tor proxy|enable tor|disable tor|deep search|comprehensive search|social review|social accounts|reddit feed|github notifications|youtube subscriptions|deep research|overnight research|research status|multi-agent|agent discussion|discuss with agents|debate this|panel of experts|website ip|ip address|defensive osint|investigate domain|domain reputation|public ip|cve|vulnerability|api design|ui/?ux|design system|device report|use skill|list skills|owner call|call owner|owner approval|owner input|owner decision)\b""",
+                """\b(send\s+(?:an?\s+)?email|email|gmail|whatsapp|call\s+(?:[a-z]|\+|\d)|dial\s+(?:[a-z]|\+|\d)|phone\s+(?:[a-z]|\+|\d)|set alarm|set timer|launch|open\s+(?:the\s+)?(?:app|url|website|browser)|tap|click|swipe|screen control|screen snapshot|read (?:the )?screen|what(?:'s| is) on (?:my )?screen|analyze (?:the )?screen|describe (?:the )?screen|battery|storage|ram|device memory|volume|flashlight|torch|wifi settings|wi-fi settings|bluetooth settings|search local knowledge|search local documents|search the web|web search|search\s+(?:for|about)|look up online|look up on the web|latest|recent developments|current news|current events|skill workflow|run skill workflow|dynamic skill|mcp server|register mcp|list mcp tools|call mcp tool|gmail monitoring|monitor gmail|identity graph|identity context|save account context|link my accounts|search identity context|tor transport|tor proxy|enable tor|disable tor|deep search|comprehensive search|social review|social accounts|reddit feed|github notifications|youtube subscriptions|deep research|overnight research|research status|multi-agent|agent discussion|discuss with agents|debate this|panel of experts|website ip|ip address|defensive osint|investigate domain|domain reputation|public ip|cve|vulnerability|api design|ui/?ux|design system|device report|use skill|list skills|owner call|call owner|owner approval|owner input|owner decision)\b""",
                 RegexOption.IGNORE_CASE
             ).containsMatchIn(text)
         }
@@ -356,6 +356,12 @@ class NativeFastAgent {
             "Enable or disable user-requested Gmail unread notifications. This schedules a read-only WorkManager check no more frequently than every 15 minutes; it is not an always-running service and never marks messages read.",
             JSONObject().put("enabled", JSONObject().put("type", "boolean").put("description", "True to enable scheduled Gmail unread checks; false to disable.")),
             listOf("enabled")
+        )
+        add(
+            "run_skill_workflow",
+            "Run a user-requested dynamic skill as a bounded JSON workflow. Only read-only web search, local knowledge search, read-only social review, and device diagnostics are allowed. No scripts, shell, loops, arbitrary URLs, file access, or write actions.",
+            JSONObject().put("workflow_json", string("JSON object with name and 1–8 steps. Each step has action and optional query/platform fields.")),
+            listOf("workflow_json")
         )
         add(
             "save_identity_context",
