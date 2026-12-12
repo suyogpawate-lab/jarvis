@@ -2197,6 +2197,9 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
                 "set_gmail_monitoring" -> {
                     val enabled = args.optBoolean("enabled", false)
+                    if (enabled && !connectorsEngine.isConnected(AppConnectorId.GMAIL)) {
+                        return fail("Connect Gmail first in Automate → Connectors. Gmail monitoring requires an existing encrypted Gmail connection.")
+                    }
                     if (enabled) NativeDigitalLifeWorker.enable(getApplication())
                     else NativeDigitalLifeWorker.disable(getApplication())
                     ok(if (enabled) {
