@@ -2,6 +2,9 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="jarvis_provider_secrets.xml" />
+        <exclude domain="sharedpref" path="jarvis_identity_context_graph.xml" />
+        <exclude domain="file" path="jarvis_tts_models/" />
+        <exclude domain="file" path="mirage-engine/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="jarvis_provider_secrets.xml" />
