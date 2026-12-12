@@ -69,6 +69,7 @@ import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.JarvisTheme
 import com.example.ui.theme.ObsidianBg
 import com.example.viewmodel.JarvisViewModel
+import com.example.update.NativeAppUpdater
 import com.example.whatsapp.WhatsAppAutoReplyBus
 import dev.jarvis.screencast.MainActivity as DeviceControlsActivity
 
@@ -83,6 +84,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             JarvisApp()
         }
+        // Best-effort release check; never delays first-frame rendering.
+        NativeAppUpdater.check(this)
     }
 }
 
