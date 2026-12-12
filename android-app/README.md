@@ -29,7 +29,7 @@ If Android asks for permission to install unknown apps, enable that permission f
 
 ## Low-power presence display
 
-The HUD presence indicator is now a lightweight static Compose-drawn ring with state/audio-level feedback. It does not create an OpenGL surface, allocate particle buffers, or run a continuous graphics frame loop. This removes the old GPU dust-particle renderer from the visible HUD path and reduces idle rendering/battery work.
+The HUD presence indicator is now a lightweight static Compose-drawn ring with state/audio-level feedback. It does not create an OpenGL surface, allocate particle buffers, or run a continuous graphics frame loop. This removes the old GPU dust-particle renderer from the visible HUD path and reduces idle rendering/battery work. Background OmniRoute health probes now run once per minute instead of every 10 seconds; explicit provider tests and settings changes still trigger immediate checks.
 
 ## First-run setup
 
