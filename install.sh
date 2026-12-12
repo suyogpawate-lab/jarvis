@@ -66,6 +66,9 @@ fi
 info "Installing system packages..."
 pkg update -y
 pkg install -y python git curl jq tmux termux-api nodejs mpv sox espeak-ng python-onnxruntime libjpeg-turbo rust binutils python-numpy libxml2 libxslt clang make cmake portaudio
+# Optional image/PDF support for local Mirage document ingestion.
+pkg install -y python-pillow || warn "python-pillow unavailable; Mirage image ingestion may be disabled."
+pkg install -y poppler || warn "poppler unavailable; Mirage will skip PDF page rendering."
 
 # ───────────────────────── OCRia Nano 1.5 (optional local CPU OCR) ─────────────────────────
 # LiteParse's WASM backend works with Termux Node.js and keeps its model worker

@@ -7,6 +7,7 @@ import sqlite3
 import hashlib
 import json
 import threading
+import tempfile
 import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -87,6 +88,60 @@ def _ocria_extract(path):
         return str(result.get("text") or "")
 
 
+def _mirage_visual_context(image_bytes, source_label):
+    """Return searchable local visual semantics from the shared Cactus Mirage worker."""
+    if not image_bytes:
+        return ""
+    try:
+        from intelligence.mirage_engine import get_mirage_engine
+
+        result = get_mirage_engine().describe_bytes(image_bytes)
+        if not result or not result.get("ok"):
+            return ""
+        sections = []
+        for key in ("reasoning", "scene", "objects", "regions", "text", "relations", "events"):
+            value = result.get(key)
+            if value is None or value == [] or value == {} or value == "":
+                continue
+            rendered = value if isinstance(value, str) else json.dumps(
+                value, ensure_ascii=False, separators=(",", ":")
+            )
+            sections.append(f"{key.upper()}: {rendered[:3000]}")
+        if not sections:
+            return ""
+        return f"[MIRAGE VISUAL ANALYSIS — {source_label}]\n" + "\n".join(sections)
+    except Exception:
+        # RAG ingestion must remain usable when the optional local Mirage worker is absent.
+        return ""
+
+
+def _mirage_pdf_visual_context(path, max_pages=8):
+    """Render a bounded number of PDF pages and analyze them sequentially with Mirage."""
+    renderer = shutil.which("pdftoppm")
+    if not renderer:
+        return ""
+    try:
+        descriptions = []
+        with tempfile.TemporaryDirectory(prefix="jarvis-rag-mirage-") as temp_dir:
+            prefix = Path(temp_dir) / "page"
+            subprocess.run(
+                [
+                    renderer, "-f", "1", "-l", str(max_pages),
+                    "-scale-to", "1024", "-jpeg", str(path), str(prefix)
+                ],
+                capture_output=True, text=True, timeout=120, check=True
+            )
+            for page_path in sorted(Path(temp_dir).glob("page-*.jpg")):
+                description = _mirage_visual_context(
+                    page_path.read_bytes(), f"{path.name} / {page_path.stem}"
+                )
+                if description:
+                    descriptions.append(description)
+        return "\n\n".join(descriptions)
+    except Exception:
+        return ""
+
+
 def connect():
     db = sqlite3.connect(DB)
     db.row_factory = sqlite3.Row
@@ -137,35 +192,40 @@ def extract_text(path):
     if ext == ".txt":
         return path.read_text(encoding="utf-8", errors="replace")
     if ext in IMAGE_FORMATS:
+        ocr_text = ""
         try:
-            parsed = _ocria_extract(path)
-            if parsed and parsed.strip():
-                return parsed
+            ocr_text = _ocria_extract(path) or ""
         except Exception:
             # Keep the existing Termux Tesseract path as a fallback.
             pass
-        result = subprocess.run(
-            ["tesseract", str(path), "stdout"],
-            capture_output=True,
-            text=True,
-            timeout=60,
-            check=False,
-        )
-        if result.returncode != 0:
-            detail = (result.stderr or "OCRia/Tesseract OCR failed").strip()
-            raise ValueError(detail[:500])
-        return result.stdout
+        if not ocr_text.strip():
+            result = subprocess.run(
+                ["tesseract", str(path), "stdout"],
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
+            )
+            if result.returncode != 0:
+                detail = (result.stderr or "OCRia/Tesseract OCR failed").strip()
+                raise ValueError(detail[:500])
+            ocr_text = result.stdout
+        mirage_text = _mirage_visual_context(path.read_bytes(), path.name)
+        return "\n\n".join(part for part in (ocr_text, mirage_text) if part.strip())
 
     if ext == ".pdf":
         try:
             parsed = _ocria_extract(path)
             if parsed and parsed.strip():
-                return parsed
+                ocr_text = parsed
+            else:
+                ocr_text = "\n".join(page.extract_text() or ""
+                                     for page in PdfReader(str(path)).pages)
         except Exception:
-            # Searchable PDFs still fall back to pypdf if OCRia is unavailable.
-            pass
-        return "\n".join(page.extract_text() or ""
-                         for page in PdfReader(str(path)).pages)
+            ocr_text = "\n".join(page.extract_text() or ""
+                                 for page in PdfReader(str(path)).pages)
+        mirage_text = _mirage_pdf_visual_context(path)
+        return "\n\n".join(part for part in (ocr_text, mirage_text) if part.strip())
     if ext == ".docx":
         with zipfile.ZipFile(path) as z:
             root = ET.fromstring(z.read("word/document.xml"))
