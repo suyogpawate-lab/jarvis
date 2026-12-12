@@ -149,4 +149,8 @@ jobs:
               --notes "Standalone ARM64 Android APK for Android 10+. Includes OCRia + Mirage local screen/RAG perception, persistent app data, consent-based in-app updates, a low-power Compose HUD, pinned OpenWakeWord Hey Jarvis models, and native Phonon TTS."
           fi
           gh release upload android-latest "$GITHUB_WORKSPACE/JARVIS.apk" --repo suyogpawate-lab/jarvis --clobber
+          gh release edit android-latest \
+            --repo suyogpawate-lab/jarvis \
+            --title "JARVIS Android APK v1.8" \
+            --notes "Android version 1.8 (versionCode: 11). ARM64 APK for Android 10+. Includes OCRia + Mirage local screen/RAG perception, persistent app data, consent-based in-app updates, a low-power Compose HUD, pinned OpenWakeWord Hey Jarvis models, and native Phonon TTS."
           echo "Direct download: https://github.com/suyogpawate-lab/jarvis/releases/download/android-latest/JARVIS.apk"
