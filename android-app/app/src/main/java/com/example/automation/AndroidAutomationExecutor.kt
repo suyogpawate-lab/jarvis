@@ -44,7 +44,7 @@ sealed interface AutomationOutcome {
 class AndroidAutomationExecutor(private val context: Context) {
     private val contactResolver = AndroidContactResolver(context)
 
-    fun tryHandle(rawInput: String): AutomationOutcome {
+    fun tryHandle(rawInput: String, rememberedContactFacts: List<String> = emptyList()): AutomationOutcome {
         val text = rawInput.trim()
         val lower = text.lowercase(Locale.US)
 
@@ -147,7 +147,7 @@ class AndroidAutomationExecutor(private val context: Context) {
         val callMatch = Regex("""^(?:(?:please|can you|could you)\s+)?(?:call|dial|phone)\s+(.+)$""", RegexOption.IGNORE_CASE).find(text)
         if (callMatch != null) {
             val recipient = callMatch.groupValues[1].trim().trimEnd('.', '!', '?')
-            return when (val resolved = contactResolver.resolve(recipient)) {
+            return when (val resolved = contactResolver.resolve(recipient, rememberedContactFacts)) {
                 is ContactLookupResult.Found -> launchIntent(
                     Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(resolved.number)}")),
                     "Opening the dialer for ${resolved.displayName}. Review the number and tap Call to place the call.",
