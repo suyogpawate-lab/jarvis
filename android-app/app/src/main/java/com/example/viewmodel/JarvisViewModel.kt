@@ -17,6 +17,7 @@ import com.example.ai.CodingTaskClassifier
 import com.example.ai.JarvisProviderClient
 import com.example.ai.NativeFastAgent
 import com.example.ai.NativeSkillEngine
+import com.example.ai.NativeSkillWorkflowEngine
 import com.example.ai.NativeOsintEngine
 import com.example.ai.NativeWebSearchEngine
 import com.example.ai.NativeOvernightResearchWorker
@@ -188,6 +189,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     private val providerClient = JarvisProviderClient()
     private val nativeFastAgent = NativeFastAgent()
     private val nativeSkillEngine = NativeSkillEngine(application)
+    private val nativeSkillWorkflowEngine = NativeSkillWorkflowEngine()
     private val nativeOsintEngine = NativeOsintEngine()
     private val webSearchEngine = NativeWebSearchEngine(application)
     private val discussionEngine = NativeDiscussionEngine(providerClient)
@@ -2105,6 +2107,46 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         },
                         onFailure = { fail(it.message ?: "Could not configure Tor transport.") }
                     )
+                }
+
+                "run_skill_workflow" -> {
+                    val raw = args.optString("workflow_json").trim()
+                    val workflow = nativeSkillWorkflowEngine.parse(raw).getOrElse {
+                        return fail(it.message ?: "Invalid skill workflow.")
+                    }
+                    val outputs = mutableListOf<String>()
+                    for ((index, step) in workflow.steps.withIndex()) {
+                        val output = when (step.action) {
+                            "web_search" -> {
+                                val hits = webSearchEngine.search(step.query, 5)
+                                if (hits.isEmpty()) "No web results for: " + step.query
+                                else hits.joinToString("\\n") { hit -> hit.title + " — " + hit.url + "\\n" + hit.snippet.take(220) }
+                            }
+                            "local_knowledge_search" -> {
+                                val hits = ragHub.search(step.query, 4)
+                                if (hits.isEmpty()) "No local knowledge matches for: " + step.query
+                                else hits.joinToString("\\n") { hit -> "[" + hit.documentName + "] " + hit.content.take(350) }
+                            }
+                            "social_read" -> {
+                                val result = when (step.platform) {
+                                    "github" -> connectorsEngine.githubNotifications(5)
+                                    "reddit" -> connectorsEngine.redditFrontPage(sort = "hot", limit = 5)
+                                    "youtube" -> connectorsEngine.youtubeSubscriptions(5)
+                                    "meta" -> connectorsEngine.metaPages()
+                                    "linkedin" -> connectorsEngine.linkedinProfile()
+                                    else -> return fail("Unsupported read-only social platform.")
+                                }
+                                result.fold({ it.summary }, { "Social read failed: " + (it.message ?: "connector error") })
+                            }
+                            "device_status" -> when (val status = automationExecutor.tryHandle("system diagnostics")) {
+                                is AutomationOutcome.Handled -> status.reply
+                                else -> "Device diagnostics were unavailable."
+                            }
+                            else -> return fail("Workflow action was not allowed.")
+                        }
+                        outputs += "Step " + (index + 1) + " (" + step.action + "):\\n" + output.take(1800)
+                    }
+                    ok("Skill workflow '" + workflow.name + "' completed using bounded read-only actions:\\n\\n" + outputs.joinToString("\\n\\n"))
                 }
 
                 "register_mcp_server" -> {
