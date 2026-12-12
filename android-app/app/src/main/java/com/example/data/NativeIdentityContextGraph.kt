@@ -38,7 +38,7 @@ class NativeIdentityContextGraph(context: Context) {
         if (terms.isEmpty()) return emptyList()
         val identities = readArray(KEY_IDENTITIES)
         val labels = (0 until identities.length()).mapNotNull { i ->
-            identities.optJSONObject(i)?.let { it.optString("key") to "\${it.optString("provider")}: \${it.optString("label")}" }
+            identities.optJSONObject(i)?.let { it.optString("key") to "${it.optString("provider")}: ${it.optString("label")}" }
         }.toMap()
         val contexts = readArray(KEY_CONTEXTS)
         return (0 until contexts.length()).mapNotNull { i ->
@@ -57,9 +57,9 @@ class NativeIdentityContextGraph(context: Context) {
         val contexts = readArray(KEY_CONTEXTS)
         if (identities.length() == 0) return "The local identity/context graph is empty. Add only your own accounts and context when you explicitly want them linked."
         val accounts = (0 until identities.length()).mapNotNull { i ->
-            identities.optJSONObject(i)?.let { "\${it.optString("provider")}: \${it.optString("label")}" }
+            identities.optJSONObject(i)?.let { "${it.optString("provider")}: ${it.optString("label")}" }
         }
-        return "Local identity/context graph: \${identities.length()} explicitly linked account(s), \${contexts.length()} context record(s).\n" +
+        return "Local identity/context graph: ${identities.length()} explicitly linked account(s), ${contexts.length()} context record(s).\n" +
             accounts.joinToString("\n") { "- $it" } +
             "\nAll data remains on this device; no account discovery or token storage is performed."
     }
@@ -71,7 +71,7 @@ class NativeIdentityContextGraph(context: Context) {
         runCatching { JSONArray(prefs.getString(key, "[]") ?: "[]") }.getOrDefault(JSONArray())
     private fun trimArray(array: JSONArray, max: Int) { while (array.length() > max) array.remove(0) }
     private fun stableKey(provider: String, label: String): String {
-        val raw = "$provider|\${label.lowercase(Locale.US)}"
+        val raw = "$provider|${label.lowercase(Locale.US)}"
         val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
         return digest.take(12).joinToString("") { "%02x".format(it) }
     }
