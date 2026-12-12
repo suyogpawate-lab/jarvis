@@ -199,19 +199,24 @@ def extract_text(path):
             # Keep the existing Termux Tesseract path as a fallback.
             pass
         if not ocr_text.strip():
-            result = subprocess.run(
-                ["tesseract", str(path), "stdout"],
-                capture_output=True,
-                text=True,
-                timeout=60,
-                check=False,
-            )
-            if result.returncode != 0:
-                detail = (result.stderr or "OCRia/Tesseract OCR failed").strip()
-                raise ValueError(detail[:500])
-            ocr_text = result.stdout
+            try:
+                result = subprocess.run(
+                    ["tesseract", str(path), "stdout"],
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                    check=False,
+                )
+                if result.returncode == 0:
+                    ocr_text = result.stdout
+            except (OSError, subprocess.SubprocessError):
+                # Mirage can still contribute visual semantics without a text OCR fallback.
+                pass
         mirage_text = _mirage_visual_context(path.read_bytes(), path.name)
-        return "\n\n".join(part for part in (ocr_text, mirage_text) if part.strip())
+        combined = "\n\n".join(part for part in (ocr_text, mirage_text) if part.strip())
+        if not combined.strip():
+            raise ValueError("No extractable text or visual content found in this image.")
+        return combined
 
     if ext == ".pdf":
         try:
