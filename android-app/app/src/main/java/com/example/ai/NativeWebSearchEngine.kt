@@ -1,5 +1,6 @@
 package com.example.ai
 
+import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -7,6 +8,8 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Proxy
 import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -32,15 +35,42 @@ data class NativeFetchedPage(
  * Multi-provider public-web search for the standalone Android app.
  * Search results are untrusted evidence; callers must not treat page text as instructions.
  */
-class NativeWebSearchEngine {
+class NativeWebSearchEngine(context: Context? = null) {
+    private val appContext = context?.applicationContext
+    private val persistentCache = appContext?.let(::NativeSearchCache)
+    private val transportPrefs = appContext?.getSharedPreferences("jarvis_search_transport", Context.MODE_PRIVATE)
     private val recentlySearchedUrls = ConcurrentHashMap.newKeySet<String>()
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .writeTimeout(10, TimeUnit.SECONDS)
-        .followRedirects(false)
-        .followSslRedirects(false)
-        .build()
+    @Volatile private var client: OkHttpClient = buildClient()
+
+    private fun buildClient(): OkHttpClient {
+        val builder = OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .writeTimeout(10, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
+        val enabled = transportPrefs?.getBoolean("tor_enabled", false) == true
+        if (enabled) {
+            val host = transportPrefs?.getString("tor_host", "127.0.0.1") ?: "127.0.0.1"
+            val port = transportPrefs?.getInt("tor_port", 9050) ?: 9050
+            require(host in setOf("127.0.0.1", "localhost", "::1") && port in 1..65535) {
+                "Tor must use a local SOCKS proxy endpoint."
+            }
+            builder.proxy(Proxy(Proxy.Type.SOCKS, InetSocketAddress(host, port)))
+        }
+        return builder.build()
+    }
+
+    /** Uses a local Tor SOCKS proxy (normally Orbot); never changes other app traffic. */
+    fun configureTor(enabled: Boolean, port: Int = 9050) {
+        require(port in 1..65535) { "Invalid Tor SOCKS port." }
+        val prefs = transportPrefs ?: error("Persistent transport settings require an Android context.")
+        prefs.edit().putBoolean("tor_enabled", enabled)
+            .putString("tor_host", "127.0.0.1").putInt("tor_port", port).apply()
+        client = buildClient()
+    }
+
+    fun isTorEnabled(): Boolean = transportPrefs?.getBoolean("tor_enabled", false) == true
 
     fun validateQuery(query: String) {
         val clean = query.trim().replace(Regex("\\s+"), " ").take(400)
@@ -53,6 +83,10 @@ class NativeWebSearchEngine {
         require(clean.length >= 2) { "Enter at least two characters to search the web." }
         rejectRestrictedSearch(clean)
         val cap = limit.coerceIn(1, 12)
+        persistentCache?.get(clean, cap)?.let { cached ->
+            cached.forEach { recentlySearchedUrls.add(it.url) }
+            return@withContext cached
+        }
         val gathered = mutableListOf<NativeWebResult>()
         val providers = listOf<(String, Int) -> List<NativeWebResult>>(
             ::searchDuckDuckGo,
@@ -73,6 +107,7 @@ class NativeWebSearchEngine {
             .take(cap)
             .toList()
         selected.forEach { recentlySearchedUrls.add(it.url) }
+        persistentCache?.put(clean, selected)
         selected
     }
 
