@@ -1,11 +1,13 @@
 package com.example.ai
 
+import android.content.Context
 import com.example.automation.AccessibilityControlExecutor
 import com.example.data.ProviderApiKeys
 import com.example.model.ChatMessage
 import com.example.model.JarvisAiProvider
 import com.example.model.JarvisSettings
 import com.example.model.MemoryFact
+import com.example.rag.OcriaNanoParser
 import com.example.voice.MirageVisionEngine
 import dev.jarvis.screencast.ScreenFrameBus
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +23,7 @@ import java.util.Locale
  * Raw screenshots never leave the device.
  */
 class NativeScreenPerceptionEngine(
+    private val context: Context,
     private val providerClient: JarvisProviderClient,
     private val mirage: MirageVisionEngine,
     private val accessibility: AccessibilityControlExecutor
@@ -240,7 +243,13 @@ class NativeScreenPerceptionEngine(
     private suspend fun localVisualContext(): String {
         val frame = ScreenFrameBus.latestFreshFrame()
             ?: return "LIVE VISUAL CAPTURE IS NOT ACTIVE: no fresh MediaProjection frame is available. Open Engine > Android Device Controls > Start live cast and approve Android's screen-sharing prompt. Keep the screen-sharing notification active. Accessibility hierarchy remains a separate capability; do not infer pixel layout without a fresh frame."
-        return mirage.analyze(frame).fold(
+
+        // OCRia extracts visible text/layout; Mirage contributes scene/object/relation
+        // semantics. Both process the same fresh frame locally and sequentially.
+        val ocrText = runCatching { OcriaNanoParser.parse(context, frame) }
+            .getOrDefault("")
+            .trim()
+        val mirageText = mirage.analyze(frame).fold(
             onSuccess = { result ->
                 val keys = listOf("reasoning", "scene", "objects", "regions", "text", "relations", "events")
                 val sections = keys.mapNotNull { key ->
@@ -253,6 +262,16 @@ class NativeScreenPerceptionEngine(
             },
             onFailure = { "LOCAL MIRAGE PERCEPTION unavailable (${it.message ?: it.javaClass.simpleName})." }
         )
+        return buildString {
+            if (ocrText.isNotBlank()) {
+                append("LOCAL OCRIA SCREEN TEXT AND LAYOUT (ephemeral):\n")
+                append(ocrText.take(7000))
+                append("\n\n")
+            } else {
+                append("LOCAL OCRIA SCREEN TEXT: no readable text was returned.\n\n")
+            }
+            append(mirageText)
+        }
     }
 
     private suspend fun askGroq(
