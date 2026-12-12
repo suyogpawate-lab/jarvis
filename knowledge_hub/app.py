@@ -4,6 +4,8 @@ import re
 import shutil
 import sqlite3
 import hashlib
+import json
+import threading
 import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -36,6 +38,53 @@ MEDIA_FORMATS = {
     ".odt", ".ods", ".odp", ".epub",
 }
 ALLOWED = TEXT_FORMATS | IMAGE_FORMATS | MEDIA_FORMATS
+
+# OCRia is hosted in one resident Node/WASM worker so model weights are loaded
+# once per Knowledge Hub process, not once per uploaded page.
+_OCRIA_LOCK = threading.Lock()
+_OCRIA_PROCESS = None
+
+def _ocria_extract(path):
+    global _OCRIA_PROCESS
+    package_dir = BASE / "node_modules" / "@llamaindex" / "liteparse-wasm"
+    worker = BASE / "ocria_worker.mjs"
+    if not worker.is_file() or not package_dir.is_dir():
+        return None
+    if not shutil.which("node"):
+        return None
+
+    with _OCRIA_LOCK:
+        if _OCRIA_PROCESS is None or _OCRIA_PROCESS.poll() is not None:
+            _OCRIA_PROCESS = subprocess.Popen(
+                ["node", str(worker)],
+                cwd=str(BASE),
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                bufsize=1,
+            )
+            ready_line = _OCRIA_PROCESS.stdout.readline()
+            if not ready_line:
+                _OCRIA_PROCESS = None
+                raise RuntimeError("OCRia worker exited before initialization.")
+            ready = json.loads(ready_line)
+            if not ready.get("ready"):
+                _OCRIA_PROCESS = None
+                raise RuntimeError(ready.get("error", "OCRia worker initialization failed."))
+
+        process = _OCRIA_PROCESS
+        process.stdin.write(json.dumps({"path": str(Path(path).resolve())}) + "\n")
+        process.stdin.flush()
+        line = process.stdout.readline()
+        if not line:
+            _OCRIA_PROCESS = None
+            raise RuntimeError("OCRia worker stopped during document parsing.")
+        result = json.loads(line)
+        if not result.get("ok"):
+            raise RuntimeError(result.get("error", "OCRia document parsing failed."))
+        return str(result.get("text") or "")
+
 
 def connect():
     db = sqlite3.connect(DB)
@@ -86,8 +135,14 @@ def extract_text(path):
     ext = path.suffix.lower()
     if ext == ".txt":
         return path.read_text(encoding="utf-8", errors="replace")
-    if ext in {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"}:
-        import subprocess
+    if ext in IMAGE_FORMATS:
+        try:
+            parsed = _ocria_extract(path)
+            if parsed and parsed.strip():
+                return parsed
+        except Exception:
+            # Keep the existing Termux Tesseract path as a fallback.
+            pass
         result = subprocess.run(
             ["tesseract", str(path), "stdout"],
             capture_output=True,
@@ -96,11 +151,18 @@ def extract_text(path):
             check=False,
         )
         if result.returncode != 0:
-            detail = (result.stderr or "Tesseract OCR failed").strip()
+            detail = (result.stderr or "OCRia/Tesseract OCR failed").strip()
             raise ValueError(detail[:500])
         return result.stdout
 
     if ext == ".pdf":
+        try:
+            parsed = _ocria_extract(path)
+            if parsed and parsed.strip():
+                return parsed
+        except Exception:
+            # Searchable PDFs still fall back to pypdf if OCRia is unavailable.
+            pass
         return "\n".join(page.extract_text() or ""
                          for page in PdfReader(str(path)).pages)
     if ext == ".docx":
