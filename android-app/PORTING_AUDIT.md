@@ -11,15 +11,24 @@ not copied into the APK as executable Python and no Termux dependency is added.
 |---|---|---|
 | agents | NativeFastAgent (Groq tool execution), NativeAgentTaskEngine (persisted plans/approvals), NativeDiscussionEngine (OmniRoute discussion) | The general Termux AutonomousAgent and shell-based agent runtime are not copied. |
 | automation | AndroidAutomationExecutor, native task approvals, NativeOvernightResearchWorker, WorkManager-backed NativeScheduledAutomationWorker | Termux shell jobs, arbitrary command execution, and always-running autonomy loops are not exposed in the Android app. |
-| intelligence | NativeScreenPerceptionEngine, MirageVisionEngine, Accessibility control, app memory/RAG | Unified cross-service identity/context graph and the full MobileCLIP prototype classifier are not yet native Android modules. |
+| intelligence | NativeScreenPerceptionEngine, MirageVisionEngine, Accessibility control, app memory/RAG, and a local Keystore-encrypted identity/context graph populated only from user-authorized account labels and context | The graph does not discover identities or infer links across services; the full MobileCLIP prototype classifier remains outstanding. |
 | routing | JarvisProviderClient, OmniRoute complex reasoning, Groq native tool execution, NativeDiscussionEngine and its model registry | The Termux-only local FastToolRouter and server-side model-pool process are not transplanted. |
 | osint | NativeOsintEngine: public DNS/RDAP for domains and public IPs, plus NVD CVE search | Person/phone/username lookup, account discovery, and private-network scanning are deliberately excluded. |
-| workers | WorkManager overnight research and durable scheduled-action workers | The continuous DigitalLifeWorker email polling loop is not enabled; email remains connector-driven and user-invoked. |
-| workspace | Existing Android HUD, console, and optional floating assistant bubble | The six-window desktop browser workspace is a Termux/web development surface, not a native Android feature. |
-| skills | NativeSkillEngine loads bundled API/interface design, device-report, and UI/UX skills as inert guidance text | No arbitrary skill scripts execute; remote skill installation is not enabled in the APK. |
+| workers | WorkManager overnight research, durable scheduled actions, and opt-in Gmail unread notifications using a periodic worker | Gmail checks run no more often than every 15 minutes when Android schedules them; they are not continuous, are network-constrained, and use read-only inbox access. |
+| workspace | Existing Android HUD, console, and optional floating assistant bubble | The six-window desktop browser workspace is a web/desktop development feature; Android retains its HUD, console, and floating assistant. |
+| skills | NativeSkillEngine loads bundled guidance; NativeSkillWorkflowEngine runs bounded JSON workflows with read-only web search, Local RAG search, social review, and device diagnostics | No arbitrary code, shell, loops, direct file access, arbitrary URLs, or write actions are supported by the workflow interpreter. |
 | social | Native read-only social review tools over the official GitHub, Reddit, YouTube, Meta, and LinkedIn connectors | No automatic posting/liking/following; Instagram-specific feed access is not part of the current Android connector set. |
-| tools | Native FastAgent tool schemas and Kotlin implementations, including contacts, OSINT, skills, search, and social review | The generic Termux MCP stdio client is not transplanted because it depends on external server processes and packages. |
-| search | NativeWebSearchEngine (DuckDuckGo, Bing RSS, Wikipedia, GitHub, Reddit), web fetch, bounded multi-query deep_search, overnight research | Tor transport and persistent cross-session search cache are not yet implemented in Android. |
+| tools | Native FastAgent tool schemas and Kotlin implementations, plus NativeMcpHttpClient for explicitly registered remote MCP Streamable-HTTP servers | HTTPS public-host endpoints only; no stdio transport, local server process, shell, or arbitrary process execution. The current client does not implement OAuth or SSE response streaming. |
+| search | NativeWebSearchEngine (DuckDuckGo, Bing RSS, Wikipedia, GitHub, Reddit), web fetch, bounded deep_search, overnight research, six-hour persistent result cache, and optional local Tor SOCKS transport for search/fetch | Tor requires a local proxy such as Orbot (default 127.0.0.1:9050); it affects only web research, not other app traffic. |
+
+## Newly integrated native boundaries (12 December 2026)
+
+- **Identity/context graph:** stores only account labels and context explicitly supplied by the owner. The graph is encrypted with Android Keystore AES-GCM, stays on-device, and stores no connector credentials. It does not perform cross-platform account discovery or investigate other people.
+- **MCP:** remote public-HTTPS Streamable-HTTP only. Server registration is explicit; redirects, private/local IP targets, nonstandard ports, and response bodies over 512 KB are rejected. Stdio/local-process MCP servers, OAuth, and SSE response streaming are not implemented.
+- **Gmail Digital Life checks:** opt-in WorkManager periodic unread checks, minimum 15-minute interval, network constraint, and private notifications. Gmail access is read-only; messages are not marked read. Android Doze and OEM battery policies can delay execution.
+- **Dynamic skills:** a non-Turing-complete JSON workflow format, limited to eight read-only steps. It is not arbitrary Python/JavaScript or shell execution.
+- **Search cache and Tor:** search results are cached locally for six hours (maximum 40 query entries). Optional Tor SOCKS routing applies only to web search/fetch and requires a local Tor proxy such as Orbot. It is off by default.
+- **Workspace:** no six-window desktop workspace is copied into Android; the native HUD and floating assistant remain the Android workspace.
 
 ## Calling contacts
 
