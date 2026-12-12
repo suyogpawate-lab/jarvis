@@ -1,8 +1,16 @@
 package com.example.data
 import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.KeyStore
 import java.security.MessageDigest
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import java.util.Locale
 
 /** Local-only graph for identities and context the device owner explicitly chooses to link. */
@@ -28,7 +36,7 @@ class NativeIdentityContextGraph(context: Context) {
             .put("identity_key", key).put("subject", topic).put("text", detail).put("updated_at", System.currentTimeMillis()))
         trimArray(identities, MAX_IDENTITIES)
         trimArray(contexts, MAX_CONTEXTS)
-        prefs.edit().putString(KEY_IDENTITIES, identities.toString()).putString(KEY_CONTEXTS, contexts.toString()).apply()
+        prefs.edit().putString(KEY_IDENTITIES, encrypt(identities.toString())).putString(KEY_CONTEXTS, encrypt(contexts.toString())).apply()
         "Saved local context for $service account '$label' under '$topic'. No credentials or access tokens were stored."
     }
 
@@ -69,8 +77,44 @@ class NativeIdentityContextGraph(context: Context) {
     fun clear() { prefs.edit().remove(KEY_IDENTITIES).remove(KEY_CONTEXTS).apply() }
 
     private fun readArray(key: String): JSONArray =
-        runCatching { JSONArray(prefs.getString(key, "[]") ?: "[]") }.getOrDefault(JSONArray())
+        runCatching { JSONArray(decrypt(prefs.getString(key, null) ?: return JSONArray())) }.getOrDefault(JSONArray())
     private fun trimArray(array: JSONArray, max: Int) { while (array.length() > max) array.remove(0) }
+
+    private fun getOrCreateKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(KeyGenParameterSpec.Builder(
+            KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256).build())
+        return generator.generateKey()
+    }
+
+    private fun encrypt(value: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        val combined = ByteArray(1 + cipher.iv.size + encrypted.size)
+        combined[0] = cipher.iv.size.toByte()
+        System.arraycopy(cipher.iv, 0, combined, 1, cipher.iv.size)
+        System.arraycopy(encrypted, 0, combined, 1 + cipher.iv.size, encrypted.size)
+        return Base64.encodeToString(combined, Base64.NO_WRAP)
+    }
+
+    private fun decrypt(value: String): String {
+        val combined = Base64.decode(value, Base64.NO_WRAP)
+        require(combined.size > 2) { "Encrypted identity graph is invalid." }
+        val ivSize = combined[0].toInt() and 0xff
+        require(ivSize in 1..16 && combined.size > 1 + ivSize) { "Encrypted identity graph is invalid." }
+        val iv = combined.copyOfRange(1, 1 + ivSize)
+        val encrypted = combined.copyOfRange(1 + ivSize, combined.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
+        return String(cipher.doFinal(encrypted), Charsets.UTF_8)
+    }
+
     private fun stableKey(provider: String, label: String): String {
         val raw = "$provider|${label.lowercase(Locale.US)}"
         val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
@@ -81,6 +125,7 @@ class NativeIdentityContextGraph(context: Context) {
         private const val KEY_CONTEXTS = "contexts"
         private const val MAX_IDENTITIES = 30
         private const val MAX_CONTEXTS = 120
+        private const val KEY_ALIAS = "jarvis_identity_context_graph_aes256"
         private val ALLOWED_PROVIDERS = setOf("github", "gmail", "reddit", "youtube", "meta", "linkedin", "other")
     }
 }
