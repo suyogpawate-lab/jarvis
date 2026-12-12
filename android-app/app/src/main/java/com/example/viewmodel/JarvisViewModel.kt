@@ -37,6 +37,7 @@ import com.example.data.UserMemoryExtractor
 import com.example.integrations.AppConnectorId
 import com.example.integrations.AppConnectorsEngine
 import com.example.integrations.NativeDigitalLifeWorker
+import com.example.integrations.NativeMcpHttpClient
 import com.example.model.ChatMessage
 import com.example.model.JarvisAiProvider
 import com.example.model.JarvisPresenceState
@@ -182,6 +183,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     private val settingsRepo = JarvisSettingsRepository(application)
     private val identityContextGraph = NativeIdentityContextGraph(application)
+    private val nativeMcpClient = NativeMcpHttpClient(application)
     private val secretStore = ProviderSecretStore(application)
     private val providerClient = JarvisProviderClient()
     private val nativeFastAgent = NativeFastAgent()
@@ -2102,6 +2104,52 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                             }, JSONObject().put("tor_enabled", enabled).put("port", port))
                         },
                         onFailure = { fail(it.message ?: "Could not configure Tor transport.") }
+                    )
+                }
+
+                "register_mcp_server" -> {
+                    val name = args.optString("name")
+                    val url = args.optString("url")
+                    nativeMcpClient.register(name, url).fold(
+                        onSuccess = { ok(it) },
+                        onFailure = { fail(it.message ?: "Could not register MCP server.") }
+                    )
+                }
+
+                "list_mcp_servers" -> {
+                    val servers = nativeMcpClient.servers()
+                    if (servers.isEmpty()) ok("No remote MCP servers are registered.")
+                    else ok("Registered remote MCP servers:\\n" + servers.joinToString("\\n") { it.name + " — " + it.endpoint })
+                }
+
+                "list_mcp_tools" -> {
+                    val server = args.optString("server").trim()
+                    nativeMcpClient.listTools(server).fold(
+                        onSuccess = { items ->
+                            val lines = (0 until items.length()).mapNotNull { i ->
+                                val item = items.optJSONObject(i) ?: return@mapNotNull null
+                                item.optString("name").takeIf { it.isNotBlank() }?.let { name ->
+                                    name + ": " + item.optString("description").take(400)
+                                }
+                            }
+                            ok(if (lines.isEmpty()) "The MCP server exposes no tools." else "Tools on '$server':\\n" + lines.joinToString("\\n"))
+                        },
+                        onFailure = { fail(it.message ?: "Could not list MCP tools.") }
+                    )
+                }
+
+                "call_mcp_tool" -> {
+                    val server = args.optString("server").trim()
+                    val toolName = args.optString("tool").trim()
+                    val rawArgs = args.optString("arguments_json", "{}").trim().ifBlank { "{}" }
+                    val parsedArgs = runCatching { JSONObject(rawArgs) }.getOrElse {
+                        return fail("MCP tool arguments must be a JSON object.")
+                    }
+                    nativeMcpClient.callTool(server, toolName, parsedArgs).fold(
+                        onSuccess = { payload ->
+                            ok("MCP tool '$toolName' on '$server' returned untrusted data:\\n" + payload.toString().take(4000))
+                        },
+                        onFailure = { fail(it.message ?: "MCP tool call failed.") }
                     )
                 }
 
