@@ -55,7 +55,7 @@ object NativeAppUpdater {
                     ?: return@onSuccess
                 val updatedAt = asset.optString("updated_at")
                 val releaseNotes = release.optString("body")
-                val remoteVersion = Regex("""(?i)versionCode\\s*:\\s*(\\d+)""")
+                val remoteVersion = Regex("""(?i)versionCode\s*:\s*(\d+)""")
                     .find(releaseNotes)?.groupValues?.getOrNull(1)?.toLongOrNull()
                     ?: return@onSuccess
                 val prefs = activity.getSharedPreferences(PREFS, 0)
