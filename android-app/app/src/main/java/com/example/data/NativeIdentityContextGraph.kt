@@ -76,8 +76,10 @@ class NativeIdentityContextGraph(context: Context) {
     @Synchronized
     fun clear() { prefs.edit().remove(KEY_IDENTITIES).remove(KEY_CONTEXTS).apply() }
 
-    private fun readArray(key: String): JSONArray =
-        runCatching { JSONArray(decrypt(prefs.getString(key, null) ?: return JSONArray())) }.getOrDefault(JSONArray())
+    private fun readArray(key: String): JSONArray {
+        val stored = prefs.getString(key, null) ?: return JSONArray()
+        return runCatching { JSONArray(decrypt(stored)) }.getOrDefault(JSONArray())
+    }
     private fun trimArray(array: JSONArray, max: Int) { while (array.length() > max) array.remove(0) }
 
     private fun getOrCreateKey(): SecretKey {
