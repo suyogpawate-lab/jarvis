@@ -98,41 +98,7 @@ fun JarvisPresenceStage(
     onInterruptClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var stats by remember { mutableStateOf(OrbRenderStats()) }
     val numberFmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
-    val mainHandler = remember { Handler(Looper.getMainLooper()) }
-
-    val renderer = remember {
-        JarvisOrbGlRenderer { next ->
-            mainHandler.post { stats = next }
-        }
-    }
-
-    // Push live theme, state, and mic energy into the GL thread lock-free
-    LaunchedEffect(themeId, presenceState, audioLevel) {
-        renderer.targetTheme = themeId
-        renderer.targetState = presenceState
-        renderer.targetAudioLevel = audioLevel
-    }
-
-    var glViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
-    val lifecycleOwner = LocalLifecycleOwner.current
-
-    DisposableEffect(lifecycleOwner, glViewRef) {
-        val view = glViewRef
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> view?.onResume()
-                Lifecycle.Event.ON_PAUSE -> view?.onPause()
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            view?.onPause()
-        }
-    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -156,45 +122,45 @@ fun JarvisPresenceStage(
                     }
                 }
         ) {
-            if (stats.glError == null) {
-                AndroidView(
-                    factory = { ctx ->
-                        GLSurfaceView(ctx).apply {
-                            setEGLContextClientVersion(2)
-                            setEGLConfigChooser(8, 8, 8, 8, 0, 0)
-                            preserveEGLContextOnPause = true
-                            setRenderer(renderer)
-                            renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
-                            glViewRef = this
-                        }
-                    },
-                    update = { view ->
-                        renderer.targetTheme = themeId
-                        renderer.targetState = presenceState
-                        renderer.targetAudioLevel = audioLevel
-                        view.requestRender()
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                // Safe fallback glow only if a headless device lacks OpenGL ES 2.0
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val center = Offset(size.width / 2f, size.height / 2f)
-                    val radius = size.minDimension * 0.42f
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                themeId.accent.copy(alpha = 0.55f),
-                                themeId.altAccent.copy(alpha = 0.18f),
-                                Color.Transparent
-                            ),
-                            center = center,
-                            radius = radius
-                        ),
-                        radius = radius,
-                        center = center
-                    )
+            // Static Compose rendering: no OpenGL context, particle buffers or frame loop.
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val radius = size.minDimension * 0.27f
+                val pulse = when (presenceState) {
+                    JarvisPresenceState.LISTENING -> 1.0f + audioLevel.coerceIn(0f, 1f) * 0.10f
+                    JarvisPresenceState.SPEAKING -> 1.06f
+                    JarvisPresenceState.ALERT -> 1.08f
+                    else -> 1.0f
                 }
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            themeId.accent.copy(alpha = 0.18f),
+                            themeId.accent.copy(alpha = 0.08f),
+                            Color.Transparent
+                        ),
+                        center = center,
+                        radius = radius * 2.2f
+                    ),
+                    radius = radius * 2.2f,
+                    center = center
+                )
+                drawCircle(
+                    color = themeId.accent.copy(alpha = 0.12f),
+                    radius = radius * pulse,
+                    center = center
+                )
+                drawCircle(
+                    color = themeId.accent.copy(alpha = 0.85f),
+                    radius = radius * pulse,
+                    center = center,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
+                )
+                drawCircle(
+                    color = themeId.accent.copy(alpha = 0.75f),
+                    radius = radius * 0.12f,
+                    center = center
+                )
             }
 
             // Crisp border overlay so SurfaceView edges match #0A0B0C cleanly on Android 10-12
@@ -206,11 +172,7 @@ fun JarvisPresenceStage(
 
             // Top-left `#sub` matching web/index.html: "<theme> · <fps> fps"
             Text(
-                text = if (stats.glError != null) {
-                    "${themeId.wireName} · fallback"
-                } else {
-                    "${themeId.wireName} · ${stats.fps} fps"
-                },
+                text = "${themeId.wireName} · ${presenceState.wireName}",
                 fontFamily = JetBrainsMonoFont,
                 fontSize = 11.sp,
                 color = themeId.dim,
@@ -232,7 +194,7 @@ fun JarvisPresenceStage(
                     shape = RoundedCornerShape(6.dp)
                 ) {
                     Text(
-                        text = "${numberFmt.format(stats.specks)} specks of dust",
+                        text = "JARVIS",
                         fontFamily = JetBrainsMonoFont,
                         fontSize = 11.sp,
                         color = OriginalChipText,
