@@ -4,7 +4,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -36,6 +41,8 @@ class MirageVisionEngine(context: Context) {
     private val appContext = context.applicationContext
     private val root = File(appContext.filesDir, "mirage-engine")
     private val analysisMutex = Mutex()
+    private val idleCleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var idleCleanupJob: Job? = null
     private val stdoutExecutor = Executors.newSingleThreadExecutor()
     private val stderrExecutor = Executors.newSingleThreadExecutor()
 
@@ -43,8 +50,10 @@ class MirageVisionEngine(context: Context) {
     @Volatile private var input: DataOutputStream? = null
     @Volatile private var output: BufferedReader? = null
 
-    suspend fun analyze(jpeg: ByteArray): Result<JSONObject> = analysisMutex.withLock {
-        withContext(Dispatchers.IO) {
+    suspend fun analyze(jpeg: ByteArray): Result<JSONObject> {
+        return try {
+            analysisMutex.withLock {
+                withContext(Dispatchers.IO) {
             runCatching {
             require(jpeg.isNotEmpty()) { "No screen frame is available." }
             ensureStarted()
@@ -86,7 +95,21 @@ class MirageVisionEngine(context: Context) {
                 if (scaled !== bitmap) scaled.recycle()
                 bitmap.recycle()
             }
+                }
+            }
+        } finally {
+            scheduleIdleShutdown()
         }
+    }
+
+    private fun scheduleIdleShutdown() {
+        idleCleanupJob?.cancel()
+        idleCleanupJob = idleCleanupScope.launch {
+            delay(120_000L)
+            analysisMutex.withLock {
+                stopWorker()
+                Log.i(TAG, "Mirage worker stopped after 2 minutes idle to release model RAM.")
+            }
         }
     }
 
