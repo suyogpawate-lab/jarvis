@@ -460,6 +460,8 @@ class JarvisBubbleService : Service() {
             val reply = when (val autoOutcome = fallbackAutomation!!.tryHandle(command)) {
                 is AutomationOutcome.Handled -> autoOutcome.reply
                 is AutomationOutcome.ScheduleRequest -> autoOutcome.reply
+                AutomationOutcome.ContactsPermissionRequired ->
+                    "I need Contacts permission to look up that saved contact. Open JARVIS and enable Contacts permission, then ask me to call them again."
                 AutomationOutcome.NotMatched -> {
                     val connectorRes = fallbackConnectors?.tryExecuteNaturalCommand(command)
                     if (connectorRes != null) {
