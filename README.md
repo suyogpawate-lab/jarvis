@@ -642,3 +642,6 @@ The first live event adapter is WhatsApp. The existing social connector continue
 
 
 **12 December 2026 native Android integration update:** added an on-device identity/context graph encrypted with Android Keystore AES-GCM; a bounded declarative JSON skill-workflow runner (read-only actions only, no arbitrary scripts); an explicitly registered remote MCP Streamable-HTTP client (public HTTPS only, no stdio or process execution); opt-in Gmail unread notifications scheduled through WorkManager at no more than one check per 15 minutes; optional local Tor SOCKS routing for web search/page fetch only; and a six-hour persistent search-result cache. The Android app retains its HUD and floating assistant rather than the six-window desktop workspace. Private-person phone/username OSINT and unrestricted script/process execution remain excluded. These integrations are native Kotlin/Android and do not add a Termux dependency.
+
+
+The Android source branch was refreshed after the December 12 integration note. The release workflow verifies that it builds the latest archived Android source before replacing the one-click APK asset; a stale build is not published.
