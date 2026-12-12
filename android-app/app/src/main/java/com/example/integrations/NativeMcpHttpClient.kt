@@ -102,8 +102,23 @@ class NativeMcpHttpClient(context: Context) {
         http.newCall(requestBuilder.build()).execute().use { response ->
             if (response.code in 300..399) error("MCP redirects are disabled.")
             if (response.code !in setOf(200, 202)) error("MCP server returned HTTP " + response.code + ".")
-            val body = response.body?.string().orEmpty()
-            require(body.length <= MAX_RESPONSE_CHARS) { "MCP response exceeded the 512 KB limit." }
+            val responseBody = response.body
+            require(responseBody == null || responseBody.contentLength() < 0L || responseBody.contentLength() <= MAX_RESPONSE_CHARS) {
+                "MCP response exceeded the 512 KB limit."
+            }
+            val bytes = java.io.ByteArrayOutputStream()
+            responseBody?.byteStream()?.use { input ->
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (total <= MAX_RESPONSE_CHARS) {
+                    val read = input.read(buffer, 0, minOf(buffer.size, MAX_RESPONSE_CHARS + 1 - total))
+                    if (read <= 0) break
+                    bytes.write(buffer, 0, read)
+                    total += read
+                }
+                require(total <= MAX_RESPONSE_CHARS) { "MCP response exceeded the 512 KB limit." }
+            }
+            val body = bytes.toString(Charsets.UTF_8.name())
             val json = if (body.isBlank()) JSONObject() else JSONObject(body)
             if (payload.has("id") && json.has("error")) error(json.optJSONObject("error")?.optString("message") ?: "MCP JSON-RPC error.")
             return json to (response.header("Mcp-Session-Id") ?: session.orEmpty())
