@@ -1,4 +1,4 @@
-name: Build and publish JARVIS standalone APK (com.jarvis v1.7, Termux discussion parity, local screen perception, OpenWakeWord)
+name: Build and publish JARVIS standalone APK (com.jarvis v1.8, persistent data, in-app updates, low-power HUD)
 
 on:
   push:
@@ -124,7 +124,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | tee "$GITHUB_WORKSPACE/apk-badging.txt"
-          grep -F "package: name='com.jarvis' versionCode='10'" "$GITHUB_WORKSPACE/apk-badging.txt"
+          grep -F "package: name='com.jarvis' versionCode='11'" "$GITHUB_WORKSPACE/apk-badging.txt"
           grep -F "sdkVersion:'29'" "$GITHUB_WORKSPACE/apk-badging.txt"
           grep -F "targetSdkVersion:'35'" "$GITHUB_WORKSPACE/apk-badging.txt"
           cp "$APK" "$GITHUB_WORKSPACE/JARVIS.apk"
@@ -146,7 +146,7 @@ jobs:
               --repo suyogpawate-lab/jarvis \
               --target main \
               --title "JARVIS Android APK" \
-              --notes "Standalone ARM64 Android APK for Android 10+. Includes the Termux discussion model roster, local Mirage + Accessibility screen perception/control, pinned OpenWakeWord Hey Jarvis models, and native Phonon TTS."
+              --notes "Standalone ARM64 Android APK for Android 10+. Includes OCRia + Mirage local screen/RAG perception, persistent app data, consent-based in-app updates, a low-power Compose HUD, pinned OpenWakeWord Hey Jarvis models, and native Phonon TTS."
           fi
           gh release upload android-latest "$GITHUB_WORKSPACE/JARVIS.apk" --repo suyogpawate-lab/jarvis --clobber
           echo "Direct download: https://github.com/suyogpawate-lab/jarvis/releases/download/android-latest/JARVIS.apk"
