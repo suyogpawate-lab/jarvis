@@ -67,6 +67,18 @@ info "Installing system packages..."
 pkg update -y
 pkg install -y python git curl jq tmux termux-api nodejs mpv sox espeak-ng python-onnxruntime libjpeg-turbo rust binutils python-numpy libxml2 libxslt clang make cmake portaudio
 
+# ───────────────────────── OCRia Nano 1.5 (optional local CPU OCR) ─────────────────────────
+# LiteParse's WASM backend works with Termux Node.js and keeps its model worker
+# resident inside the Knowledge Hub process. Existing OCR fallbacks remain active.
+if command -v npm >/dev/null 2>&1; then
+    info "Installing LiteParse WASM / OCRia Nano 1.5..."
+    npm install --prefix "$ROOT/knowledge_hub" --no-save --no-package-lock @llamaindex/liteparse-wasm@2.23.3 \
+        && ok "OCRia Nano 1.5 runtime installed; models download on first scanned document." \
+        || warn "OCRia runtime install failed; Knowledge Hub will use its existing PDF/Tesseract fallbacks."
+else
+    warn "npm unavailable; OCRia Nano 1.5 was skipped."
+fi
+
 # ───────────────────────── python packages ─────────────────────────
 info "Installing Python packages..."
 # Network hiccups and one Android-incompatible wheel must not abort the

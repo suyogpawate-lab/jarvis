@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>JARVIS OCRia</title></head>
+<body>
+<script type="module">
+import init, { LiteParse, OcriaNano } from "./liteparse_wasm.js";
+
+let parser = null;
+try {
+  await init();
+  const models = await OcriaNano.fromUrl({ verify: true });
+  parser = LiteParse.withOcriaNano(
+    { ocrEnabled: true, outputFormat: "markdown", numWorkers: 1 },
+    models
+  );
+  window.jarvisParseBase64 = async (encoded) => {
+    try {
+      const binary = atob(encoded);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const result = await parser.parse(bytes);
+      window.JarvisOCR.onResult(result.text || "");
+    } catch (error) {
+      window.JarvisOCR.onFailure(String(error?.message || error));
+    }
+  };
+  window.JarvisOCR.onReady();
+} catch (error) {
+  window.JarvisOCR.onFailure(String(error?.message || error));
+}
+</script>
+</body>
+</html>

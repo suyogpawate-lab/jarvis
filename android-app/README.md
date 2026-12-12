@@ -41,3 +41,8 @@ A successful GitHub Actions build proves that the APK compiles and packages. It 
 - **Search cache:** public search result metadata is cached for six hours, up to 40 query entries.
 
 The six-window workspace remains a desktop/web feature; Android uses its native HUD and floating assistant. Private-person phone-number and username OSINT is intentionally not provided. These integrations are native Android components and do not add a Termux dependency.
+
+
+## OCRia Nano 1.5 in Local RAG
+
+PDF and image ingestion uses the LiteParse WebAssembly runtime with OCRia-nano-1.5. It runs locally on the device CPU, preserves native PDF text where available, and adds OCR plus learned layout/table extraction for scanned pages. The app bundles the small LiteParse WASM runtime; OCRia model files are downloaded and checksum-verified on the first OCR import rather than inflating the APK with model weights. Parsing is serialized to one worker to limit peak memory. Existing native PDF text extraction remains the fallback when the OCR runtime cannot initialize.

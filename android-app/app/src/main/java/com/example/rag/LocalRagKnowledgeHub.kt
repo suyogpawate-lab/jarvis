@@ -382,12 +382,22 @@ class LocalRagKnowledgeHub(private val context: Context) {
         return uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "document.txt" } ?: "document.txt"
     }
 
-    private fun extractTextFromBytes(bytes: ByteArray, ext: String, mimeType: String): String {
+    private suspend fun extractTextFromBytes(bytes: ByteArray, ext: String, mimeType: String): String {
         return when {
             ext == "docx" || mimeType.contains("wordprocessingml", ignoreCase = true) ->
                 extractDocxText(bytes)
-            ext == "pdf" || mimeType.equals("application/pdf", ignoreCase = true) ->
-                extractPdfText(bytes)
+            ext == "pdf" || mimeType.equals("application/pdf", ignoreCase = true) -> {
+                // LiteParse keeps native PDF text and invokes OCRia-nano-1.5 for
+                // scanned/sparse pages. Preserve the lightweight native parser as fallback.
+                val parsed = try {
+                    OcriaNanoParser.parse(context, bytes)
+                } catch (_: Exception) {
+                    ""
+                }
+                parsed.ifBlank { extractPdfText(bytes) }
+            }
+            ext in setOf("jpg", "jpeg", "png", "webp", "bmp", "gif") || mimeType.startsWith("image/") ->
+                OcriaNanoParser.parse(context, bytes)
             else ->
                 String(bytes, Charsets.UTF_8)
                     .replace("\u0000", " ")
