@@ -30,3 +30,14 @@ The CI workflow installs JDK 21, Node 24.20, Android SDK platform/build tools, N
 ## Validation boundary
 
 A successful GitHub Actions build proves that the APK compiles and packages. It does not prove that WhatsApp pairing, Android Telecom, microphone routing, accessibility gestures, or model inference work on a particular OEM device. Those require an on-device test. CI fails if either Mirage asset is missing or if the model checksum does not match.
+
+## Native intelligence and background integrations
+
+- **Gmail Digital Life checks:** connect Gmail first, then ask JARVIS to enable Gmail monitoring. WorkManager checks unread mail on a best-effort schedule with a 15-minute minimum interval. It is read-only, does not mark mail as read, and requires Android notifications to be enabled. Disable it by asking JARVIS to disable Gmail monitoring.
+- **Tor research transport:** install and start Orbot (or another local Tor SOCKS proxy), then ask JARVIS to use Tor for web research. The default endpoint is `127.0.0.1:9050`. Only JARVIS web search and page fetch use this proxy; other app traffic is unchanged. Tor is off by default.
+- **MCP:** ask JARVIS to register a remote MCP server using its public HTTPS endpoint, then list its tools. The Android client uses JSON Streamable-HTTP only; it does not launch stdio processes or shells. Local/private endpoints, redirects, nonstandard ports, and oversized responses are blocked. OAuth and SSE responses are not supported in this version.
+- **Identity/context graph:** ask JARVIS to save context for an account you identify as your own. Account labels and context are stored locally with Android Keystore AES-GCM encryption; connector tokens are not copied into the graph. No account discovery or person lookup is performed.
+- **Dynamic skills:** the workflow runner accepts bounded JSON steps for web search, Local RAG search, read-only social review, and device diagnostics. It does not execute Python, JavaScript, shell, arbitrary files, loops, or write actions.
+- **Search cache:** public search result metadata is cached for six hours, up to 40 query entries.
+
+The six-window workspace remains a desktop/web feature; Android uses its native HUD and floating assistant. Private-person phone-number and username OSINT is intentionally not provided. These integrations are native Android components and do not add a Termux dependency.
