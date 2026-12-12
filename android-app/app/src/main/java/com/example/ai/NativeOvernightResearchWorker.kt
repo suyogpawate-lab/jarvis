@@ -43,7 +43,7 @@ class NativeOvernightResearchWorker(
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
 
-    private val search = NativeWebSearchEngine()
+    private val search = NativeWebSearchEngine(applicationContext)
 
     override suspend fun doWork(): Result {
         val missionId = inputData.getString(KEY_MISSION_ID) ?: return Result.failure()
@@ -390,7 +390,7 @@ class NativeOvernightResearchWorker(
         fun start(context: Context, query: String, deliveryAt: String? = null): JSONObject {
             val clean = query.trim().replace(Regex("\\s+"), " ").take(400)
             require(clean.length >= 4) { "Research topic must contain at least four characters." }
-            NativeWebSearchEngine().validateQuery(clean)
+            NativeWebSearchEngine(applicationContext).validateQuery(clean)
             val deadline = parseDeliveryDeadline(deliveryAt)
             val now = System.currentTimeMillis()
             val collectionDeadline = if (deadline != null) {
