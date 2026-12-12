@@ -18,6 +18,7 @@ import com.example.model.JarvisAiProvider
 import com.example.model.JarvisPresenceState
 import com.example.model.JarvisSettings
 import com.example.rag.LocalRagKnowledgeHub
+import com.example.voice.MirageVisionEngine
 import com.example.voice.JarvisTtsController
 import com.example.voice.TtsModelManager
 import com.example.voice.VoiceSessionMode
@@ -67,7 +68,7 @@ class JarvisAssistantViewModel(application: Application) : AndroidViewModel(appl
     private val secretStore = ProviderSecretStore(application)
     private val providerClient = JarvisProviderClient()
     private val automationExecutor = AndroidAutomationExecutor(application)
-    private val ragHub = LocalRagKnowledgeHub(application)
+    private val ragHub = LocalRagKnowledgeHub(application, MirageVisionEngine.getInstance(application))
     private val connectorsEngine = AppConnectorsEngine(secretStore)
     private val ttsModelManager = TtsModelManager(application)
     private val whatsAppOutgoing = WhatsAppOutgoingDispatcher(application, secretStore)
