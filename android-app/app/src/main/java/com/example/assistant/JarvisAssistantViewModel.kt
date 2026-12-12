@@ -351,6 +351,17 @@ class JarvisAssistantViewModel(application: Application) : AndroidViewModel(appl
                     return@launch
                 }
 
+                AutomationOutcome.ContactsPermissionRequired -> {
+                    completeTurn(
+                        "I need Contacts permission to look up that saved contact. Open JARVIS and enable Contacts permission, then ask me to call them again.",
+                        "android:contacts",
+                        startMs,
+                        fromVoice,
+                        activeSettings
+                    )
+                    return@launch
+                }
+
                 AutomationOutcome.NotMatched -> Unit
             }
 
