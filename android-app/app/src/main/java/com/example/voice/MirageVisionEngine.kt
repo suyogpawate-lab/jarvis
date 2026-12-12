@@ -104,6 +104,7 @@ class MirageVisionEngine(context: Context) {
             }
                 }
             }
+                }
         } finally {
             scheduleIdleShutdown()
         }
