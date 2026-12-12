@@ -54,7 +54,16 @@ object NativeAppUpdater {
                     ?.firstOrNull { it.optString("name") == APK_NAME }
                     ?: return@onSuccess
                 val updatedAt = asset.optString("updated_at")
-                val savedAt = activity.getSharedPreferences(PREFS, 0).getString(KEY_ASSET_UPDATED, null)
+                val releaseNotes = release.optString("body")
+                val remoteVersion = Regex("""(?i)versionCode\\s*:\\s*(\\d+)""")
+                    .find(releaseNotes)?.groupValues?.getOrNull(1)?.toLongOrNull()
+                    ?: return@onSuccess
+                val prefs = activity.getSharedPreferences(PREFS, 0)
+                if (remoteVersion <= BuildConfig.VERSION_CODE.toLong()) {
+                    prefs.edit().putString(KEY_ASSET_UPDATED, updatedAt).apply()
+                    return@onSuccess
+                }
+                val savedAt = prefs.getString(KEY_ASSET_UPDATED, null)
                 if (updatedAt.isBlank() || updatedAt == savedAt) return@onSuccess
 
                 val downloadUrl = asset.optString("browser_download_url")
