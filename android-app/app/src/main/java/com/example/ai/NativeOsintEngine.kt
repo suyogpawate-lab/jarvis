@@ -50,7 +50,7 @@ class NativeOsintEngine {
         val nsLines = (0 until (nameservers?.length() ?: 0)).mapNotNull { index ->
             nameservers?.optJSONObject(index)?.optString("ldhName")?.takeIf { it.isNotBlank() }
         }.take(8)
-        buildString {
+        return buildString {
             appendLine("Defensive domain report: $domain")
             appendLine("DNS addresses: ${addresses.ifEmpty { listOf("No DNS answers returned") }.joinToString(", ")}")
             appendLine("RDAP name: ${rdap.optString("ldhName", domain)}")
@@ -70,7 +70,7 @@ class NativeOsintEngine {
             !address.isLinkLocalAddress && !address.isSiteLocalAddress && !address.isMulticastAddress
         ) { "Private, local, link-local, and multicast IP addresses are not queried." }
         val rdap = getJson("https://rdap.org/ip/${encode(rawIp)}")
-        buildString {
+        return buildString {
             appendLine("Defensive public-IP report: ${address.hostAddress}")
             appendLine("RDAP name: ${rdap.optString("name", "Not supplied")}")
             appendLine("Network handle: ${rdap.optString("handle", "Not supplied")}")
@@ -96,7 +96,7 @@ class NativeOsintEngine {
             }.firstOrNull().orEmpty()
             if (id.isBlank()) null else "- $id: ${description.take(260)}"
         }
-        buildString {
+        return buildString {
             appendLine("Public CVE search for: $software")
             appendLine("Matching records: ${root.optInt("totalResults", rows.size)}")
             if (rows.isEmpty()) appendLine("No matching CVE records were returned.")
