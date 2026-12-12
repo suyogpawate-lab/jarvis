@@ -9,6 +9,8 @@ import json
 import os
 import re
 import time
+import tempfile
+from pathlib import Path
 from typing import Any, Callable
 
 from .receiver import get_receiver
@@ -107,11 +109,32 @@ def _local_visual_context(frame: bytes | None) -> str:
         return "LOCAL MIRAGE PERCEPTION unavailable (" + type(exc).__name__ + ")."
 
 
+def _local_ocr_context(frame: bytes | None) -> str:
+    """Read visible screen text locally with the same OCRia worker used by RAG."""
+    if not frame:
+        return "LOCAL OCRIA SCREEN TEXT: no fresh live frame was available."
+    try:
+        from knowledge_hub.app import _ocria_extract
+
+        # LiteParse accepts paths; this temporary frame is deleted immediately.
+        # Screen captures are never added to the RAG database.
+        with tempfile.NamedTemporaryFile(prefix="jarvis-screen-", suffix=".jpg") as handle:
+            handle.write(frame)
+            handle.flush()
+            extracted = _ocria_extract(Path(handle.name)) or ""
+        if extracted.strip():
+            return "LOCAL OCRIA SCREEN TEXT (ephemeral):\n" + extracted[:7000]
+        return "LOCAL OCRIA SCREEN TEXT: no readable text was detected."
+    except Exception as exc:
+        return "LOCAL OCRIA SCREEN TEXT unavailable (" + type(exc).__name__ + ")."
+
+
 def _ask_screen(prompt: str, ask: Callable[..., str], frame: bytes | None) -> str:
+    ocr_context = _local_ocr_context(frame)
     visual_context = _local_visual_context(frame)
-    # Groq receives text only: Accessibility data + Mirage's local description.
+    # Groq receives text only: OCRia text + Mirage scene graph + Accessibility data.
     # The raw screen frame is never uploaded to a remote vision endpoint.
-    enriched = str(prompt) + "\n\n" + visual_context
+    enriched = str(prompt) + "\n\n" + ocr_context + "\n\n" + visual_context
     return str(ask(enriched) or "").strip()
 
 
