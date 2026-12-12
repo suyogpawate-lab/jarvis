@@ -31,6 +31,13 @@ import java.util.zip.ZipInputStream
  */
 class MirageVisionEngine(context: Context) {
     companion object {
+        @Volatile private var sharedInstance: MirageVisionEngine? = null
+
+        fun getInstance(context: Context): MirageVisionEngine =
+            sharedInstance ?: synchronized(this) {
+                sharedInstance ?: MirageVisionEngine(context.applicationContext).also { sharedInstance = it }
+            }
+
         private const val TAG = "JARVIS-MIRAGE"
         private const val MAX_SIDE = 1024
         private const val MAX_FRAME_BYTES = 4 * 1024 * 1024
