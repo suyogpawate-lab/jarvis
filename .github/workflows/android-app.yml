@@ -38,6 +38,15 @@ jobs:
           cache: npm
           cache-dependency-path: source/whatsapp/package-lock.json
 
+      - name: Bundle LiteParse WASM runtime for OCRia Nano 1.5
+        run: |
+          set -euo pipefail
+          npm install --prefix source/android-app/ocria-runtime --no-save --no-package-lock @llamaindex/liteparse-wasm@2.23.3
+          mkdir -p source/android-app/app/src/main/assets/ocria
+          cp -a source/android-app/ocria-runtime/node_modules/@llamaindex/liteparse-wasm/pkg/. source/android-app/app/src/main/assets/ocria/
+          test -s source/android-app/app/src/main/assets/ocria/liteparse_wasm.js
+          test -s source/android-app/app/src/main/assets/ocria/liteparse_wasm_bg.wasm
+
       - name: Set up Rust for the Android ARM64 Phonon worker
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -95,6 +104,9 @@ jobs:
           test -s source/android-app/app/src/main/assets/openwakeword/melspectrogram.onnx
           test -s source/android-app/app/src/main/assets/openwakeword/embedding_model.onnx
           test -s source/android-app/app/src/main/assets/openwakeword/hey_jarvis_v0.1.onnx
+          test -s source/android-app/app/src/main/assets/ocria/index.html
+          test -s source/android-app/app/src/main/assets/ocria/liteparse_wasm.js
+          test -s source/android-app/app/src/main/assets/ocria/liteparse_wasm_bg.wasm
           readelf -h source/android-app/app/src/main/assets/phonon/jarvis-phonon-worker | grep AArch64
           readelf -l source/android-app/app/src/main/assets/phonon/jarvis-phonon-worker | grep /system/bin/linker64
           echo "Mirage model SHA-256:"
