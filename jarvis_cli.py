@@ -122,8 +122,7 @@ def apply_auto_update_if_ready(approved=True):
 
 
 def restart_after_update():
-    script = Path(sys.argv[0]).resolve()
-    if not script.is_file(): script = Path(__file__).resolve()
+    script = Path(__file__).resolve().parent / "jarvis.py"
     os.execv(sys.executable, [sys.executable, str(script), *sys.argv[1:]])
 
 
