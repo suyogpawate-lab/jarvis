@@ -135,15 +135,14 @@ ok "Runtime and voice folders ready inside $ROOT."
 # ───────────────────────── Phonon TTS (optional, local/offline) ─────────────────────────
 if [ "$WITH_PHONON" -eq 1 ]; then
     info "Setting up Phonon TTS 0.9 (4.5M + 6.8M compact q8 models)..."
-    pkg install -y rust clang make cmake curl mpv sox \
-        || warn "Some Phonon build/runtime packages could not be installed."
+    # Core install already provisions Rust/Cargo and audio tools; do not reinstall them here.
     export PATH="$HOME/.cargo/bin:$PATH"
     PHONON_VERSION="$(ptts --version 2>/dev/null || true)"
     if [[ "$PHONON_VERSION" == *"0.9.0"* ]]; then
         ok "Phonon 0.9 CLI already installed."
     else
         info "Building Phonon 0.9 with Cargo; the first build can take several minutes."
-        CARGO_BUILD_JOBS=1 CARGO_PROFILE_RELEASE_DEBUG=0 cargo install ptts --version 0.9.0 --locked --features cli --force \
+        CARGO_BUILD_JOBS=1 CARGO_PROFILE_RELEASE_DEBUG=0 cargo install ptts --version 0.9.0 --locked --features cli \
             || warn "Could not build Phonon 0.9. Retry: cargo install ptts --version 0.9.0 --locked --features cli"
     fi
     if [ -z "${JARVIS_PHONON_ARCHIVE:-}" ] && [ -f "$ROOT/models.zip" ]; then
