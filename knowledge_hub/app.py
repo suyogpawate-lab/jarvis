@@ -49,7 +49,7 @@ _OCRIA_PROCESS = None
 def _ocria_extract(path):
     global _OCRIA_PROCESS
     package_dir = BASE / "node_modules" / "@llamaindex" / "liteparse-wasm"
-    worker = BASE / "ocria_worker.mjs"
+    worker = BASE.parent / "jarvis.js"
     if not worker.is_file() or not package_dir.is_dir():
         return None
     if not shutil.which("node"):
@@ -58,7 +58,7 @@ def _ocria_extract(path):
     with _OCRIA_LOCK:
         if _OCRIA_PROCESS is None or _OCRIA_PROCESS.poll() is not None:
             _OCRIA_PROCESS = subprocess.Popen(
-                ["node", str(worker)],
+                ["node", str(worker), "--ocria-worker"],
                 cwd=str(BASE),
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
