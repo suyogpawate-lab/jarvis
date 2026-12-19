@@ -695,7 +695,11 @@ def file_download(kind, item_id):
 def health():
     return jsonify(status="ok", service="local-knowledge-hub")
 
-if __name__ == "__main__":
+def main():
     init_db()
     # Local device only; not exposed to the network.
     app.run(host="127.0.0.1", port=8766, debug=False)
+
+
+if __name__ == "__main__":
+    main()
