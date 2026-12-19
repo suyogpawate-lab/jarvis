@@ -190,8 +190,14 @@ sys.modules["jarvis_env"] = sys.modules[__name__]
             lines = [
                 line.replace(
                     "ROOT = Path(__file__).resolve().parents[1]",
-                    "ROOT = Path(__file__).resolve().parent",
+                    "_PHONON_ROOT = Path(__file__).resolve().parent",
                 )
+                for line in lines
+            ]
+            lines = [
+                line.replace("WORKER_DIR = ROOT /", "WORKER_DIR = _PHONON_ROOT /")
+                    .replace("SERVER_SCRIPT = ROOT /", "SERVER_SCRIPT = _PHONON_ROOT /")
+                    .replace("cwd=str(ROOT)", "cwd=str(_PHONON_ROOT)")
                 for line in lines
             ]
             body.append("\n".join(lines))
