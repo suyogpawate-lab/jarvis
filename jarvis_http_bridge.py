@@ -365,21 +365,15 @@ class JarvisHandler(BaseHTTPRequestHandler):
         )
 
 
-if __name__ == "__main__":
-
-    server = ThreadingHTTPServer(
-        (HOST, PORT),
-        JarvisHandler
-    )
-
+def main():
+    server = ThreadingHTTPServer((HOST, PORT), JarvisHandler)
     try:
         server.serve_forever()
-
     except KeyboardInterrupt:
-        print(
-            "\n[JARVIS HTTP] Stopping...",
-            flush=True
-        )
-
+        print("\n[JARVIS HTTP] Stopping...", flush=True)
     finally:
         server.server_close()
+
+
+if __name__ == "__main__":
+    main()
