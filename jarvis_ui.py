@@ -1586,7 +1586,8 @@ def main():
         print("JARVIS OFFLINE")
     if AUTO_UPDATE_RESTART:
         print("[JARVIS UPDATE] Reloading updated code now...", flush=True)
-        os.execv(sys.executable, [sys.executable, os.path.abspath(__file__), *sys.argv[1:]])
+        runtime = os.path.join(HOME, "jarvis.py")
+        os.execv(sys.executable, [sys.executable, runtime, "--embedded-module", "jarvis_ui", *sys.argv[1:]])
 
 
 if __name__ == "__main__":
