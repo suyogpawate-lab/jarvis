@@ -84,6 +84,8 @@ def _store_webhook(provider, payload):
 
 
 def main():
+    signal.signal(signal.SIGTERM, lambda *_: STOP.set())
+    signal.signal(signal.SIGINT, lambda *_: STOP.set())
     queue = BackgroundTaskQueue()
     for provider in ("google", "github", "reddit", "youtube", "meta", "linkedin"):
         queue.register(provider, "sync", lambda _payload, p=provider: _sync(p))
@@ -109,6 +111,4 @@ def main():
 
 
 if __name__ == "__main__":
-    signal.signal(signal.SIGTERM, lambda *_: STOP.set())
-    signal.signal(signal.SIGINT, lambda *_: STOP.set())
     main()
