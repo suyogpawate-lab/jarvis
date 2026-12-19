@@ -113,11 +113,18 @@ def main():
     if not configured_config.is_file():
         raise SystemExit(f"[PIPER] Matching model config does not exist: {configured_config}")
 
-    target_model = TARGET_MODEL_DIR / configured_model.name
+    # Keep catalogue-managed voices in their language/name folders. They are
+    # already inside the repository and should not be duplicated or flattened.
     try:
-        same_model = target_model.resolve() == configured_model.resolve()
-    except OSError:
-        same_model = False
+        configured_model.resolve().relative_to(TARGET_MODEL_DIR.resolve())
+        target_model = configured_model
+        same_model = True
+    except (OSError, ValueError):
+        target_model = TARGET_MODEL_DIR / configured_model.name
+        try:
+            same_model = target_model.resolve() == configured_model.resolve()
+        except OSError:
+            same_model = False
     if not same_model and target_model.exists():
         import hashlib
         digest = hashlib.sha256(configured_model.read_bytes()).hexdigest()[:8]
