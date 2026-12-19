@@ -210,7 +210,7 @@ def warmup() -> bool:
         log = log_path.open("a", encoding="utf-8")
         try:
             _server_process = subprocess.Popen(
-                [os.sys.executable, "-m", "voice.piper_server"],
+                [os.sys.executable, str(root / "jarvis.py"), "--embedded-module", "voice.piper_server"],
                 cwd=str(root),
                 stdin=subprocess.DEVNULL,
                 stdout=log,
