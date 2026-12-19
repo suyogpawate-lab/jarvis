@@ -1244,7 +1244,7 @@ def step_voice(env):
             if Path(ptts).is_file():
                 catalog = subprocess.run([ptts, "--list-voices"], capture_output=True, text=True, check=False)
                 if catalog.returncode == 0 and (catalog.stdout or catalog.stderr).strip():
-                    print("\\n  Phonon voice catalogue (choose an English voice):")
+                    print("\n  Phonon voice catalogue (choose an English voice):")
                     print(catalog.stdout or catalog.stderr)
         else:
             voices = ["edwin", "toby", "aldric", "trevor", "hugh", "spencer", "bramwell", "default"]
@@ -1439,7 +1439,7 @@ def step_voice(env):
                 env.set("JARVIS_PHONON_ARCHIVE", archive)
                 env.save()
         # The supplied archive contains both compact models; import both in one pass.
-        asset_model = "all" if archive and not configured_dir else model
+        asset_model = model
         command = [sys.executable, str(ROOT / "scripts" / "prepare_phonon_assets.py"), "--model", asset_model]
         if archive:
             command.extend(["--archive", archive])
