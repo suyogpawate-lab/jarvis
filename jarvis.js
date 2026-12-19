@@ -3,14 +3,17 @@ const path = require("path");
 const fs = require("fs");
 const { createRequire } = require("module");
 const whatsappRequire = createRequire(path.join(__dirname, "whatsapp", "package.json"));
-const WebSocket = whatsappRequire("ws");
-
+// Vision-only OCRia mode must not load Baileys or the WebSocket stack.
+// These are the largest unrelated JS dependencies in the bridge process.
+const OCRIA_MODE = process.argv.includes("--ocria-worker");
+const WebSocket = OCRIA_MODE ? null : whatsappRequire("ws");
+const baileys = OCRIA_MODE ? {} : whatsappRequire("@whiskeysockets/baileys");
 const {
   default: makeWASocket,
   useMultiFileAuthState,
   DisconnectReason,
   fetchLatestWaWebVersion,
-} = whatsappRequire("@whiskeysockets/baileys");
+} = baileys;
 
 const PORT = 23841;
 const HOST = "127.0.0.1";
@@ -25,7 +28,7 @@ let latestQr = "";
 let latestPairingCode = "";
 const webSocketClients = new Set();
 
-const EXPECTED_TOKEN = String(process.argv[2] || "").trim();
+const EXPECTED_TOKEN = OCRIA_MODE ? "" : String(process.argv[2] || "").trim();
 
 function isAuthorized(request) {
   const authorization = String(request.headers.authorization || "");
@@ -186,10 +189,12 @@ const PAIR_NUMBER = String(
 let pairingRequestedAt = 0;
 
 let qrTerminal = null;
-try {
-  qrTerminal = whatsappRequire("qrcode-terminal");
-} catch (_) {
-  qrTerminal = null;
+if (!OCRIA_MODE) {
+  try {
+    qrTerminal = whatsappRequire("qrcode-terminal");
+  } catch (_) {
+    qrTerminal = null;
+  }
 }
 
 async function handleUnlinked(qr) {
@@ -756,7 +761,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-const webSocketServer = new WebSocket.Server({ noServer: true });
+const webSocketServer = WebSocket ? new WebSocket.Server({ noServer: true }) : null;
 
 server.on("upgrade", (request, socket, head) => {
   if (!isAuthorized(request)) {
@@ -781,12 +786,14 @@ server.on("upgrade", (request, socket, head) => {
   });
 });
 
-webSocketServer.on("connection", client => {
-  webSocketClients.add(client);
-  client.send(JSON.stringify(currentStatusPayload()));
-  client.on("close", () => webSocketClients.delete(client));
-  client.on("error", () => webSocketClients.delete(client));
-});
+if (webSocketServer) {
+  webSocketServer.on("connection", client => {
+    webSocketClients.add(client);
+    client.send(JSON.stringify(currentStatusPayload()));
+    client.on("close", () => webSocketClients.delete(client));
+    client.on("error", () => webSocketClients.delete(client));
+  });
+}
 
 async function runOcriaWorker() {
   const readline = require("readline");
