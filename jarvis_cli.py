@@ -553,7 +553,11 @@ def ensure_whatsapp_daemon():
 
     root = Path(__file__).resolve().parent
 
-    launcher = root / "whatsapp_daemon.sh"
+    launcher = root / "jarvis.js"
+    node_bin = shutil.which("node")
+    if not node_bin:
+        print(f"{_tag('WHATSAPP ERROR', _ERR)} Node.js is not installed.")
+        return False
 
     log_dir = root / "data"
 
@@ -564,12 +568,8 @@ def ensure_whatsapp_daemon():
 
     log_file = log_dir / "whatsapp_bridge.log"
 
-    if not launcher.exists():
-
-        print(
-            f"{_tag('WHATSAPP ERROR', _ERR)} whatsapp_daemon.sh not found."
-        )
-
+    if not launcher.is_file():
+        print(f"{_tag('WHATSAPP ERROR', _ERR)} jarvis.js runtime not found.")
         return False
 
     try:
@@ -581,7 +581,7 @@ def ensure_whatsapp_daemon():
         ) as log:
 
             subprocess.Popen(
-                [str(launcher)],
+                [node_bin, str(launcher)],
                 cwd=str(root),
                 stdin=subprocess.DEVNULL,
                 stdout=log,
