@@ -2,7 +2,7 @@ name: JARVIS regression checks
 
 concurrency:
   group: jarvis-ci-${{ github.event.pull_request.number || github.ref_name }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 on:
   push:
