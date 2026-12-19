@@ -107,7 +107,7 @@ jarvis-setup --status
 | `gmail` | Gmail account(s) and a Google [App Password](https://myaccount.google.com/apppasswords), not your normal account password. Enable 2-Step Verification and ensure IMAP access is available. |
 | `whatsapp` | Link WhatsApp with a pairing code or QR code. Pairing code is convenient when WhatsApp is on the same phone. |
 | `contacts` | Optionally sync Android contacts and maintain a priority-people list. Android may ask for permission. |
-| `voice` | Select Edge TTS, local Sherpa (Alan/Bryce), Piper, Phonon, Kokoro, or KittenTTS Pico (30 voices across 8 languages). You can change this later with `jarvis-setup voice` or `./voice-config`. |
+| `voice` | Select Edge TTS, Piper, Phonon, Kokoro, or KittenTTS Pico (30 voices across 8 languages). Piper combines the former Local English and Piper entries into one multilingual voice manager. You can change this later with `jarvis-setup voice` or `./voice-config`. |
 
 Press Enter to keep existing values or skip optional questions. Completed sections are saved as you go.
 
@@ -377,14 +377,14 @@ This installs OpenWakeWord dependencies and downloads the ARM64 Needle runner an
 
 ### Speech output providers and low-latency chunking
 
-JARVIS keeps Edge TTS as the default and supports local Piper, Sherpa (Alan/Bryce), and Phonon. Choose during setup or change later:
+JARVIS keeps Edge TTS as the default and supports local Piper, Phonon, Kokoro and KittenTTS. Choose during setup or change later:
 
 ```bash
 ./voice-config
 jarvis-setup voice
 ```
 
-Choose **Edge** for the network-based en-GB-RyanNeural voice. **Piper** uses the configured local Piper model/runtime. **Alan/Bryce** use the persistent local Sherpa voice server. **Phonon** uses Gradium's local Rust `ptts 0.9` runtime. Choose Phonon 4.5M (11.5 MB q8, nine built-in voices), Phonon 6.8M (14.6 MB q8, default or custom JARVIS voice), or retain the legacy 31M checkpoint. The 4.5M model is the smallest option for constrained devices; both compact models speak English at 24 kHz. **Kokoro-82M** loads the model pack matching the selected one of 157 stock voices and preloads a matching LPC-whisper style. Normal-size replies are sent as one utterance: one phonemizer pass and one ONNX inference, with a context-limit split only when the 510-token window is exceeded. An optional `kokoro-v1.0.int8.onnx` / `kokoro-v1.1-zh.int8.onnx` placed in `models/kokoro82m/` is preferred over FP16; XNNPACK is attempted for INT8, with CPU fallback. No INT8 model is bundled or fabricated. Voice setup pre-renders ten wake-word greetings plus a final idle-timeout sign-off with the selected speech provider and voice. After 20 seconds of inactivity, JARVIS plays the sign-off once at 22% playback volume and immediately exits continuous-conversation mode; there is no second listening window. The quiet playback mode works with every selected TTS provider while retaining its voice. It is a low-volume whisper-style effect, not a separately trained breathy-whisper model.
+Choose **Edge** for the network-based en-GB-RyanNeural voice. **Piper** is the unified local multilingual voice manager: it searches the full official Piper catalogue, downloads only the selected ONNX model and matching JSON config, and can optionally import a community voice from its model/config HTTPS URLs. Official entries include language, region, quality, speaker count and the model card; review each model's license before using it. To install additional voices or switch between installed voices, rerun `jarvis-setup voice`. **Phonon** uses Gradium's local Rust `ptts 0.9` runtime. Choose Phonon 4.5M (11.5 MB q8, nine built-in voices), Phonon 6.8M (14.6 MB q8, default or custom JARVIS voice), or retain the legacy 31M checkpoint. The 4.5M model is the smallest option for constrained devices; both compact models speak English at 24 kHz. **Kokoro-82M** loads the model pack matching the selected one of 157 stock voices and preloads a matching LPC-whisper style. Normal-size replies are sent as one utterance: one phonemizer pass and one ONNX inference, with a context-limit split only when the 510-token window is exceeded. An optional `kokoro-v1.0.int8.onnx` / `kokoro-v1.1-zh.int8.onnx` placed in `models/kokoro82m/` is preferred over FP16; XNNPACK is attempted for INT8, with CPU fallback. No INT8 model is bundled or fabricated. Voice setup pre-renders ten wake-word greetings plus a final idle-timeout sign-off with the selected speech provider and voice. After 20 seconds of inactivity, JARVIS plays the sign-off once at 22% playback volume and immediately exits continuous-conversation mode; there is no second listening window. The quiet playback mode works with every selected TTS provider while retaining its voice. It is a low-volume whisper-style effect, not a separately trained breathy-whisper model.
 
 Install Phonon explicitly (the model download and Rust compilation are optional and are not forced on core-only installs):
 
