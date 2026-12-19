@@ -12,7 +12,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 VOICE_ROOT = Path.home() / "jarvis_voice"
-SERVER = ROOT / "voice" / "jarvis_voice" / "server.py"
+SERVER = ROOT / "jarvis.py"
+LEGACY_SERVER = ROOT / "voice" / "jarvis_voice" / "server.py"
 SAY = ROOT / "voice" / "jarvis_voice" / "say"
 PREFIX = Path(os.environ.get("PREFIX", "/data/data/com.termux/files/usr"))
 SOCKET_FILE = PREFIX / "tmp" / "jarvis_tts_v2.sock"
@@ -81,7 +82,7 @@ def server_running() -> bool:
 
 def _stop_legacy_server() -> None:
     """Stop only an older JARVIS ZIP voice server before starting protocol v2."""
-    target = os.fsencode(str(SERVER))
+    target = os.fsencode(str(LEGACY_SERVER))
     proc_root = Path("/proc")
     for entry in proc_root.iterdir():
         if not entry.name.isdigit():
@@ -132,7 +133,7 @@ def _ensure_server_locked(timeout: float = 30.0) -> bool:
     log_path = cache / "zip_voice_server.log"
     log = log_path.open("a", encoding="utf-8")
     _server_process = subprocess.Popen(
-        [sys.executable, str(SERVER)],
+        [sys.executable, str(SERVER), "--embedded-module", "voice.jarvis_voice.server"],
         cwd=str(ROOT),
         stdin=subprocess.DEVNULL,
         stdout=log,
