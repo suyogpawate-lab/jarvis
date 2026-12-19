@@ -168,8 +168,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, json.dumps({"ok": False, "error": str(exc)}))
 
 
-if __name__ == "__main__":
+def main():
     threading.Thread(target=watch_ui_events, daemon=True).start()
     print(f"[JARVIS WORKSPACE] http://{HOST}:{PORT}", flush=True)
     print(f"[JARVIS WORKSPACE] Token: {TOKEN}", flush=True)
     ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
+
+
+if __name__ == "__main__":
+    main()
