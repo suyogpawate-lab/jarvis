@@ -841,10 +841,10 @@ function shutdown(signal) {
 }
 process.once("SIGINT", () => shutdown("SIGINT"));
 process.once("SIGTERM", () => shutdown("SIGTERM"));
-}
 
 connectWhatsApp().catch(error => {
   connectionState = "error";
   lastError = error.message || String(error);
   console.error("[WHATSAPP] Startup error:", error);
 });
+}
