@@ -814,8 +814,8 @@ def step_whatsapp(env):
 
     if run_bridge_until_linked(["node", "bridge.js"], child_env):
         ok("WhatsApp linked. The session is stored in whatsapp/auth/ (never committed).")
-        info("Start the bridge any time with:  bash whatsapp_daemon.sh")
-        info("Keep it running in the background:  tmux new -d -s wa 'bash whatsapp_daemon.sh'")
+        info("Start the bridge any time with:  node jarvis.js")
+        info("Keep it running in the background:  tmux new -d -s wa 'node jarvis.js'")
     else:
         fail("Linking did not complete. Re-run:  jarvis-setup whatsapp")
 
