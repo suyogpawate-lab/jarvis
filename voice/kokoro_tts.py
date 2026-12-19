@@ -37,7 +37,7 @@ def _model_path(family: str) -> Path:
 
 MODEL_V1 = _model_path("v1.0")
 MODEL_V11 = _model_path("v1.1-zh")
-WORKER = ROOT / "scripts" / "kokoro_worker.py"
+WORKER = ROOT / "jarvis.py"
 _LOCK = threading.RLock()
 _PROCESS = None
 _READY = None
@@ -90,7 +90,7 @@ def _start_worker() -> dict:
     env.setdefault("JARVIS_KOKORO_RTF_TARGET", "0.2")
     _PROCESS = subprocess.Popen(
         [
-            sys.executable, str(WORKER),
+            sys.executable, str(WORKER), "--embedded-module", "scripts.kokoro_worker",
             str(MODEL_V1), str(VOICES_V1), str(MODEL_V11), str(VOICES_V11), selected,
         ],
         cwd=str(ROOT), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
