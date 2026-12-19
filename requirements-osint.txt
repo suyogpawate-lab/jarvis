@@ -1,5 +1,0 @@
-# Optional dependencies used by the SIGIT / OSINT tools only.
-# The core JARVIS runtime does not import these directly.
-email-validator
-googlesearch-python
-lxml

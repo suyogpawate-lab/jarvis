@@ -1,6 +1,0 @@
-#!/data/data/com.termux/files/usr/bin/bash
-# Interactive JARVIS speech provider selector. Safe to run at any time.
-set -eu
-ROOT="$(cd "$(dirname "$0")" && pwd)"
-cd "$ROOT"
-exec "$ROOT/setup" voice "$@"
