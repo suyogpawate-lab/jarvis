@@ -1246,7 +1246,10 @@ def step_voice(env):
             voices = ["edwin", "toby", "aldric", "trevor", "hugh", "spencer", "bramwell", "default"]
             default_voice = "edwin"
         voice = (env.get("JARVIS_PHONON_VOICE", "") or "").strip() or default_voice
-        if model == "6.8m" and default_voice == "jarvis" and voice.lower() == "default":
+        if model == "6.8m" and default_voice == "jarvis" and voice.lower() in {
+            "default", "tilly", "reuben", "sterling", "russell", "toby",
+            "harper", "marlowe", "brooklyn", "freya",
+        }:
             voice = "jarvis"
         print("  Checkpoint voices: " + ", ".join(voices))
         if model == "6.8m":
