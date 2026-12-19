@@ -1418,7 +1418,9 @@ def step_voice(env):
             if archive:
                 env.set("JARVIS_PHONON_ARCHIVE", archive)
                 env.save()
-        command = [sys.executable, str(ROOT / "scripts" / "prepare_phonon_assets.py"), "--model", model]
+        # The supplied archive contains both compact models; import both in one pass.
+        asset_model = "all" if archive else model
+        command = [sys.executable, str(ROOT / "scripts" / "prepare_phonon_assets.py"), "--model", asset_model]
         if archive:
             command.extend(["--archive", archive])
         result = subprocess.run(command, cwd=ROOT, check=False)
