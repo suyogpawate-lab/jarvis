@@ -184,7 +184,7 @@ def _ensure_server() -> None:
             return
         root = Path(__file__).resolve().parents[1]
         _server_process = subprocess.Popen(
-            [sys.executable, "-m", "voice.sherpa_server"],
+            [sys.executable, str(root / "jarvis.py"), "--embedded-module", "voice.sherpa_server"],
             cwd=str(root),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
