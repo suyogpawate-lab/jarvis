@@ -1768,7 +1768,7 @@ def main():
     heading("Done")
     show_status()
     print()
-    info("Start JARVIS:   python jarvis_ui.py")
+    info("Start JARVIS:   python jarvis.py --embedded-module jarvis_ui")
     info("Change anything later with:   jarvis-setup <keys|gmail|whatsapp|contacts|apps|voice|wake|message_style|whatsapp_groups>")
     return 0
 

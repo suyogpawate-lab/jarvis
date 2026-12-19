@@ -236,9 +236,9 @@ awk -v start="$ALIAS_START" -v end="$ALIAS_END" '
 cat >> "$ALIAS_TMP" <<EOF
 
 $ALIAS_START
-alias jarvis='python "$ROOT/jarvis_ui.py"'
+alias jarvis='python "$ROOT/jarvis.py" --embedded-module jarvis_ui'
 alias jarvis-cli='python "$ROOT/jarvis.py"'
-alias jarvis-float='python "$ROOT/jarvis_float.py"'
+alias jarvis-float='JARVIS_FLOAT_MODE=1 python "$ROOT/jarvis.py"'
 alias wa='nohup bash "$ROOT/whatsapp_daemon.sh" > /dev/null 2>&1 &'
 alias omni='bash "$ROOT/omniroute_daemon.sh"'
 alias rag='nohup python "$ROOT/knowledge_hub/app.py" > /dev/null 2>&1 &'
@@ -337,4 +337,4 @@ else
 fi
 
 echo
-ok "Done. Start JARVIS with:  python jarvis_ui.py"
+ok "Done. Start JARVIS with:  python jarvis.py --embedded-module jarvis_ui"
