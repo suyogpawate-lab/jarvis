@@ -134,7 +134,7 @@ ok "Runtime and voice folders ready inside $ROOT."
 
 # ───────────────────────── Phonon TTS (optional, local/offline) ─────────────────────────
 if [ "$WITH_PHONON" -eq 1 ]; then
-    info "Setting up Phonon TTS 0.9 (4.5M + 6.8M compact q8 models)..."
+    info "Setting up Phonon TTS 0.9 runtime..."
     # Core install already provisions Rust/Cargo and audio tools; do not reinstall them here.
     export PATH="$HOME/.cargo/bin:$PATH"
     PHONON_VERSION="$(ptts --version 2>/dev/null || true)"
