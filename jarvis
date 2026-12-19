@@ -1,0 +1,30 @@
+#!/data/data/com.termux/files/usr/bin/python3
+"""Master Launcher for JARVIS (Hybrid Consolidated Runtime)."""
+from __future__ import annotations
+import sys
+import os
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "dist"))
+
+def main():
+    print("[JARVIS] Initializing hybrid consolidated runtime...")
+    from dist.jarvis_runtime import ensure_server, warmup
+    try:
+        ensure_server()
+        print("[JARVIS] Phonon TTS backend verified.")
+    except Exception as e:
+        print(f"[JARVIS Warning] Phonon backend warning: {e}")
+
+    if len(sys.argv) > 1 and sys.argv[1] == "test":
+        print("[JARVIS] Running validation tests...")
+        import subprocess
+        res = subprocess.run([sys.executable, "-m", "pytest", "tests/test_full_duplex.py"])
+        sys.exit(res.returncode)
+    else:
+        print("[JARVIS] Runtime ready. Use './jarvis test' to run regression tests or invoke python3 dist/jarvis_runtime.py.")
+
+if __name__ == "__main__":
+    main()
