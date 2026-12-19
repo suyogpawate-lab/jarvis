@@ -7,13 +7,15 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   python-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -23,6 +25,20 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Install test dependencies
         run: python -m pip install numpy pytest
+      - name: Generate self-contained Python runtime
+        run: python build_monolith.py
+      - name: Commit generated runtime to the PR branch
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          TARGET_BRANCH: ${{ github.head_ref }}
+        run: |
+          if ! git diff --quiet -- jarvis.py; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add jarvis.py
+            git commit -m "build: regenerate self-contained Python runtime"
+            git push origin "HEAD:${TARGET_BRANCH}"
+          fi
       - name: Run syntax and regression tests
         run: |
           bash -n scripts/install_kitten_tts.sh
