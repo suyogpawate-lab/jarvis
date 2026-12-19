@@ -96,7 +96,10 @@ class TTSManager:
             threading.Thread(target=self._warm_kokoro, daemon=True, name="KokoroWarmup").start()
         elif _provider() == "kitten":
             threading.Thread(target=self._warm_kitten, daemon=True, name="KittenWarmup").start()
-        threading.Thread(target=self._warm_call_kitten, daemon=True, name="CallKittenWarmup").start()
+        # Call-only Kitten is initialized on demand unless explicitly preloaded.
+        # Avoid allocating a second ONNX stack for Phonon users on low-RAM devices.
+        if os.environ.get("JARVIS_PRELOAD_CALL_TTS", "").strip().lower() in {"1", "true", "yes", "on"}:
+            threading.Thread(target=self._warm_call_kitten, daemon=True, name="CallKittenWarmup").start()
 
     def _warm_piper(self):
         try:
