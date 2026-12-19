@@ -1173,6 +1173,34 @@ def step_voice(env):
         env.set("JARVIS_TTS_PROVIDER", "piper")
     elif choice in ("3", "phonon"):
         env.set("JARVIS_TTS_PROVIDER", "phonon")
+        # The persistent worker uses the ptts crate; the CLI lists the complete voice catalogue.
+        cargo = shutil.which("cargo") or str(Path.home() / ".cargo" / "bin" / "cargo")
+        if not Path(cargo).is_file():
+            if not shutil.which("pkg"):
+                warn("Termux pkg was not found. Run this section inside Termux.")
+                return
+            info("Rust/Cargo is missing; installing only the Termux Rust package required by Phonon.")
+            result = subprocess.run(["pkg", "install", "-y", "rust"], check=False)
+            if result.returncode != 0:
+                warn("Could not install Rust. No other build packages are installed automatically.")
+                return
+        os.environ["PATH"] = str(Path.home() / ".cargo" / "bin") + os.pathsep + os.environ.get("PATH", "")
+        ptts = shutil.which("ptts") or str(Path.home() / ".cargo" / "bin" / "ptts")
+        installed_version = subprocess.run(
+            [ptts, "--version"], capture_output=True, text=True, check=False
+        ) if Path(ptts).is_file() else None
+        if installed_version is not None and "0.9.0" in (installed_version.stdout + installed_version.stderr):
+            info("Phonon ptts 0.9.0 is already installed; reusing it.")
+        else:
+            info("Installing only the Phonon ptts 0.9.0 Rust CLI.")
+            result = subprocess.run(
+                ["cargo", "install", "ptts", "--version", "0.9.0", "--locked", "--features", "cli"],
+                check=False,
+            )
+            if result.returncode != 0:
+                warn("Could not install Phonon 0.9. Retry: cargo install ptts --version 0.9.0 --locked --features cli")
+                return
+        ptts = shutil.which("ptts") or str(Path.home() / ".cargo" / "bin" / "ptts")
         model = (env.get("JARVIS_PHONON_MODEL", "4.5m") or "4.5m").strip().lower()
         if model not in {"4.5m", "6.8m", "31m"}:
             model = "4.5m"
@@ -1396,32 +1424,7 @@ def step_voice(env):
         if not yes_no("Install the Phonon 0.9 runtime and selected model now?", default=True):
             info(f"To finish later: python scripts/prepare_phonon_assets.py --model {model}")
             return
-        if not shutil.which("pkg"):
-            warn("Termux pkg was not found. Run this section inside Termux.")
-            return
-        cargo = shutil.which("cargo") or str(Path.home() / ".cargo" / "bin" / "cargo")
-        if not Path(cargo).is_file():
-            info("Rust/Cargo is missing; installing only the Termux Rust package required by Phonon.")
-            result = subprocess.run(["pkg", "install", "-y", "rust"], check=False)
-            if result.returncode != 0:
-                warn("Could not install Rust. No other build packages are installed automatically.")
-                return
-        os.environ["PATH"] = str(Path.home() / ".cargo" / "bin") + os.pathsep + os.environ.get("PATH", "")
-        ptts = shutil.which("ptts") or str(Path.home() / ".cargo" / "bin" / "ptts")
-        installed_version = subprocess.run(
-            [ptts, "--version"], capture_output=True, text=True, check=False
-        ) if Path(ptts).is_file() else None
-        if installed_version is not None and "0.9.0" in (installed_version.stdout + installed_version.stderr):
-            info("Phonon ptts 0.9.0 is already installed; reusing it.")
-        else:
-            info("Installing only the Phonon ptts 0.9.0 Rust CLI; skipping this when already current.")
-            result = subprocess.run(
-                ["cargo", "install", "ptts", "--version", "0.9.0", "--locked", "--features", "cli"],
-                check=False,
-            )
-            if result.returncode != 0:
-                warn("Could not install Phonon 0.9. Retry: cargo install ptts --version 0.9.0 --locked --features cli")
-                return
+        # ptts 0.9.0 was checked/installed above; no extra clang/make/cmake/curl packages.
         archive = (env.get("JARVIS_PHONON_ARCHIVE") or "").strip()
         if not archive:
             archive = ask("Path to your supplied models.zip (Enter downloads from Hugging Face)", default="").strip()
