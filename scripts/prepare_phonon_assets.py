@@ -83,7 +83,8 @@ def import_archive(archive: Path, model: str, destination: Path) -> None:
 
 def prepare_small(model: str, archive: Path | None) -> None:
     spec = SPECS[model]
-    destination = MODEL_ROOT / spec["folder"]
+    configured_dir = os.environ.get("JARVIS_PHONON_DIR", "").strip()
+    destination = Path(configured_dir).expanduser() if configured_dir else MODEL_ROOT / spec["folder"]
     if archive:
         import_archive(archive, model, destination)
     else:
