@@ -36385,6 +36385,11 @@ def speak(text: str, wait: bool = True) -> bool:
     finally:
         wav_path.unlink(missing_ok=True)
 
+
+# Preserve Phonon entry points before later flattened modules reuse these names.
+phonon_ensure_server = ensure_server
+phonon_warmup = warmup
+
 # ==================== SOURCE: voice/piper_tts.py ====================
 
 """Piper TTS backend with a persistent, prewarmed localhost synthesis service."""
@@ -38082,12 +38087,12 @@ def list_surfaces():
     except Exception as exc:
         return {"ok": False, "error": "Workspace is not available (" + type(exc).__name__ + ")."}
 
-# --- EXPLICIT ENSURE SERVER & WARMUP ---
-def ensure_server():
-    pass
+# --- Public Phonon bootstrap API used by jarvis.sh and the main controller ---
+def ensure_server(timeout: float = 5.0):
+    return phonon_ensure_server(timeout)
 
 def warmup():
-    pass
+    return phonon_warmup()
 
 if __name__ == '__main__':
     print('JARVIS Python Monolith Runtime')
