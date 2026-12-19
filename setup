@@ -1400,14 +1400,17 @@ def step_voice(env):
             return
         os.environ["PATH"] = str(Path.home() / ".cargo" / "bin") + os.pathsep + os.environ.get("PATH", "")
         ptts = shutil.which("ptts") or str(Path.home() / ".cargo" / "bin" / "ptts")
-        if not Path(ptts).is_file():
+        installed_version = subprocess.run(
+            [ptts, "--version"], capture_output=True, text=True, check=False
+        ) if Path(ptts).is_file() else None
+        if installed_version is None or "0.9.0" not in (installed_version.stdout + installed_version.stderr):
             info("Building the Phonon 0.9 CLI; the first build can take several minutes.")
             result = subprocess.run(
-                ["cargo", "install", "ptts", "--version", "0.9.0", "--locked", "--features", "cli"],
+                ["cargo", "install", "ptts", "--version", "0.9.0", "--locked", "--features", "cli", "--force"],
                 check=False,
             )
             if result.returncode != 0:
-                warn("Could not build Phonon 0.9. Retry: cargo install ptts --version 0.9.0 --locked --features cli")
+                warn("Could not build Phonon 0.9. Retry: cargo install ptts --version 0.9.0 --locked --features cli --force")
                 return
         archive = (env.get("JARVIS_PHONON_ARCHIVE") or "").strip()
         if not archive:
