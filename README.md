@@ -153,7 +153,7 @@ show battery status
 show RAM and storage
 list installed apps
 list running processes
-check if whatsapp_daemon.sh is running
+check if jarvis.js is running
 ```
 
 JARVIS can perform local Android actions, inspect system resources, launch supported apps/settings, inspect processes and run shell commands. App aliases are defined in the code, so an app that is not recognized may need a package-name alias. Phone-control capabilities depend on Termux:API and Android permissions.
@@ -197,10 +197,10 @@ To link or relink WhatsApp, use `jarvis-setup whatsapp`. Start the bridge separa
 ```bash
 wa
 # or:
-bash whatsapp_daemon.sh
+node jarvis.js
 ```
 
-The main JARVIS runtime also attempts to start the bridge when needed. Do not run multiple copies unnecessarily.
+The main JARVIS runtime starts the bridge when needed. Do not run multiple copies unnecessarily.
 
 ### Unified digital context
 
