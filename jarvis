@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 
 def main():
     args = sys.argv[1:]
-    action = args[0] if args else "start"
+    action = args[0] if args else "ui"
 
     if action in ("cli", "ui", "float"):
         runtime = ROOT / "jarvis.py"
