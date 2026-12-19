@@ -8,7 +8,7 @@ from __future__ import annotations
 import argparse, os, shutil, sys, time, urllib.error, urllib.request, zipfile
 from pathlib import Path, PurePosixPath
 
-MODEL_ROOT = Path(os.environ.get("JARVIS_PHONON_ROOT", str(Path.home() / "phonon-models"))).expanduser()
+MODEL_ROOT = Path(os.environ.get("JARVIS_PHONON_ROOT", str(Path.home() / "models"))).expanduser()
 ARCHIVE = os.environ.get("JARVIS_PHONON_ARCHIVE", "").strip()
 SPECS = {
     "4.5m": {"folder": "phonon-4.5m", "repo": "gradium/phonon-4.5m-en-9voices",

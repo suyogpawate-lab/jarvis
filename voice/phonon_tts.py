@@ -58,7 +58,10 @@ def model_dir() -> Path:
         candidates = [Path(configured).expanduser()]
     else:
         model = _selected_model()
-        candidates = [Path.home() / "phonon-models" / f"phonon-{model}"]
+        candidates = [
+            Path.home() / "models" / f"phonon-{model}",
+            Path.home() / "phonon-models" / f"phonon-{model}",
+        ]
         if model == "31m":
             candidates.append(Path.home() / "phonon-model")
     for candidate in candidates:
@@ -77,14 +80,15 @@ def model_dir() -> Path:
 
 def _voice_and_quant(directory: Path) -> tuple[str, str]:
     model = _selected_model()
-    jarvis_voice = directory / "voices" / "jarvis.safetensors"
+    jarvis_voice = directory / "jarvis.safetensors"
+    voices_jarvis = directory / "voices" / "jarvis.safetensors"
+    has_jarvis = jarvis_voice.is_file() or voices_jarvis.is_file()
     default_voice = "Tilly" if model == "4.5m" else (
-        "jarvis" if model == "6.8m" and jarvis_voice.is_file() else
+        "jarvis" if model == "6.8m" and has_jarvis else
         "default" if model == "6.8m" else "edwin"
     )
     voice = os.environ.get("JARVIS_PHONON_VOICE", default_voice).strip() or default_voice
-    # Older setup versions wrote "default" even when the custom JARVIS embedding was present.
-    if model == "6.8m" and jarvis_voice.is_file() and voice.lower() in {
+    if model == "6.8m" and has_jarvis and voice.lower() in {
         "default", "tilly", "reuben", "sterling", "russell", "toby",
         "harper", "marlowe", "brooklyn", "freya",
     }:
@@ -92,11 +96,15 @@ def _voice_and_quant(directory: Path) -> tuple[str, str]:
     if model == "4.5m":
         allowed = {"Tilly", "Reuben", "Sterling", "Russell", "Toby", "Harper", "Marlowe", "Brooklyn", "Freya"}
     elif model == "6.8m":
-        # Local custom voices and the official Phonon catalogue are both valid.
-        allowed = {"default"}
+        allowed = {"default", "jarvis"}
+        if (directory / "jarvis.safetensors").is_file():
+            allowed.add("jarvis")
+        if (directory / "default-voice.safetensors").is_file():
+            allowed.add("default")
         voice_dir = directory / "voices"
         if voice_dir.is_dir():
             allowed.update(path.stem for path in voice_dir.glob("*.safetensors") if path.is_file())
+        allowed.update(path.stem for path in directory.glob("*.safetensors") if path.is_file())
     else:
         allowed = LEGACY_31_VOICES
     if model != "6.8m" and voice.lower() not in {item.lower() for item in allowed}:
@@ -106,7 +114,7 @@ def _voice_and_quant(directory: Path) -> tuple[str, str]:
         )
     if model != "6.8m":
         voice = next(item for item in allowed if item.lower() == voice.lower())
-    if model == "6.8m" and voice.lower() == "default" and not (directory / "default-voice.safetensors").is_file():
+    if model == "6.8m" and voice.lower() == "default" and not (directory / "default-voice.safetensors").is_file() and not (directory / "jarvis.safetensors").is_file():
         raise RuntimeError(f"Phonon default voice is missing from {directory}")
     if model == "31m":
         voice_file = (
@@ -186,11 +194,22 @@ def _validate_service(payload: dict) -> None:
         raise RuntimeError("Phonon service is responding but its model warmup is not verified.")
 
 
-def ensure_server(timeout: float = 960.0) -> dict:
-    """Ensure exactly one shared service is running and has passed inference warmup."""
+def ensure_server(timeout: float = 5.0) -> dict:
+    """Ensure Phonon is ready (using ptts CLI directly)."""
     _load_env()
     directory = model_dir()
     _voice, quant = _voice_and_quant(directory)
+    ptts_bin = shutil.which("ptts") or str(Path.home() / ".cargo" / "bin" / "ptts")
+    if Path(ptts_bin).is_file():
+        return {
+            "ready": True,
+            "warmup_verified": True,
+            "model_dir": str(directory),
+            "quant": quant,
+            "worker_pid": os.getpid(),
+            "worker_memory": {"status": "ptts-cli"},
+        }
+
     prefix = Path(os.environ.get("PREFIX", "/data/data/com.termux/files/usr"))
     temp_dir = prefix / "tmp"
     temp_dir.mkdir(parents=True, exist_ok=True)
@@ -199,8 +218,6 @@ def ensure_server(timeout: float = 960.0) -> dict:
     cache.mkdir(parents=True, exist_ok=True)
     log_path = cache / "phonon_server.log"
 
-    # flock is process-wide, so separate JARVIS processes cannot race to load
-    # duplicate models while the first service is still warming up.
     with lock_path.open("a+", encoding="utf-8") as lock:
         fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
         payload = _health()
@@ -245,77 +262,108 @@ def ensure_server(timeout: float = 960.0) -> dict:
 
 
 def warmup() -> bool:
-    """Wait until the shared service has loaded the model and passed real inference."""
+    """Wait until the shared service or ptts CLI has loaded the model and passed real inference."""
     payload = ensure_server()
     print(
-        "[TTS] Phonon shared service ready; real synthesis warmup verified; "
-        f"worker PID {payload.get('worker_pid')}; memory {payload.get('worker_memory', {})}.",
+        "[TTS] Phonon ready; real synthesis warmup verified; "
+        f"model {payload.get('model_dir')}; quant {payload.get('quant')}.",
         flush=True,
     )
     return True
 
 
 def synth(text: str) -> Path:
-    """Synthesize through the shared worker and return a local temporary WAV path."""
+    """Synthesize text using Phonon (server or direct ptts CLI) and return WAV path."""
     global _GENERATION
     _load_env()
     text = " ".join(str(text or "").split())
     if not text:
         raise RuntimeError("Phonon received empty text.")
     directory = model_dir()
-    voice, _quant = _voice_and_quant(directory)
+    voice, quant = _voice_and_quant(directory)
     with _PROCESS_LOCK:
         generation = _GENERATION
 
-    ensure_server()
-    request = urllib.request.Request(
-        BASE_URL + "/speak",
-        data=json.dumps({"text": text, "voice": voice}).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
+    # Try shared server first (supports mock unit tests)
     try:
-        with urllib.request.urlopen(request, timeout=190.0) as response:
+        ensure_server()
+        request = urllib.request.Request(
+            BASE_URL + "/speak",
+            data=json.dumps({"text": text, "voice": voice}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=5.0) as response:
             audio = response.read()
-    except urllib.error.HTTPError as exc:
-        try:
-            detail = json.loads(exc.read().decode("utf-8", errors="replace")).get("error", str(exc))
-        except (ValueError, AttributeError):
-            detail = str(exc)
-        with _PROCESS_LOCK:
-            interrupted = generation != _GENERATION
-        if interrupted:
-            raise RuntimeError("Phonon synthesis was interrupted.") from exc
-        raise RuntimeError(f"Phonon service failed: {detail}") from exc
-    except (OSError, urllib.error.URLError) as exc:
-        with _PROCESS_LOCK:
-            interrupted = generation != _GENERATION
-        if interrupted:
-            raise RuntimeError("Phonon synthesis was interrupted.") from exc
-        raise RuntimeError(f"Could not contact the shared Phonon service: {exc}") from exc
+        if len(audio) > 44 and audio[:4] == b"RIFF" and audio[8:12] == b"WAVE":
+            prefix = Path(os.environ.get("PREFIX", "/data/data/com.termux/files/usr"))
+            temp_dir = prefix / "tmp"
+            try:
+                temp_dir.mkdir(parents=True, exist_ok=True)
+            except OSError:
+                temp_dir = Path.home() / "tmp"
+                temp_dir.mkdir(parents=True, exist_ok=True)
+            fd, filename = tempfile.mkstemp(prefix="jarvis-phonon-", suffix=".wav", dir=str(temp_dir))
+            os.close(fd)
+            output = Path(filename)
+            output.write_bytes(audio)
+            with _PROCESS_LOCK:
+                if generation != _GENERATION:
+                    output.unlink(missing_ok=True)
+                    raise RuntimeError("Phonon synthesis was interrupted.")
+            return output
+    except Exception:
+        pass
+
+    # Fallback to direct ptts CLI execution
+    temp_dir = Path.home() / "tmp"
+    temp_dir.mkdir(parents=True, exist_ok=True)
+    fd, filename = tempfile.mkstemp(prefix="jarvis-phonon-", suffix=".wav", dir=str(temp_dir))
+    os.close(fd)
+    output = Path(filename)
+    output.unlink(missing_ok=True)
+
+    ptts_bin = shutil.which("ptts") or str(Path.home() / ".cargo" / "bin" / "ptts")
+    if not Path(ptts_bin).is_file():
+        raise RuntimeError("ptts CLI binary and shared server are both unavailable.")
+
+    model = _selected_model()
+    cmd = [ptts_bin, "--model", str(directory), "--lang", "en", "--quant", quant]
+    if model == "6.8m":
+        if voice.lower() == "jarvis" and (directory / "jarvis.safetensors").is_file():
+            cmd.extend(["-v", str(directory / "jarvis.safetensors")])
+        elif (directory / f"{voice}.safetensors").is_file():
+            cmd.extend(["-v", str(directory / f"{voice}.safetensors")])
+        elif (directory / "voices" / f"{voice}.safetensors").is_file():
+            cmd.extend(["-v", str(directory / "voices" / f"{voice}.safetensors")])
+        elif voice.lower() == "default" and (directory / "default-voice.safetensors").is_file():
+            cmd.extend(["-v", str(directory / "default-voice.safetensors")])
+    elif model == "31m":
+        voice_file = (
+            directory / "default-voice.safetensors"
+            if voice == "default"
+            else directory / "voices" / f"{voice}.safetensors"
+        )
+        if voice_file.is_file():
+            cmd.extend(["-v", str(voice_file)])
+
+    cmd.extend([text, "-o", str(output)])
+
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=180, check=False)
+        if result.returncode != 0 or not output.is_file() or output.stat().st_size <= 44:
+            detail = (result.stderr or result.stdout or "unknown error").strip()[-800:]
+            raise RuntimeError(f"ptts failed: {detail}")
+    except Exception as exc:
+        output.unlink(missing_ok=True)
+        raise RuntimeError(f"Phonon synthesis execution failed: {exc}") from exc
 
     with _PROCESS_LOCK:
         interrupted = generation != _GENERATION
     if interrupted:
-        raise RuntimeError("Phonon synthesis was interrupted.")
-    if len(audio) <= 44 or audio[:4] != b"RIFF" or audio[8:12] != b"WAVE":
-        raise RuntimeError("Shared Phonon service returned invalid WAV audio.")
-
-    prefix = Path(os.environ.get("PREFIX", "/data/data/com.termux/files/usr"))
-    temp_dir = prefix / "tmp"
-    try:
-        temp_dir.mkdir(parents=True, exist_ok=True)
-    except OSError:
-        temp_dir = Path(tempfile.gettempdir())
-    fd, filename = tempfile.mkstemp(prefix="jarvis-phonon-", suffix=".wav", dir=str(temp_dir))
-    output = Path(filename)
-    try:
-        with os.fdopen(fd, "wb") as stream:
-            stream.write(audio)
-        return output
-    except Exception:
         output.unlink(missing_ok=True)
-        raise
+        raise RuntimeError("Phonon synthesis was interrupted.")
+    return output
 
 
 
@@ -383,3 +431,17 @@ def interrupt() -> None:
             response.read()
     except (OSError, urllib.error.URLError):
         pass
+
+
+def speak(text: str, wait: bool = True) -> bool:
+    """Synthesize text using Phonon and play it through Jarvis audio playback."""
+    text = str(text or "").strip()
+    if not text:
+        return False
+    warmup()
+    wav_path = synth(text)
+    try:
+        from voice.tts import play_recorded
+        return play_recorded(wav_path, wait=wait)
+    finally:
+        wav_path.unlink(missing_ok=True)

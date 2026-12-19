@@ -80,7 +80,7 @@ class WhatsAppConversationIdentityTests(unittest.TestCase):
 
         prompt = worker.fast_agent._groq_post.call_args.args[0]["messages"][0]["content"]
         self.assertIn("AI assistant for the person I assist", prompt)
-        self.assertNotIn("the account owner", prompt)
+        self.assertIn("Do not call the person you assist 'the account owner'", prompt)
 
 
 if __name__ == "__main__":

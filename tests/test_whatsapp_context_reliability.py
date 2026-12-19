@@ -123,6 +123,7 @@ class WhatsAppContextReliabilityTests(unittest.TestCase):
         import time
 
         worker = WhatsAppAutoReplyWorker.__new__(WhatsAppAutoReplyWorker)
+        worker.autonomous_group_jids = {"chosen@g.us"}
         worker.handled_ids = set()
         worker.max_age_seconds = 600
         worker.autonomy_event_callback = None

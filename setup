@@ -1215,7 +1215,7 @@ def step_voice(env):
             default_voice = "Tilly"
         elif model == "6.8m":
             configured_dir = (env.get("JARVIS_PHONON_DIR") or "").strip()
-            candidate_dir = Path(configured_dir).expanduser() if configured_dir else Path.home() / "phonon-models" / "phonon-6.8m"
+            candidate_dir = Path(configured_dir).expanduser() if configured_dir else Path.home() / "models" / "phonon-6.8m"
             voices = ["default"]
             local_voice_dir = candidate_dir / "voices"
             if local_voice_dir.is_dir():
@@ -1416,7 +1416,7 @@ def step_voice(env):
         configured_dir = (env.get("JARVIS_PHONON_DIR") or "").strip()
         model_dir = Path(configured_dir).expanduser() if configured_dir else (
             Path.home() / "phonon-model" if model == "31m"
-            else Path.home() / "phonon-models" / f"phonon-{model}"
+            else Path.home() / "models" / f"phonon-{model}"
         )
         if configured_dir:
             os.environ["JARVIS_PHONON_DIR"] = str(model_dir)

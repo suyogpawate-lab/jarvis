@@ -35,6 +35,60 @@ class WhatsAppAutoReplyWorker:
     # Only one worker per process may poll the bridge (no double replies).
     _active = None
 
+    @property
+    def unified_context(self):
+        if not hasattr(self, "_unified_context"):
+            self._unified_context = UnifiedContext()
+        return self._unified_context
+
+    @unified_context.setter
+    def unified_context(self, val):
+        self._unified_context = val
+
+    @property
+    def unified_orchestrator(self):
+        if not hasattr(self, "_unified_orchestrator"):
+            self._unified_orchestrator = UnifiedOrchestrator(context=self.unified_context)
+        return self._unified_orchestrator
+
+    @unified_orchestrator.setter
+    def unified_orchestrator(self, val):
+        self._unified_orchestrator = val
+
+    @property
+    def queue_limit(self):
+        return getattr(self, "_queue_limit", 50)
+
+    @queue_limit.setter
+    def queue_limit(self, val):
+        self._queue_limit = max(1, min(int(val), 200))
+
+    @property
+    def context_limit(self):
+        return getattr(self, "_context_limit", 12)
+
+    @context_limit.setter
+    def context_limit(self, val):
+        self._context_limit = max(1, min(int(val), 50))
+
+    @property
+    def _log_lock(self):
+        if not hasattr(self, "__log_lock"):
+            self.__log_lock = threading.Lock()
+        return self.__log_lock
+
+    @property
+    def data_dir(self):
+        if not hasattr(self, "_data_dir"):
+            root = Path(__file__).resolve().parent
+            self._data_dir = root.parent / "data" / "whatsapp_autoreply"
+            self._data_dir.mkdir(parents=True, exist_ok=True)
+        return self._data_dir
+
+    @data_dir.setter
+    def data_dir(self, val):
+        self._data_dir = Path(val) if val else None
+
     def __init__(
         self,
         poll_interval=2.0,
@@ -535,20 +589,23 @@ class WhatsAppAutoReplyWorker:
     # ------------------------------------------------------------------
     def _device_media_roots(self):
         """Return only scoped shared-media folders, never app-private data."""
-        shared = Path.home() / "storage" / "shared"
-        defaults = [
-            shared / "Pictures", shared / "DCIM", shared / "Download",
-            shared / "Documents", shared / "Movies", shared / "Music",
-            shared / "Android" / "media" / "com.whatsapp" / "WhatsApp" / "Media",
-            shared / "WhatsApp" / "Media",
-        ]
         configured = [
             Path(item).expanduser()
             for item in os.getenv("JARVIS_WA_MEDIA_DIRS", "").split(os.pathsep)
             if item.strip()
         ]
+        if configured:
+            source = configured
+        else:
+            shared = Path.home() / "storage" / "shared"
+            source = [
+                shared / "Pictures", shared / "DCIM", shared / "Download",
+                shared / "Documents", shared / "Movies", shared / "Music",
+                shared / "Android" / "media" / "com.whatsapp" / "WhatsApp" / "Media",
+                shared / "WhatsApp" / "Media",
+            ]
         roots = []
-        for candidate in [*defaults, *configured]:
+        for candidate in source:
             try:
                 root = candidate.resolve(strict=True)
                 if root.is_dir() and root not in roots:

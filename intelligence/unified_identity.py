@@ -37,7 +37,7 @@ class IdentityGraph:
         db.execute("PRAGMA foreign_keys=ON")
         return db
 
-    def link(self, service, external_id, label, *, owner_confirmed=False):
+    def link(self, service, external_id, label, *, owner_confirmed=False, identity_id=None):
         service = str(service or "").strip().lower()
         external_id = str(external_id or "").strip()
         label = str(label or "").strip()
@@ -54,6 +54,10 @@ class IdentityGraph:
                 db.execute("UPDATE identity_links SET verified=1 WHERE service=? AND external_id=?",
                            (service, external_id))
                 return int(row[0])
+            if identity_id is not None:
+                db.execute("INSERT OR REPLACE INTO identity_links(service, external_id, identity_id, verified) VALUES (?, ?, ?, 1)",
+                           (service, external_id, int(identity_id)))
+                return int(identity_id)
             cur = db.execute("INSERT INTO identities(label) VALUES (?)", (label[:120],))
             identity_id = int(cur.lastrowid)
             db.execute("INSERT INTO identity_links(service, external_id, identity_id, verified) VALUES (?, ?, ?, 1)",

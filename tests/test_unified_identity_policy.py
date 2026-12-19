@@ -9,7 +9,7 @@ def test_identity_links_require_owner_confirmation(tmp_path):
     with pytest.raises(PermissionError):
         graph.link("whatsapp", "jid-1", "Alex")
     identity = graph.link("whatsapp", "jid-1", "Alex", owner_confirmed=True)
-    graph.link("instagram", "ig-42", "Alex", owner_confirmed=True)
+    graph.link("instagram", "ig-42", "Alex", owner_confirmed=True, identity_id=identity)
     assert graph.resolve("whatsapp", "jid-1") == {"id": identity, "label": "Alex"}
     assert graph.resolve("instagram", "ig-42") == {"id": identity, "label": "Alex"}
     assert len(graph.linked_accounts(identity)) == 2
