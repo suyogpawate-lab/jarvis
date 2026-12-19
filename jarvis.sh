@@ -51,7 +51,6 @@ case "$ACTION" in
         echo "[JARVIS] Stopping all JARVIS background services..."
         pkill -f "phonon_server" || true
         pkill -f "jarvis.js" || true
-        pkill -f "bridge.js" || true
         pkill -f "omniroute" || true
         echo "[JARVIS] All services stopped."
         ;;
