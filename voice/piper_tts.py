@@ -1,7 +1,9 @@
 """Piper TTS backend with a persistent, prewarmed localhost synthesis service."""
 from __future__ import annotations
 
+import atexit
 import ctypes
+from array import array
 import json
 import re
 import os
@@ -29,9 +31,9 @@ _generation = 0
 
 class _AudioChunk(ctypes.Structure):
     _fields_ = [
-        ("samples", ctypes.POINTER(ctypes.c_int16)),
+        ("samples", ctypes.POINTER(ctypes.c_float)),
         ("num_samples", ctypes.c_size_t),
-        ("sample_rate", ctypes.c_uint32),
+        ("sample_rate", ctypes.c_int),
         ("is_last", ctypes.c_bool),
         ("phonemes", ctypes.c_void_p),
         ("num_phonemes", ctypes.c_size_t),
@@ -106,6 +108,21 @@ def _load():
     return _lib, _synth
 
 
+def _shutdown_piper():
+    global _lib, _synth
+    with _synth_lock:
+        if _synth and _lib:
+            try:
+                _lib.piper_free(_synth)
+            except Exception:
+                pass
+        _synth = None
+        _lib = None
+
+
+atexit.register(_shutdown_piper)
+
+
 def _synthesize_to_wav(text: str) -> Path:
     """Synthesize to a temporary WAV using the already-loaded model."""
     text = prepare_text(text)
@@ -131,19 +148,26 @@ def _synthesize_to_wav(text: str) -> Path:
             while True:
                 chunk = _AudioChunk()
                 rc = lib.piper_synthesize_next(synth, ctypes.byref(chunk))
-                if rc == 1:
-                    break
-                if rc != 0:
+                if rc < 0:
                     raise RuntimeError(f"Piper synthesis returned status {rc}")
+
                 if chunk.num_samples and chunk.samples:
                     sample_rate = int(chunk.sample_rate)
-                    audio_chunks.append(
-                        ctypes.string_at(
-                            chunk.samples,
-                            int(chunk.num_samples) * ctypes.sizeof(ctypes.c_int16),
-                        )
+                    float_samples = (
+                        chunk.samples[i] for i in range(int(chunk.num_samples))
                     )
-                if chunk.is_last:
+                    pcm_samples = array(
+                        "h",
+                        (
+                            int(max(-1.0, min(1.0, float(sample))) * 32767.0)
+                            for sample in float_samples
+                        ),
+                    )
+                    audio_chunks.append(pcm_samples.tobytes())
+
+                # Piper's final call may return PIPER_DONE together with
+                # the final audio chunk. Process that chunk before stopping.
+                if rc == 1 or chunk.is_last:
                     break
         if not audio_chunks or not sample_rate:
             raise RuntimeError("Piper returned no audio samples.")

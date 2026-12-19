@@ -6,6 +6,7 @@ const {
   default: makeWASocket,
   useMultiFileAuthState,
   DisconnectReason,
+  fetchLatestWaWebVersion,
 } = require("@whiskeysockets/baileys");
 
 const PORT = 23841;
@@ -230,8 +231,31 @@ async function handleUnlinked(qr) {
 async function connectWhatsApp() {
   const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
 
+  let latest;
+  try {
+    latest = await fetchLatestWaWebVersion({
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch (error) {
+    latest = null;
+    console.error("[WHATSAPP] Live version lookup failed:", error.message || error);
+  }
+
+  if (!latest?.isLatest || !Array.isArray(latest.version)) {
+    connectionState = "error";
+    lastError = "Could not obtain a verified live WhatsApp Web version.";
+    broadcastStatus();
+    console.error("[WHATSAPP]", lastError, "Retrying in 10 seconds.");
+    setTimeout(() => connectWhatsApp().catch(console.error), 10000);
+    return;
+  }
+
+  const version = latest.version;
+  console.log(`[WHATSAPP] Using live WhatsApp Web version ${version.join(".")}`);
+
   sock = makeWASocket({
     auth: state,
+    version,
     markOnlineOnConnect: false,
     printQRInTerminal: false,
   });
@@ -300,6 +324,18 @@ async function connectWhatsApp() {
 
       const statusCode =
         lastDisconnect?.error?.output?.statusCode;
+
+      const disconnectMessage =
+        lastDisconnect?.error?.message || "Unknown disconnect error";
+
+      lastError = `Disconnect ${statusCode ?? "unknown"}: ${disconnectMessage}`;
+      console.error("[WHATSAPP] Disconnect details:", {
+        statusCode,
+        loggedOut: statusCode === DisconnectReason.loggedOut,
+        message: disconnectMessage,
+        data: lastDisconnect?.error?.data || null
+      });
+      broadcastStatus();
 
       if (statusCode === DisconnectReason.loggedOut) {
         lastError = "WhatsApp session is logged out.";
