@@ -479,12 +479,15 @@ The `/screen` routes accept screen-layout data for integrations. Do not expose t
 
 ## Project architecture and source map
 
-The repository is organized as a Python application with optional Android/Termux integrations and a small Node.js WhatsApp bridge. The main execution path is the CLI/UI or an optional local HTTP interface, which delegates requests to the shared dispatcher and its service modules.
+The Termux runtime is consolidated into four entrypoints: `jarvis.py` embeds the Python application modules with preserved package namespaces and runs the CLI; `jarvis.js` contains the Baileys WhatsApp bridge and OCRia worker; `jarvis.sh` manages shell services; and `jarvis` is the main controller. Voice/vision checkpoints, native worker binaries, npm/WASM packages, configuration, credentials, databases, and user data remain external. The modular Python files are retained as build-time source and backup; the runtime imports the embedded copies from `jarvis.py`, not separate Python application files.
 
 | Path | Responsibility |
 |---|---|
-| `jarvis.py` | Main terminal CLI, interactive command loop, memory commands, discussion commands, and service coordination. |
-| `jarvis_ui.py` | Rich terminal interface and input/response presentation. |
+| `jarvis` | Main Termux controller: CLI, rich UI, float mode, service startup, status, and tests. |
+| `jarvis.py` | Self-contained Python runtime; embeds application modules and starts the interactive CLI. |
+| `jarvis.js` | Single JavaScript runtime for the Baileys bridge and OCRia worker. |
+| `jarvis.sh` | Single shell service controller. |
+| `build_monolith.py` | Build-time generator for the namespaced Python runtime; not required for normal execution. |
 | `core/` | Main `Jarvis` reasoning client and multi-agent discussion coordination. |
 | `automation/command_dispatcher.py` | Parses explicit commands and coordinates abilities, search, autonomous execution, messaging, and scheduled work. |
 | `agents/` | Fast agent, autonomous execution loop, provider adapters for Groq and OmniRoute. |
