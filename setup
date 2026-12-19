@@ -1186,33 +1186,45 @@ def step_voice(env):
             voices = ["Tilly", "Reuben", "Sterling", "Russell", "Toby", "Harper", "Marlowe", "Brooklyn", "Freya"]
             default_voice = "Tilly"
         elif model == "6.8m":
-            voices = ["default"]
             configured_dir = (env.get("JARVIS_PHONON_DIR") or "").strip()
             candidate_dir = Path(configured_dir).expanduser() if configured_dir else Path.home() / "phonon-models" / "phonon-6.8m"
-            has_jarvis_voice = (candidate_dir / "voices" / "jarvis.safetensors").is_file()
+            voices = ["default"]
+            local_voice_dir = candidate_dir / "voices"
+            if local_voice_dir.is_dir():
+                voices.extend(sorted(path.stem for path in local_voice_dir.glob("*.safetensors") if path.is_file()))
             archive_path = (env.get("JARVIS_PHONON_ARCHIVE") or "").strip()
             if archive_path and Path(archive_path).expanduser().is_file():
                 try:
                     import zipfile
                     with zipfile.ZipFile(Path(archive_path).expanduser()) as archive:
-                        has_jarvis_voice = has_jarvis_voice or any(
-                            item.endswith("models/phonon-6.8m/jarvis.safetensors")
-                            for item in archive.namelist()
-                        )
+                        prefix = "models/phonon-6.8m/"
+                        for item in archive.namelist():
+                            normalized = item.replace("\\", "/")
+                            if normalized.startswith(prefix) and normalized.endswith(".safetensors"):
+                                name = Path(normalized).stem
+                                if name != "default-voice" and name not in voices:
+                                    voices.append(name)
                 except (OSError, zipfile.BadZipFile):
                     pass
-            if has_jarvis_voice:
-                voices.append("jarvis")
-            default_voice = "default"
+            default_voice = "jarvis" if "jarvis" in {name.lower() for name in voices} else "default"
+            # Phonon 6.8M can also use any English voice from the official voice catalogue.
+            ptts = shutil.which("ptts") or str(Path.home() / ".cargo" / "bin" / "ptts")
+            if Path(ptts).is_file():
+                catalog = subprocess.run([ptts, "--list-voices"], capture_output=True, text=True, check=False)
+                if catalog.returncode == 0 and (catalog.stdout or catalog.stderr).strip():
+                    print("\\n  Phonon voice catalogue (choose an English voice):")
+                    print(catalog.stdout or catalog.stderr)
         else:
             voices = ["edwin", "toby", "aldric", "trevor", "hugh", "spencer", "bramwell", "default"]
             default_voice = "edwin"
-        voice = env.get("JARVIS_PHONON_VOICE", default_voice) or default_voice
-        if voice.lower() not in {item.lower() for item in voices}:
-            voice = default_voice
-        print("  Phonon voices: " + ", ".join(voices))
-        voice = ask("Phonon voice", default=voice).strip()
-        if voice.lower() not in {item.lower() for item in voices}:
+        voice = (env.get("JARVIS_PHONON_VOICE", "") or "").strip() or default_voice
+        if model == "6.8m" and default_voice == "jarvis" and voice.lower() == "default":
+            voice = "jarvis"
+        print("  Checkpoint voices: " + ", ".join(voices))
+        if model == "6.8m":
+            print("  Enter any English catalogue voice name or a locally installed voice.")
+        voice = ask("Phonon voice", default=voice).strip() or default_voice
+        if model != "6.8m" and voice.lower() not in {item.lower() for item in voices}:
             warn(f"Unknown Phonon voice; using {default_voice}.")
             voice = default_voice
         env.set("JARVIS_PHONON_VOICE", voice)
@@ -1387,23 +1399,28 @@ def step_voice(env):
         if not shutil.which("pkg"):
             warn("Termux pkg was not found. Run this section inside Termux.")
             return
-        result = subprocess.run(["pkg", "install", "-y", "rust", "clang", "make", "cmake", "curl"], check=False)
-        if result.returncode != 0:
-            warn("Could not install Rust build prerequisites.")
-            return
+        cargo = shutil.which("cargo") or str(Path.home() / ".cargo" / "bin" / "cargo")
+        if not Path(cargo).is_file():
+            info("Rust/Cargo is missing; installing only the Termux Rust package required by Phonon.")
+            result = subprocess.run(["pkg", "install", "-y", "rust"], check=False)
+            if result.returncode != 0:
+                warn("Could not install Rust. No other build packages are installed automatically.")
+                return
         os.environ["PATH"] = str(Path.home() / ".cargo" / "bin") + os.pathsep + os.environ.get("PATH", "")
         ptts = shutil.which("ptts") or str(Path.home() / ".cargo" / "bin" / "ptts")
         installed_version = subprocess.run(
             [ptts, "--version"], capture_output=True, text=True, check=False
         ) if Path(ptts).is_file() else None
-        if installed_version is None or "0.9.0" not in (installed_version.stdout + installed_version.stderr):
-            info("Building the Phonon 0.9 CLI; the first build can take several minutes.")
+        if installed_version is not None and "0.9.0" in (installed_version.stdout + installed_version.stderr):
+            info("Phonon ptts 0.9.0 is already installed; reusing it.")
+        else:
+            info("Installing only the Phonon ptts 0.9.0 Rust CLI; skipping this when already current.")
             result = subprocess.run(
-                ["cargo", "install", "ptts", "--version", "0.9.0", "--locked", "--features", "cli", "--force"],
+                ["cargo", "install", "ptts", "--version", "0.9.0", "--locked", "--features", "cli"],
                 check=False,
             )
             if result.returncode != 0:
-                warn("Could not build Phonon 0.9. Retry: cargo install ptts --version 0.9.0 --locked --features cli --force")
+                warn("Could not install Phonon 0.9. Retry: cargo install ptts --version 0.9.0 --locked --features cli")
                 return
         archive = (env.get("JARVIS_PHONON_ARCHIVE") or "").strip()
         if not archive:
