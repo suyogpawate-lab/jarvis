@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/data/data/com.termux/files/usr/bin/bash
 # JARVIS Consolidated Shell Operations & Dispatcher (jarvis.sh)
 set -e
 
@@ -19,8 +19,15 @@ case "$ACTION" in
 
         # 1. Warm up / start Phonon TTS server
         if ! pgrep -f "phonon_server" >/dev/null 2>&1; then
-            nohup "$PYTHON_BIN" -c "from jarvis import ensure_server; ensure_server()" > "$LOGS_DIR/phonon_server.log" 2>&1 &
-            echo "[JARVIS] Phonon TTS server started."
+            nohup "$PYTHON_BIN" -c "from jarvis import warmup; warmup()" > "$LOGS_DIR/phonon_server.log" 2>&1 &
+            PHONON_PID=$!
+            sleep 0.5
+            if kill -0 "$PHONON_PID" 2>/dev/null; then
+                echo "[JARVIS] Phonon bootstrap completed (PID $PHONON_PID)."
+            else
+                echo "[JARVIS] Phonon bootstrap failed; inspect $LOGS_DIR/phonon_server.log." >&2
+                exit 1
+            fi
         else
             echo "[JARVIS] Phonon TTS server already running."
         fi
