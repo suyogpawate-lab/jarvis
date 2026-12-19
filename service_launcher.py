@@ -3,9 +3,9 @@
 Called from jarvis.init_services(), which both jarvis.py (terminal) and
 jarvis_ui.py (terminal UI + web UI) run, so either way starts everything.
 
-  OmniRoute       omniroute_daemon.sh        port 20128
-  Knowledge Hub   knowledge_hub/app.py       port 8766
-  WhatsApp bridge is started by ensure_whatsapp_daemon() in jarvis.py (unchanged).
+  OmniRoute       `omniroute --no-open`      port 20128
+  Knowledge Hub   embedded knowledge_hub.app port 8766
+  WhatsApp bridge is started by ensure_whatsapp_daemon() using jarvis.js.
 
 Each service is checked first, so nothing is started twice. They run detached
 (nohup + new session), so they keep running after JARVIS exits.
