@@ -1410,7 +1410,6 @@ def step_voice(env):
         return
 
     if provider == "phonon":
-        import shutil
         model = (env.get("JARVIS_PHONON_MODEL", "4.5m") or "4.5m").strip().lower()
         if model not in {"4.5m", "6.8m", "31m"}:
             model = "4.5m"
