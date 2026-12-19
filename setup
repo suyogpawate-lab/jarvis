@@ -1193,7 +1193,23 @@ def step_voice(env):
             voices = ["Tilly", "Reuben", "Sterling", "Russell", "Toby", "Harper", "Marlowe", "Brooklyn", "Freya"]
             default_voice = "Tilly"
         elif model == "6.8m":
-            voices = ["default", "jarvis"]
+            voices = ["default"]
+            configured_dir = (env.get("JARVIS_PHONON_DIR") or "").strip()
+            candidate_dir = Path(configured_dir).expanduser() if configured_dir else Path.home() / "phonon-models" / "phonon-6.8m"
+            has_jarvis_voice = (candidate_dir / "voices" / "jarvis.safetensors").is_file()
+            archive_path = (env.get("JARVIS_PHONON_ARCHIVE") or "").strip()
+            if archive_path and Path(archive_path).expanduser().is_file():
+                try:
+                    import zipfile
+                    with zipfile.ZipFile(Path(archive_path).expanduser()) as archive:
+                        has_jarvis_voice = has_jarvis_voice or any(
+                            item.endswith("models/phonon-6.8m/jarvis.safetensors")
+                            for item in archive.namelist()
+                        )
+                except (OSError, zipfile.BadZipFile):
+                    pass
+            if has_jarvis_voice:
+                voices.append("jarvis")
             default_voice = "default"
         else:
             voices = ["edwin", "toby", "aldric", "trevor", "hugh", "spencer", "bramwell", "default"]
