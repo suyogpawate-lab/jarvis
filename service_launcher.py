@@ -78,22 +78,30 @@ def _ensure_omniroute():
     if _port_open(20128):
         return _say("OmniRoute already running.")
 
-    script = ROOT / "omniroute_daemon.sh"
-    if not script.is_file():
-        return _say("OmniRoute skipped: omniroute_daemon.sh not found.")
-    if not shutil.which("omniroute"):
+    binary = shutil.which("omniroute")
+    if not binary:
         return _say("OmniRoute skipped: the 'omniroute' command is not installed.")
 
+    pid_file = LOG_DIR / "omniroute.pid"
     try:
-        # The script itself uses nohup + a pid file and exits right away.
-        _detached([shutil.which("bash") or "bash", str(script)], ROOT, "omniroute_start.log")
+        pid = int(pid_file.read_text(encoding="utf-8").strip())
+        os.kill(pid, 0)
+        cmdline = Path("/proc") / str(pid) / "cmdline"
+        if cmdline.is_file() and b"omniroute" in cmdline.read_bytes():
+            return _say("OmniRoute already running (pid %s)." % pid)
+    except (OSError, ValueError):
+        pass
+
+    try:
+        proc = _detached([binary, "--no-open"], ROOT, "omniroute.log")
+        pid_file.write_text(str(proc.pid), encoding="utf-8")
     except Exception as exc:
         return _say(f"OmniRoute failed to start: {exc}")
 
     if _wait_for(lambda: _port_open(20128), 30):
         _say("OmniRoute started (port 20128).")
     else:
-        _say(f"OmniRoute did not come up. Log: {ROOT / 'omniroute.log'}")
+        _say(f"OmniRoute did not come up. Log: {LOG_DIR / 'omniroute.log'}")
 
 
 def _hub_healthy():
