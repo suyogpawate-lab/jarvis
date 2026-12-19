@@ -14,7 +14,6 @@ ROOT = Path(__file__).resolve().parents[1]
 VOICE_ROOT = Path.home() / "jarvis_voice"
 SERVER = ROOT / "jarvis.py"
 LEGACY_SERVER = ROOT / "voice" / "jarvis_voice" / "server.py"
-SAY = ROOT / "voice" / "jarvis_voice" / "say"
 PREFIX = Path(os.environ.get("PREFIX", "/data/data/com.termux/files/usr"))
 SOCKET_FILE = PREFIX / "tmp" / "jarvis_tts_v2.sock"
 LEGACY_SOCKET_FILE = PREFIX / "tmp" / "jarvis_tts.sock"
@@ -188,17 +187,23 @@ def speak(text: str, voice: str | None = None) -> bool:
     selected = (voice or os.environ.get("JARVIS_SHERPA_VOICE", "alan")).strip().lower()
     if selected not in ("alan", "bryce"):
         selected = "alan"
-    result = subprocess.run(
-        [sys.executable, str(SAY), selected, text],
-        cwd=str(ROOT),
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        timeout=240,
-        check=False,
-    )
-    if result.returncode:
-        detail = (result.stderr or result.stdout or "The ZIP say client failed.").strip()
-        raise RuntimeError(detail[-2000:])
+    payload = f"{selected}:::{text}".encode("utf-8")
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.settimeout(240)
+            client.connect(str(SOCKET_FILE))
+            client.sendall(payload)
+            client.shutdown(socket.SHUT_WR)
+            response = bytearray()
+            while True:
+                chunk = client.recv(4096)
+                if not chunk:
+                    break
+                response.extend(chunk)
+    except OSError as exc:
+        raise RuntimeError(f"ZIP voice socket request failed: {exc}") from exc
+
+    result = response.decode("utf-8", errors="replace").strip()
+    if result != "OK":
+        raise RuntimeError(result or "ZIP voice server closed without a response.")
     return True
