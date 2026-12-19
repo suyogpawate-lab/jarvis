@@ -1149,7 +1149,6 @@ def _select_piper_voice_model(env):
 def step_voice(env):
     heading("Speech output")
     current_provider = (env.get("JARVIS_TTS_PROVIDER", "edge") or "edge").strip().lower()
-    current_voice = (env.get("JARVIS_SHERPA_VOICE", "alan") or "alan").strip().lower()
     if current_provider in ("say", "sherpa", "piper"):
         default_choice = "2"
     elif current_provider == "phonon":
