@@ -73,4 +73,4 @@ jobs:
         with:
           node-version: "22"
       - name: Check WhatsApp bridge syntax
-        run: node --check whatsapp/bridge.js
+        run: node --check jarvis.js
