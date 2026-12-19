@@ -35959,10 +35959,10 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
-WORKER_DIR = ROOT / "voice" / "phonon_worker"
+_PHONON_ROOT = Path(__file__).resolve().parent
+WORKER_DIR = _PHONON_ROOT / "voice" / "phonon_worker"
 WORKER_BIN = WORKER_DIR / "target" / "release" / "jarvis-phonon-worker"
-SERVER_SCRIPT = ROOT / "voice" / "phonon_server.py"
+SERVER_SCRIPT = _PHONON_ROOT / "voice" / "phonon_server.py"
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("JARVIS_PHONON_SERVER_PORT", "21346"))
 BASE_URL = f"http://{HOST}:{PORT}"
@@ -36177,7 +36177,7 @@ def ensure_server(timeout: float = 5.0) -> dict:
                 with log_path.open("a", encoding="utf-8") as log:
                     server_process = subprocess.Popen(
                         [sys.executable, str(SERVER_SCRIPT)],
-                        cwd=str(ROOT),
+                        cwd=str(_PHONON_ROOT),
                         stdin=subprocess.DEVNULL,
                         stdout=log,
                         stderr=log,
