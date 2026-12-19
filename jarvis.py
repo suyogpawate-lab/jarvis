@@ -35959,7 +35959,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parent
 WORKER_DIR = ROOT / "voice" / "phonon_worker"
 WORKER_BIN = WORKER_DIR / "target" / "release" / "jarvis-phonon-worker"
 SERVER_SCRIPT = ROOT / "voice" / "phonon_server.py"
