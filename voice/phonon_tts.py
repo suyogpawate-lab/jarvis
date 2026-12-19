@@ -27,7 +27,9 @@ SERVER_SCRIPT = ROOT / "voice" / "phonon_server.py"
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("JARVIS_PHONON_SERVER_PORT", "21346"))
 BASE_URL = f"http://{HOST}:{PORT}"
-VALID_VOICES = {"edwin", "toby", "aldric", "trevor", "hugh", "spencer", "bramwell", "default"}
+PHONON_45_VOICES = {"tilly", "reuben", "sterling", "russell", "toby", "harper", "marlowe", "brooklyn", "freya"}
+LEGACY_31_VOICES = {"edwin", "toby", "aldric", "trevor", "hugh", "spencer", "bramwell", "default"}
+PHONON_MODELS = {"4.5m", "6.8m", "31m"}
 _PROCESS_LOCK = threading.Lock()
 _GENERATION = 0
 
@@ -40,37 +42,72 @@ def _load_env() -> None:
         pass
 
 
+def _selected_model() -> str:
+    model = os.environ.get("JARVIS_PHONON_MODEL", "").strip().lower()
+    if model in PHONON_MODELS:
+        return model
+    # Preserve existing installations that still have the original 31m folder.
+    if (Path.home() / "phonon-model" / "model.q8.gguf").is_file():
+        return "31m"
+    return "4.5m"
+
+
 def model_dir() -> Path:
     configured = os.environ.get("JARVIS_PHONON_DIR", "").strip()
-    candidates = (
-        [Path(configured).expanduser()]
-        if configured
-        else [Path.home() / "phonon-model", ROOT / "models" / "phonon"]
-    )
+    if configured:
+        candidates = [Path(configured).expanduser()]
+    else:
+        model = _selected_model()
+        candidates = [Path.home() / "phonon-models" / f"phonon-{model}"]
+        if model == "31m":
+            candidates.append(Path.home() / "phonon-model")
     for candidate in candidates:
         if candidate and all(
             (candidate / filename).is_file()
             for filename in ("config.json", "tokenizer.json", "model.q8.gguf")
         ):
             return candidate
-    expected = Path(configured).expanduser() if configured else Path.home() / "phonon-model"
+    expected = candidates[0]
     raise RuntimeError(
-        f"Phonon checkpoint is incomplete at {expected}. Run: "
-        "python scripts/prepare_phonon_assets.py (or bash install.sh --with-phonon)."
+        f"Phonon {_selected_model()} checkpoint is incomplete at {expected}. "
+        "Run: python scripts/prepare_phonon_assets.py --model "
+        f"{_selected_model()} (or bash install.sh --with-phonon)."
     )
 
 
 def _voice_and_quant(directory: Path) -> tuple[str, str]:
-    voice = os.environ.get("JARVIS_PHONON_VOICE", "edwin").strip().lower() or "edwin"
-    if voice not in VALID_VOICES:
-        voice = "edwin"
-    if voice != "default" and not (directory / "voices" / f"{voice}.safetensors").is_file():
+    model = _selected_model()
+    default_voice = "Tilly" if model == "4.5m" else ("default" if model == "6.8m" else "edwin")
+    voice = os.environ.get("JARVIS_PHONON_VOICE", default_voice).strip()
+    if not voice:
+        voice = default_voice
+    if model == "4.5m":
+        allowed = {"Tilly", "Reuben", "Sterling", "Russell", "Toby", "Harper", "Marlowe", "Brooklyn", "Freya"}
+    elif model == "6.8m":
+        allowed = {"default"}
+        if (directory / "voices" / "jarvis.safetensors").is_file():
+            allowed.add("jarvis")
+    else:
+        allowed = LEGACY_31_VOICES
+    if voice.lower() not in {item.lower() for item in allowed}:
         raise RuntimeError(
-            f"Phonon voice '{voice}' is missing from {directory / 'voices'}. "
-            "Run: python scripts/prepare_phonon_assets.py"
+            f"Phonon {_selected_model()} voice '{voice}' is unavailable. "
+            f"Available voices: {', '.join(sorted(allowed))}."
         )
-    if voice == "default" and not (directory / "default-voice.safetensors").is_file():
+    voice = next(item for item in allowed if item.lower() == voice.lower())
+    if model == "6.8m" and voice == "default" and not (directory / "default-voice.safetensors").is_file():
         raise RuntimeError(f"Phonon default voice is missing from {directory}")
+    if model == "31m":
+        voice_file = (
+            directory / "default-voice.safetensors"
+            if voice == "default"
+            else directory / "voices" / f"{voice}.safetensors"
+        )
+        if not voice_file.is_file():
+            raise RuntimeError(
+                f"Phonon voice '{voice}' is missing from {directory / 'voices'}. "
+                "Run: python scripts/prepare_phonon_assets.py --model 31m"
+            )
     quant = os.environ.get("JARVIS_PHONON_QUANT", "q8").strip() or "q8"
     return voice, quant
 
