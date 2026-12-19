@@ -239,9 +239,9 @@ $ALIAS_START
 alias jarvis='python "$ROOT/jarvis.py" --embedded-module jarvis_ui'
 alias jarvis-cli='python "$ROOT/jarvis.py"'
 alias jarvis-float='JARVIS_FLOAT_MODE=1 python "$ROOT/jarvis.py"'
-alias wa='nohup bash "$ROOT/whatsapp_daemon.sh" > /dev/null 2>&1 &'
-alias omni='bash "$ROOT/omniroute_daemon.sh"'
-alias rag='nohup python "$ROOT/knowledge_hub/app.py" > /dev/null 2>&1 &'
+alias wa='nohup node "$ROOT/jarvis.js" >> "$ROOT/data/whatsapp_bridge.log" 2>&1 &'
+alias omni='mkdir -p "$ROOT/data" && nohup omniroute --no-open >> "$ROOT/data/omniroute.log" 2>&1 &'
+alias rag='nohup python "$ROOT/jarvis.py" --embedded-module knowledge_hub.app >> "$ROOT/data/knowledge_hub.log" 2>&1 &'
 $ALIAS_END
 EOF
 # Rewrite the existing file in place to preserve its permissions and ownership.
@@ -278,7 +278,9 @@ else
     npm install -g omniroute || warn "OmniRoute install failed; JARVIS still works with Groq keys."
 fi
 if command -v omniroute >/dev/null 2>&1; then
-    bash omniroute_daemon.sh || warn "Could not start OmniRoute."
+    mkdir -p "$ROOT/data"
+    nohup omniroute --no-open >> "$ROOT/data/omniroute.log" 2>&1 &
+    ok "OmniRoute launch requested."
 fi
 
 # ───────────────────────── sqlmap (core runtime only) ─────────────────────────
