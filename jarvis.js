@@ -788,6 +788,47 @@ webSocketServer.on("connection", client => {
   client.on("error", () => webSocketClients.delete(client));
 });
 
+async function runOcriaWorker() {
+  const readline = require("readline");
+  const { pathToFileURL } = require("url");
+  const ocriaRequire = createRequire(path.join(__dirname, "knowledge_hub", "package.json"));
+  const wasmPath = ocriaRequire.resolve("@llamaindex/liteparse-wasm/liteparse_wasm_bg.wasm");
+  const libraryPath = ocriaRequire.resolve("@llamaindex/liteparse-wasm");
+  const { initSync, LiteParse, OcriaNano } = await import(pathToFileURL(libraryPath).href);
+
+  initSync({ module: fs.readFileSync(wasmPath) });
+  const ocria = await OcriaNano.fromUrl({ verify: true });
+  const parser = LiteParse.withOcriaNano(
+    { ocrEnabled: true, outputFormat: "markdown", numWorkers: 1 },
+    ocria
+  );
+
+  process.stdout.write(JSON.stringify({ ready: true }) + "\n");
+  const input = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+  for await (const line of input) {
+    try {
+      const request = JSON.parse(line);
+      const bytes = new Uint8Array(fs.readFileSync(request.path));
+      const result = await parser.parse(bytes);
+      process.stdout.write(JSON.stringify({ ok: true, text: result.text || "" }) + "\n");
+    } catch (error) {
+      process.stdout.write(JSON.stringify({
+        ok: false,
+        error: String(error?.message || error).slice(0, 500)
+      }) + "\n");
+    }
+  }
+}
+
+if (process.argv.includes("--ocria-worker")) {
+  runOcriaWorker().catch(error => {
+    process.stdout.write(JSON.stringify({
+      ready: false,
+      error: String(error?.message || error).slice(0, 500)
+    }) + "\n");
+    process.exitCode = 1;
+  });
+} else {
 server.listen(PORT, HOST, () => {
   console.log(`[WHATSAPP] Consolidated bridge listening on ${HOST}:${PORT}`);
 });
@@ -800,6 +841,7 @@ function shutdown(signal) {
 }
 process.once("SIGINT", () => shutdown("SIGINT"));
 process.once("SIGTERM", () => shutdown("SIGTERM"));
+}
 
 connectWhatsApp().catch(error => {
   connectionState = "error";
