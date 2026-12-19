@@ -84,7 +84,10 @@ def _voice_and_quant(directory: Path) -> tuple[str, str]:
     )
     voice = os.environ.get("JARVIS_PHONON_VOICE", default_voice).strip() or default_voice
     # Older setup versions wrote "default" even when the custom JARVIS embedding was present.
-    if model == "6.8m" and jarvis_voice.is_file() and voice.lower() == "default":
+    if model == "6.8m" and jarvis_voice.is_file() and voice.lower() in {
+        "default", "tilly", "reuben", "sterling", "russell", "toby",
+        "harper", "marlowe", "brooklyn", "freya",
+    }:
         voice = "jarvis"
     if model == "4.5m":
         allowed = {"Tilly", "Reuben", "Sterling", "Russell", "Toby", "Harper", "Marlowe", "Brooklyn", "Freya"}
