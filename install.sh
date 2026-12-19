@@ -145,11 +145,12 @@ if [ "$WITH_PHONON" -eq 1 ]; then
         CARGO_BUILD_JOBS=1 CARGO_PROFILE_RELEASE_DEBUG=0 cargo install ptts --version 0.9.0 --locked --features cli \
             || warn "Could not build Phonon 0.9. Retry: cargo install ptts --version 0.9.0 --locked --features cli"
     fi
+    # Do not fetch both checkpoints during the base install. The voice setup
+    # downloads/imports only the model the user selects.
     if [ -z "${JARVIS_PHONON_ARCHIVE:-}" ] && [ -f "$ROOT/models.zip" ]; then
         export JARVIS_PHONON_ARCHIVE="$ROOT/models.zip"
     fi
-    python "$ROOT/scripts/prepare_phonon_assets.py" --model all \
-        || warn "Compact Phonon assets were not prepared. Use: python scripts/prepare_phonon_assets.py --model all --archive /path/to/models.zip"
+    info "Phonon runtime ready; run jarvis-setup voice to install only the selected model."
     # Build the persistent worker once during installation, not on first speech.
     if command -v cargo >/dev/null 2>&1 && [ -f "$ROOT/voice/phonon_worker/Cargo.toml" ]; then
         info "Building JARVIS persistent Phonon 0.9 worker..."
