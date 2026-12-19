@@ -134,33 +134,32 @@ ok "Runtime and voice folders ready inside $ROOT."
 
 # ───────────────────────── Phonon TTS (optional, local/offline) ─────────────────────────
 if [ "$WITH_PHONON" -eq 1 ]; then
-    info "Setting up Phonon TTS (Rust CLI + q8 model + voice embeddings)..."
+    info "Setting up Phonon TTS 0.9 (4.5M + 6.8M compact q8 models)..."
     pkg install -y rust clang make cmake curl mpv sox \
         || warn "Some Phonon build/runtime packages could not be installed."
     export PATH="$HOME/.cargo/bin:$PATH"
-    if command -v ptts >/dev/null 2>&1 || [ -x "$HOME/.cargo/bin/ptts" ]; then
-        ok "Phonon ptts CLI already installed."
+    PHONON_VERSION="$(ptts --version 2>/dev/null || true)"
+    if [[ "$PHONON_VERSION" == *"0.9.0"* ]]; then
+        ok "Phonon 0.9 CLI already installed."
     else
-        info "Building ptts with Cargo; the first build can take several minutes."
-        CARGO_BUILD_JOBS=1 CARGO_PROFILE_RELEASE_DEBUG=0 cargo install ptts --locked --features cli \
-            || warn "Could not build ptts. Retry: cargo install ptts --locked --features cli"
+        info "Building Phonon 0.9 with Cargo; the first build can take several minutes."
+        CARGO_BUILD_JOBS=1 CARGO_PROFILE_RELEASE_DEBUG=0 cargo install ptts --version 0.9.0 --locked --features cli --force \
+            || warn "Could not build Phonon 0.9. Retry: cargo install ptts --version 0.9.0 --locked --features cli"
     fi
-    python "$ROOT/scripts/prepare_phonon_assets.py" \
-        || warn "Phonon assets did not finish downloading. Retry: python scripts/prepare_phonon_assets.py"
-    # Build the persistent JARVIS worker during installation, not in response
-    # to the first spoken sentence. Startup warmup will then only load the model.
+    if [ -z "${JARVIS_PHONON_ARCHIVE:-}" ] && [ -f "$ROOT/models.zip" ]; then
+        export JARVIS_PHONON_ARCHIVE="$ROOT/models.zip"
+    fi
+    python "$ROOT/scripts/prepare_phonon_assets.py" --model all \
+        || warn "Compact Phonon assets were not prepared. Use: python scripts/prepare_phonon_assets.py --model all --archive /path/to/models.zip"
+    # Build the persistent worker once during installation, not on first speech.
     if command -v cargo >/dev/null 2>&1 && [ -f "$ROOT/voice/phonon_worker/Cargo.toml" ]; then
-        info "Building JARVIS persistent Phonon worker (one-time setup)..."
+        info "Building JARVIS persistent Phonon 0.9 worker..."
         CARGO_HTTP_TIMEOUT=180 CARGO_HTTP_LOW_SPEED_LIMIT=1 CARGO_NET_RETRY=3 \
             CARGO_BUILD_JOBS=1 CARGO_PROFILE_RELEASE_DEBUG=0 cargo build --release --manifest-path "$ROOT/voice/phonon_worker/Cargo.toml" \
-            && ok "Persistent Phonon worker built; JARVIS can preload it at startup." \
-            || warn "Persistent worker build failed; JARVIS will retry during startup and may use the slower CLI fallback."
+            && ok "Phonon 0.9 worker built; JARVIS can preload either compact model." \
+            || warn "Phonon worker build failed; JARVIS will retry during startup."
     fi
-    if command -v ptts >/dev/null 2>&1 || [ -x "$HOME/.cargo/bin/ptts" ]; then
-        ok "Phonon CLI installed. Select it with: jarvis-setup voice"
-    else
-        warn "Phonon assets may be present, but ptts is not installed yet."
-    fi
+    ok "Phonon setup section complete. Select 4.5M or 6.8M with: jarvis-setup voice"
 fi
 
 # ───────────────────────── complete voice asset installation ─────────────────────────
