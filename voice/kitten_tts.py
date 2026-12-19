@@ -91,9 +91,9 @@ def ensure_server(timeout: float = 180.0) -> dict:
 
         # The worker ships with JARVIS; users no longer need a separate
         # ~/KittenTTS checkout or external worker path.
-        worker = ROOT / "voice" / "kitten_worker.py"
+        worker = ROOT / "jarvis.py"
         if not worker.is_file():
-            raise FileNotFoundError(f"Bundled KittenTTS worker is missing: {worker}")
+            raise FileNotFoundError(f"Consolidated JARVIS Python runtime is missing: {worker}")
 
         log_dir = ROOT / "logs"
         log_dir.mkdir(parents=True, exist_ok=True)
@@ -116,7 +116,7 @@ def ensure_server(timeout: float = 180.0) -> dict:
 
         with log_path.open("a", encoding="utf-8") as log:
             _worker_proc = subprocess.Popen(
-                [sys.executable, str(worker)],
+                [sys.executable, str(worker), "--embedded-module", "voice.kitten_worker"],
                 cwd=str(ROOT),
                 env=env,
                 stdin=subprocess.DEVNULL,
