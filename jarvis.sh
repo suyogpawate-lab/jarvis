@@ -21,9 +21,8 @@ case "$ACTION" in
         if ! pgrep -f "phonon_server" >/dev/null 2>&1; then
             nohup "$PYTHON_BIN" -c "from jarvis import warmup; warmup()" > "$LOGS_DIR/phonon_server.log" 2>&1 &
             PHONON_PID=$!
-            sleep 0.5
-            if kill -0 "$PHONON_PID" 2>/dev/null; then
-                echo "[JARVIS] Phonon bootstrap completed (PID $PHONON_PID)."
+            if wait "$PHONON_PID"; then
+                echo "[JARVIS] Phonon bootstrap completed."
             else
                 echo "[JARVIS] Phonon bootstrap failed; inspect $LOGS_DIR/phonon_server.log." >&2
                 exit 1
