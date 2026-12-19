@@ -799,8 +799,13 @@ async function runOcriaWorker() {
   const readline = require("readline");
   const { pathToFileURL } = require("url");
   const ocriaRequire = createRequire(path.join(__dirname, "knowledge_hub", "package.json"));
+  const packageJsonPath = ocriaRequire.resolve("@llamaindex/liteparse-wasm/package.json");
+  const packageRoot = path.dirname(packageJsonPath);
+  const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, "utf8"));
+  const importEntry = packageJson.exports?.["."]?.import || packageJson.module || packageJson.main;
+  if (!importEntry) throw new Error("OCRia LiteParse package has no ESM entry point.");
+  const libraryPath = path.resolve(packageRoot, importEntry);
   const wasmPath = ocriaRequire.resolve("@llamaindex/liteparse-wasm/liteparse_wasm_bg.wasm");
-  const libraryPath = ocriaRequire.resolve("@llamaindex/liteparse-wasm");
   const { initSync, LiteParse, OcriaNano } = await import(pathToFileURL(libraryPath).href);
 
   initSync({ module: fs.readFileSync(wasmPath) });
