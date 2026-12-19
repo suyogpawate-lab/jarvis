@@ -23,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WORKER_DIR = ROOT / "voice" / "phonon_worker"
 WORKER_BIN = WORKER_DIR / "target" / "release" / "jarvis-phonon-worker"
-SERVER_SCRIPT = ROOT / "voice" / "phonon_server.py"
+SERVER_SCRIPT = ROOT / "jarvis.py"
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("JARVIS_PHONON_SERVER_PORT", "21346"))
 BASE_URL = f"http://{HOST}:{PORT}"
@@ -237,7 +237,7 @@ def ensure_server(timeout: float = 5.0) -> dict:
             if not launched and not _port_open():
                 with log_path.open("a", encoding="utf-8") as log:
                     server_process = subprocess.Popen(
-                        [sys.executable, str(SERVER_SCRIPT)],
+                        [sys.executable, str(SERVER_SCRIPT), "--embedded-module", "voice.phonon_server"],
                         cwd=str(ROOT),
                         stdin=subprocess.DEVNULL,
                         stdout=log,
