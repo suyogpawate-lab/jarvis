@@ -1,229 +1,200 @@
 #!/usr/bin/env python3
-"""Consolidation builder to generate the definitive monolithic jarvis.py cleanly."""
-import os
-import glob
+"""Build the self-contained JARVIS Python runtime without flattening module globals.
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
-OUTPUT_PY = os.path.join(ROOT, "jarvis.py")
-
-MODULE_DIRS = [
-    "intelligence", "messaging", "agents", "automation", "voice", "security",
-    "osint", "social", "search", "monitoring", "routing", "screen_cast",
-    "knowledge_hub", "workers", "web", "whatsapp", "android", "integrations", "skills", "lib",
-    "tools", "memory", "core", "auto_update", "workspace"
-]
-
-def build_monolith():
-    py_files = []
-
-    # 1. Collect from module directories
-    for mod_dir in MODULE_DIRS:
-        mod_path = os.path.join(ROOT, mod_dir)
-        if not os.path.isdir(mod_path):
-            continue
-        for root, dirs, files in os.walk(mod_path):
-            if "tests" in root or "dist" in root or "node_modules" in root:
-                continue
-            for file in files:
-                if file.endswith(".py"):
-                    if "kitten_worker" in file or "phonon_server" in file or "piper_server" in file or "sherpa_server" in file:
-                        continue
-                    py_files.append(os.path.join(root, file))
-
-    # 2. Collect root level jarvis_env.py and auto_update.py
-    for name in ("jarvis_env.py", "auto_update.py"):
-        p = os.path.join(ROOT, name)
-        if os.path.exists(p):
-            py_files.append(p)
-
-    py_files = sorted(list(set(py_files)))
-
-    def sort_key(path):
-        p = path.replace("\\", "/")
-        if "jarvis_env.py" in p:
-            return (0, p)
-        if "auto_update.py" in p:
-            return (0.5, p)
-        if "base.py" in p:
-            return (1, p)
-        if "text_chunking.py" in p:
-            return (2, p)
-        if "openai_compatible.py" in p:
-            return (3, p)
-        if "ai_provider.py" in p:
-            return (4, p)
-        if "osint/core/adapter.py" in p:
-            return (4.5, p)
-        if "router.py" in p:
-            return (5, p)
-        if "memory/storage.py" in p:
-            return (6, p)
-        if "memory/manager.py" in p or "manager.py" in p:
-            return (7, p)
-        if "monitoring/notification_ingestor.py" in p:
-            return (8, p)
-        return (9, p)
-
-    py_files = sorted(py_files, key=sort_key)
-
-    header = '''#!/usr/bin/env python3
-"""JARVIS Consolidated Monolithic Python Runtime (jarvis.py).
-
-Contains the complete Python application logic, conversational controller,
-full-duplex engine, text chunking, Phonon TTS client/server, UnifiedOrchestrator,
-agents, automation, security guards, knowledge hub, screen cast, tool registry,
-and module shims ensuring 100% compatibility with all internal test suites.
+The generated jarvis.py embeds the application modules and exposes a real
+PEP-451 importer, preserving package namespaces and ordinary Python imports.
+Model files, native executables, databases, credentials, and user data remain
+external and are never bundled into this source file.
 """
 from __future__ import annotations
 
+import ast
 import os
-import sys
-import threading
-import time
-import json
-import queue
-import enum
-import urllib.request
-import urllib.error
-import subprocess
-import tempfile
-import fcntl
-import socket
-import pathlib
-import re
-import types
-import datetime
 from pathlib import Path
-from unittest.mock import MagicMock, patch
 
-# --- UNIFIED MODULE SHIM FOR ALL INTERNAL PACKAGES & SUBMODULES ---
+ROOT = Path(__file__).resolve().parent
+OUTPUT_PY = ROOT / "jarvis.py"
+SKIP_PARTS = {
+    ".git", ".venv", "venv", "__pycache__", ".pytest_cache",
+    "node_modules", "tests", "dist", "build",
+}
+SKIP_ROOT_FILES = {"jarvis.py", "build_monolith.py", "conftest.py"}
 
-class MonolithModuleShim(types.ModuleType):
-    def __getattr__(self, name):
-        main_mod = sys.modules.get("jarvis") or sys.modules.get("__main__")
-        if main_mod and hasattr(main_mod, name):
-            return getattr(main_mod, name)
-        raise AttributeError(f"Monolith module shim has no attribute '{name}'")
 
-_INTERNAL_MODULES = [
-    "intelligence", "messaging", "agents", "automation", "voice", "security",
-    "osint", "social", "search", "monitoring", "routing", "screen_cast",
-    "knowledge_hub", "workers", "web", "whatsapp", "android", "integrations", "skills", "lib",
-    "tools", "memory", "core", "auto_update", "jarvis_env", "search.search_hub",
-    "intelligence.orchestrator", "intelligence.groq_reasoner", "intelligence.mirage_engine",
-    "intelligence.unified_identity", "intelligence.unified_context", "intelligence.vision_engine",
-    "intelligence.action_policy",
-    "messaging.whatsapp_manager", "messaging.email_manager", "messaging.contacts_manager",
-    "messaging.link_inspector", "messaging.style_profile", "messaging.email_config", "messaging.whatsapp_autoreply",
-    "agents.ai_provider", "agents.agent_engine", "agents.agent_runtime", "agents.autonomous_agent", "agents.base", "agents.fast_agent", "agents.groq_keys",
-    "automation.agent_engine", "automation.agent_runtime", "automation.aie",
-    "automation.command_dispatcher", "automation.owner_contact", "automation.research_monitor",
-    "automation.autonomy_supervisor", "automation.coding_backend", "automation.conversational_research",
-    "automation.job_manager", "automation.mission_insights", "automation.overnight_planner",
-    "automation.overnight_research", "automation.owner_audio_bridge", "automation.scheduler", "automation.skill_forge", "automation.task_executor",
-    "voice.phonon_tts", "voice.text_chunking", "voice.voice_policy", "voice.conversational_controller", "voice.full_duplex_engine",
-    "monitoring.alert_monitor", "monitoring.terminal_background_logging", "monitoring.doctor", "monitoring.health_manager", "monitoring.notification_watcher",
-    "security.command_guard", "security.native_oauth",
-    "android.command_guard", "android.app_aliases", "android.termux_float",
-    "screen_cast.receiver", "screen_cast.perception", "screen_cast.screen_cast",
-    "knowledge_hub.knowledge_hub", "knowledge_hub.app", "workers.autonomous_worker",
-    "tools.registry", "tools.mcp_client", "tools.skills", "memory.chat_history", "memory.storage",
-    "integrations.background", "integrations.oauth", "integrations.providers", "integrations.webhooks",
-    "workspace.manager", "skills.multi_install", "core.core", "core.discussion", "core.temporal_context"
-]
+def module_name(relative_path: str) -> str:
+    parts = relative_path.replace("\\", "/").split("/")
+    filename = parts.pop()
+    stem = filename[:-3]
+    if stem != "__init__":
+        parts.append(stem)
+    return ".".join(part.replace("-", "_") for part in parts if part)
 
-for mod_name in _INTERNAL_MODULES:
-    if mod_name not in sys.modules:
-        sys.modules[mod_name] = MonolithModuleShim(mod_name)
 
-jarvis_env = sys.modules[__name__]
-sys.modules["jarvis_env"] = sys.modules[__name__]
-'''
+def export_names(source: str) -> set[str]:
+    try:
+        tree = ast.parse(source)
+    except SyntaxError as exc:
+        raise SyntaxError(f"Cannot embed invalid Python source: {exc}") from exc
+    names: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+        elif isinstance(node, (ast.Assign, ast.AnnAssign, ast.NamedExpr)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            for target in targets:
+                for item in ast.walk(target):
+                    if isinstance(item, ast.Name):
+                        names.add(item.id)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            for alias in node.names:
+                names.add(alias.asname or alias.name.split(".")[0])
+    return names
 
-    body = []
-    internal_prefixes = (
-        "agents", "automation", "voice", "intelligence", "messaging", "monitoring",
-        "security", "android", "screen_cast", "knowledge_hub", "workers", "integrations",
-        "tools", "memory", "core", "routing", "social", "osint", "web", "whatsapp", "lib", "skills", "jarvis_env", "search", "workspace"
-    )
 
-    for fp in py_files:
-        rel = os.path.relpath(fp, ROOT)
-        try:
-            with open(fp, "r", encoding="utf-8") as f:
-                content = f.read()
-        except Exception:
-            continue
-
-        body.append(f"\n# ==================== SOURCE: {rel} ====================\n")
-        lines = []
-        in_multiline_import = False
-        for line in content.splitlines():
-            stripped = line.strip()
-            if stripped.startswith("from __future__"):
+def collect_sources():
+    entries = {}
+    exports = {}
+    for current, dirs, files in os.walk(ROOT):
+        rel_dir = Path(current).relative_to(ROOT)
+        dirs[:] = sorted(
+            name for name in dirs
+            if name not in SKIP_PARTS and not name.startswith(".")
+        )
+        for filename in sorted(files):
+            if not filename.endswith(".py"):
                 continue
-            if stripped.startswith("from .") or stripped.startswith("import ."):
-                line = "# " + line
-                if "(" in stripped and not stripped.endswith(")"):
-                    in_multiline_import = True
-            elif in_multiline_import:
-                line = "# " + line
-                if ")" in stripped:
-                    in_multiline_import = False
-            elif "(" in stripped and not stripped.endswith(")"):
-                for prefix in internal_prefixes:
-                    if stripped.startswith(f"from {prefix}"):
-                        in_multiline_import = True
-                        line = "# " + line
-                        break
-            elif in_multiline_import:
-                line = "# " + line
-                if ")" in stripped:
-                    in_multiline_import = False
-            else:
-                for prefix in internal_prefixes:
-                    if stripped.startswith(f"from {prefix}") or stripped.startswith(f"import {prefix}"):
-                        line = "# " + line
-                        break
-            lines.append(line)
-        if rel.replace("\\", "/") == "voice/phonon_tts.py":
-            lines = [
-                line.replace(
-                    "ROOT = Path(__file__).resolve().parents[1]",
-                    "_PHONON_ROOT = Path(__file__).resolve().parent",
-                )
-                for line in lines
-            ]
-            lines = [
-                line.replace("WORKER_DIR = ROOT /", "WORKER_DIR = _PHONON_ROOT /")
-                    .replace("SERVER_SCRIPT = ROOT /", "SERVER_SCRIPT = _PHONON_ROOT /")
-                    .replace("cwd=str(ROOT)", "cwd=str(_PHONON_ROOT)")
-                for line in lines
-            ]
-            body.append("\n".join(lines))
-            body.append(
-                "\n# Preserve Phonon API before later flattened modules reuse these names.\n"
-                "phonon_ensure_server = ensure_server\n"
-                "phonon_warmup = warmup\n"
-            )
-        else:
-            body.append("\n".join(lines))
+            rel = (rel_dir / filename).as_posix()
+            if rel in SKIP_ROOT_FILES or rel == "__init__.py":
+                continue
+            name = module_name(rel)
+            if not name:
+                continue
+            source = (ROOT / rel).read_text(encoding="utf-8")
+            is_package = filename == "__init__.py"
+            if name in entries:
+                raise RuntimeError(f"Duplicate embedded Python module name: {name}")
+            entries[name] = (rel, is_package, source)
+            for symbol in export_names(source):
+                exports.setdefault(symbol, name)
 
-    footer = (
-        "\n\n# --- Public Phonon bootstrap API ---\n"
-        "def ensure_server(timeout=5.0):\n"
-        "    return phonon_ensure_server(timeout)\n\n"
-        "def warmup():\n"
-        "    return phonon_warmup()\n\n"
-        "if __name__ == '__main__':\n"
-        "    print('JARVIS Python Monolith Runtime')\n"
+    packages = set()
+    for name in entries:
+        parts = name.split(".")
+        for index in range(1, len(parts)):
+            packages.add(".".join(parts[:index]))
+    return entries, packages, exports
+
+
+def build_monolith():
+    entries, packages, exports = collect_sources()
+    lines = [
+        "#!/usr/bin/env python3",
+        '"""JARVIS single-file Python application runtime.',
+        "",
+        "Application modules are embedded and imported with normal module",
+        "namespaces. External voice/vision models and persistent user data",
+        "remain outside this file.",
+        '"""',
+        "from __future__ import annotations",
+        "",
+        "import importlib",
+        "import importlib.abc",
+        "import importlib.util",
+        "import os",
+        "import sys",
+        "from pathlib import Path",
+        "",
+        "ROOT = Path(__file__).resolve().parent",
+        "if str(ROOT) not in sys.path:",
+        "    sys.path.insert(0, str(ROOT))",
+        "sys.modules.setdefault('jarvis', sys.modules[__name__])",
+        "",
+        "_EMBEDDED_SOURCES = {",
+    ]
+    for name in sorted(entries):
+        rel, is_package, source = entries[name]
+        lines.append(f"    {name!r}: ({rel!r}, {is_package!r}, {source!r}),")
+    lines.extend(["}", "", "_EMBEDDED_PACKAGES = {"])
+    for name in sorted(packages):
+        lines.append(f"    {name!r},")
+    lines.extend(["}", "", "_EMBEDDED_EXPORTS = {"])
+    for symbol in sorted(exports):
+        lines.append(f"    {symbol!r}: {exports[symbol]!r},")
+    lines.extend([
+        "}",
+        "",
+        "class _EmbeddedModuleFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):",
+        "    def find_spec(self, fullname, path=None, target=None):",
+        "        if fullname in _EMBEDDED_SOURCES:",
+        "            is_package = _EMBEDDED_SOURCES[fullname][1]",
+        "            return importlib.util.spec_from_loader(fullname, self, is_package=is_package)",
+        "        if fullname in _EMBEDDED_PACKAGES:",
+        "            return importlib.util.spec_from_loader(fullname, self, is_package=True)",
+        "        return None",
+        "",
+        "    def exec_module(self, module):",
+        "        fullname = module.__spec__.name",
+        "        entry = _EMBEDDED_SOURCES.get(fullname)",
+        "        if entry is None:",
+        "            package_path = ROOT.joinpath(*fullname.split('.'))",
+        "            module.__path__ = [str(package_path)]",
+        "            module.__package__ = fullname",
+        "            return",
+        "        relative_path, is_package, source = entry",
+        "        source_path = ROOT / relative_path",
+        "        module.__file__ = str(source_path)",
+        "        module.__package__ = fullname if is_package else fullname.rpartition('.')[0]",
+        "        if is_package:",
+        "            module.__path__ = [str(source_path.parent)]",
+        "        code = compile(source, str(source_path), 'exec', dont_inherit=True)",
+        "        exec(code, module.__dict__)",
+        "",
+        "_EMBEDDED_FINDER = _EmbeddedModuleFinder()",
+        "sys.meta_path.insert(0, _EMBEDDED_FINDER)",
+        "",
+        "def __getattr__(name):",
+        "    target = _EMBEDDED_EXPORTS.get(name)",
+        "    if target is None:",
+        "        raise AttributeError(f'module {__name__!r} has no attribute {name!r}')",
+        "    value = getattr(importlib.import_module(target), name)",
+        "    globals()[name] = value",
+        "    return value",
+        "",
+        "def __dir__():",
+        "    return sorted(set(globals()) | set(_EMBEDDED_EXPORTS))",
+        "",
+        "def ensure_server(timeout=5.0):",
+        "    from voice.phonon_tts import ensure_server as _ensure_server",
+        "    return _ensure_server(timeout)",
+        "",
+        "def warmup():",
+        "    from voice.phonon_tts import warmup as _warmup",
+        "    return _warmup()",
+        "",
+        "def load_env(*args, **kwargs):",
+        "    from jarvis_env import load_env as _load_env",
+        "    return _load_env(*args, **kwargs)",
+        "",
+        "def _run_embedded_module(name):",
+        "    module = importlib.import_module(name)",
+        "    entry = getattr(module, 'main', None)",
+        "    if callable(entry):",
+        "        entry()",
+        "",
+        "if __name__ == '__main__':",
+        "    if len(sys.argv) >= 3 and sys.argv[1] == '--embedded-module':",
+        "        _run_embedded_module(sys.argv[2])",
+        "    else:",
+        "        print('JARVIS Python Runtime — embedded modules ready')",
+        "",
+    ])
+    content = "\n".join(lines)
+    OUTPUT_PY.write_text(content, encoding="utf-8")
+    print(
+        f"Generated {OUTPUT_PY.name}: {len(content)} characters, "
+        f"{len(entries)} embedded modules, {len(exports)} exported names."
     )
 
-    full_content = header + "\n".join(body) + footer
-
-    with open(OUTPUT_PY, "w", encoding="utf-8") as out:
-        out.write(full_content)
-    print(f"Successfully generated {OUTPUT_PY} ({len(full_content)} chars)")
 
 if __name__ == "__main__":
     build_monolith()
