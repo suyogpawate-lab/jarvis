@@ -1,6 +1,7 @@
 use ptts::checkpoint::{Checkpoint, ResolveOptions};
 use ptts::preprocess::Lang;
 use ptts::synth::{DeviceKind, Quant, SpeechOptions};
+use ptts::voice_catalog::{VoiceCatalog, DEFAULT_VOICE_CATALOG};
 use serde::Deserialize;
 use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
@@ -50,6 +51,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     )?;
     let mut tts = checkpoint.builder(Lang::En).device(DeviceKind::Cpu).build()?;
     checkpoint.register_voices(&mut tts);
+    let voice_catalog = VoiceCatalog::new(DEFAULT_VOICE_CATALOG)?;
     // Best-effort residency: ask Linux/Android to pin current and future pages.
     // Android may reject this because RLIMIT_MEMLOCK is commonly very small.
     let memory_lock = if std::env::var("JARVIS_PHONON_MLOCK")
@@ -74,9 +76,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         })
     };
     let available = tts.voices();
-    if voice != "default" && !available.iter().any(|name| name == &voice) {
-        return Err(format!("voice '{voice}' is not registered; available voices: {}", available.join(", ")).into());
-    }
     eprintln!("[JARVIS Phonon] Model loaded once; persistent worker ready.");
     respond(serde_json::json!({
         "ready": true,
@@ -92,15 +91,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             let request: Request = serde_json::from_str(&line)?;
-            let selected_voice = request.voice.as_deref().unwrap_or(voice.as_str());
-            if selected_voice != "default" && !available.iter().any(|name| name.as_str() == selected_voice) {
-                return Err(format!(
-                    "voice '{}' is not registered; available voices: {}",
-                    selected_voice,
-                    available.join(", ")
-                ).into());
-            }
-            let options = SpeechOptions::default().voice(selected_voice.to_string());
+            let requested_voice = request.voice.as_deref().unwrap_or(voice.as_str());
+            // Local checkpoint voices (including voices/jarvis.safetensors) are reused.
+            // Otherwise the official catalog fetches only the selected voice file.
+            let selected_voice = voice_catalog.register(&mut tts, requested_voice)?;
+            let options = SpeechOptions::default().voice(selected_voice);
             if request.stream {
                 let sample_rate = tts.sample_rate();
                 let stream = tts.stream_with(&request.text, &options)?;

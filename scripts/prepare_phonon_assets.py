@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
-"""Prepare compact Gradium Phonon checkpoints for JARVIS on Termux.
+"""Prepare compact Gradium Phonon checkpoints from the locally supplied ZIP only.
 
-Use --archive with the supplied models.zip for an offline import. Without an
-archive, official Hugging Face files are downloaded; HF_TOKEN may be required.
+This utility is intentionally offline: it never downloads model files.
 """
 from __future__ import annotations
-import argparse, os, shutil, sys, time, urllib.error, urllib.request, zipfile
+import argparse, os, shutil, sys, zipfile
 from pathlib import Path, PurePosixPath
 
 MODEL_ROOT = Path(os.environ.get("JARVIS_PHONON_ROOT", str(Path.home() / "phonon-models"))).expanduser()
 ARCHIVE = os.environ.get("JARVIS_PHONON_ARCHIVE", "").strip()
 SPECS = {
-    "4.5m": {"folder": "phonon-4.5m", "repo": "gradium/phonon-4.5m-en-9voices",
+    "4.5m": {"folder": "phonon-4.5m",
              "files": {"config.json": 100, "tokenizer.json": 100_000, "model.q8.gguf": 10_000_000}},
-    "6.8m": {"folder": "phonon-6.8m", "repo": "gradium/phonon-6.8m-en",
+    "6.8m": {"folder": "phonon-6.8m",
              "files": {"config.json": 100, "tokenizer.json": 100_000, "model.q8.gguf": 13_000_000,
                        "default-voice.safetensors": 1000}},
 }
@@ -22,37 +21,33 @@ LEGACY_VOICES = {"edwin":"zUCxzrOrugTSis03","toby":"dME3IWyZBvmh1n1q","aldric":"
                  "trevor":"0zLApsZfVLLNaEGl","hugh":"YyKcxPG7iIgS3jsK","spencer":"JOW0vchyswkQUMDS",
                  "bramwell":"y2eiKxtQo2B67deU"}
 
-def download(url: str, destination: Path, minimum_size: int) -> None:
-    if destination.is_file() and destination.stat().st_size >= minimum_size:
-        print(f"[PHONON] Already present: {destination}")
-        return
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    partial = destination.with_name(destination.name + ".part")
-    headers = {"User-Agent":"JARVIS-Phonon-Setup/2.0"}
-    token = os.environ.get("HF_TOKEN", "").strip()
-    if token: headers["Authorization"] = f"Bearer {token}"
-    last_error = None
-    for attempt in range(1, 4):
-        try:
-            request = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(request, timeout=90) as response, partial.open("wb") as out:
-                while True:
-                    block = response.read(1024 * 1024)
-                    if not block: break
-                    out.write(block)
-            size = partial.stat().st_size
-            if size < minimum_size: raise RuntimeError(f"download too small ({size} bytes)")
-            partial.replace(destination)
-            print(f"[PHONON] Downloaded {destination.name} ({size:,} bytes)")
-            return
-        except (OSError, urllib.error.URLError, TimeoutError, RuntimeError) as exc:
-            last_error = exc
-            partial.unlink(missing_ok=True)
-            if attempt < 3:
-                print(f"[PHONON] Retry {attempt}/3: {exc}", file=sys.stderr)
-                time.sleep(attempt * 2)
-    raise RuntimeError(f"Could not download {destination.name}: {last_error}. "
-                       "Accept the model terms and set HF_TOKEN, or import models.zip with --archive.")
+def find_archive(explicit: Path | None = None) -> Path:
+    candidates = []
+    if explicit:
+        candidates.append(explicit.expanduser())
+    if ARCHIVE:
+        candidates.append(Path(ARCHIVE).expanduser())
+    candidates.extend([
+        Path(__file__).resolve().parents[1] / "models.zip",
+        Path(__file__).resolve().parents[1] / "assets" / "models.zip",
+        Path.home() / "models.zip",
+        Path.home() / "phonon-models.zip",
+        Path.home() / "storage" / "downloads" / "models.zip",
+        Path("/sdcard/Download/models.zip"),
+        Path("/storage/emulated/0/Download/models.zip"),
+    ])
+    seen = set()
+    for candidate in candidates:
+        key = str(candidate)
+        if key in seen:
+            continue
+        seen.add(key)
+        if candidate.is_file():
+            print(f"[PHONON] Using supplied local archive: {candidate}")
+            return candidate
+    searched = "\\n".join(f"  - {item}" for item in candidates)
+    raise RuntimeError("No supplied models.zip found. Checked these local paths:\\n" + searched)
+
 
 def archive_member(zf: zipfile.ZipFile, folder: str, filename: str) -> str | None:
     suffix = f"models/{folder}/{filename}"
@@ -73,54 +68,60 @@ def import_archive(archive: Path, model: str, destination: Path) -> None:
             if target.stat().st_size < minimum: raise RuntimeError(f"Incomplete archive asset: {member}")
             print(f"[PHONON] Imported {filename} ({target.stat().st_size:,} bytes)")
         if model == "6.8m":
-            member = archive_member(zf, spec["folder"], "jarvis.safetensors")
-            if member:
-                target = destination / "voices" / "jarvis.safetensors"
+            # Import every custom voice embedding supplied at the model root or in voices/.
+            model_marker = f"models/{spec['folder']}/"
+            voice_members = []
+            for item in zf.namelist():
+                normalized = str(PurePosixPath(item))
+                marker_at = normalized.find(model_marker)
+                if marker_at < 0:
+                    continue
+                relative = normalized[marker_at + len(model_marker):]
+                relative_path = PurePosixPath(relative)
+                if relative_path.suffix != ".safetensors" or relative_path.name == "default-voice.safetensors":
+                    continue
+                if len(relative_path.parts) == 1 or (
+                    len(relative_path.parts) == 2 and relative_path.parts[0] in {"voices", "embeddings"}
+                ):
+                    voice_members.append((item, relative_path.name))
+            seen = set()
+            for member, filename in voice_members:
+                if filename.lower() in seen:
+                    continue
+                seen.add(filename.lower())
+                target = destination / "voices" / filename
                 target.parent.mkdir(parents=True, exist_ok=True)
-                with zf.open(member) as src, target.open("wb") as dst: shutil.copyfileobj(src, dst)
-                if target.stat().st_size < 1000: raise RuntimeError("Incomplete JARVIS voice embedding")
-                print(f"[PHONON] Imported custom JARVIS voice ({target.stat().st_size:,} bytes)")
+                with zf.open(member) as src, target.open("wb") as dst:
+                    shutil.copyfileobj(src, dst)
+                if target.stat().st_size < 1000:
+                    raise RuntimeError(f"Incomplete Phonon voice embedding: {member}")
+                print(f"[PHONON] Imported voice {target.stem} ({target.stat().st_size:,} bytes)")
 
 def prepare_small(model: str, archive: Path | None) -> None:
     spec = SPECS[model]
     configured_dir = os.environ.get("JARVIS_PHONON_DIR", "").strip()
     destination = Path(configured_dir).expanduser() if configured_dir else MODEL_ROOT / spec["folder"]
-    if archive:
-        import_archive(archive, model, destination)
-    else:
-        base = f"https://huggingface.co/{spec['repo']}/resolve/main"
-        for filename, minimum in spec["files"].items():
-            download(f"{base}/{filename}", destination / filename, minimum)
+    if archive is None:
+        raise RuntimeError("Offline-only setup requires the supplied local models.zip.")
+    import_archive(archive, model, destination)
     (destination / "MODEL-LICENSE.txt").write_text(
         "Model weights, tokenizer and included voice assets: CC BY-NC 4.0 (non-commercial). "
         "https://creativecommons.org/licenses/by-nc/4.0/\nRuntime source is separately licensed MIT OR Apache-2.0.\n",
         encoding="utf-8")
     print(f"[PHONON] {model} ready at {destination}")
 
-def prepare_legacy() -> None:
-    destination = Path(os.environ.get("JARVIS_PHONON_DIR", str(Path.home() / "phonon-model"))).expanduser()
-    base = f"https://huggingface.co/{LEGACY_REPO}/resolve/main"
-    for filename, minimum in {"config.json":100,"tokenizer.json":100,"default-voice.safetensors":1000,
-                              "model.q8.gguf":50_000_000}.items():
-        download(f"{base}/{filename}", destination / filename, minimum)
-    voices_url = "https://huggingface.co/gradium/phonon-voices/resolve/main/voices"
-    for name, voice_id in LEGACY_VOICES.items():
-        download(f"{voices_url}/{voice_id}.safetensors", destination / "voices" / f"{name}.safetensors", 1000)
-    print(f"[PHONON] Legacy 31m checkpoint ready at {destination}")
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", choices=("4.5m","6.8m","31m","all"), default="all")
-    parser.add_argument("--archive", type=Path, default=Path(ARCHIVE).expanduser() if ARCHIVE else None,
-                        help="models.zip supplied with the two compact checkpoints")
+    parser.add_argument("--archive", type=Path, default=None,
+                        help="optional explicit path to the already supplied local models.zip")
     args = parser.parse_args()
-    if args.archive and not args.archive.is_file():
-        print(f"[PHONON ERROR] Archive not found: {args.archive}", file=sys.stderr)
-        return 2
     try:
+        if args.model == "31m":
+            raise RuntimeError("The legacy 31m model is not supported by this offline compact-model archive.")
+        archive = find_archive(args.archive)
         selected = ("4.5m","6.8m") if args.model == "all" else (args.model,)
-        for model in selected: prepare_small(model, args.archive)
-        if args.model == "31m": prepare_legacy()
+        for model in selected: prepare_small(model, archive)
     except Exception as exc:
         print(f"[PHONON ERROR] {exc}", file=sys.stderr)
         return 1

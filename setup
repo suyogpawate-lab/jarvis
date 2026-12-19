@@ -1173,6 +1173,34 @@ def step_voice(env):
         env.set("JARVIS_TTS_PROVIDER", "piper")
     elif choice in ("3", "phonon"):
         env.set("JARVIS_TTS_PROVIDER", "phonon")
+        # The persistent worker uses the ptts crate; the CLI lists the complete voice catalogue.
+        cargo = shutil.which("cargo") or str(Path.home() / ".cargo" / "bin" / "cargo")
+        if not Path(cargo).is_file():
+            if not shutil.which("pkg"):
+                warn("Termux pkg was not found. Run this section inside Termux.")
+                return
+            info("Rust/Cargo is missing; installing only the Termux Rust package required by Phonon.")
+            result = subprocess.run(["pkg", "install", "-y", "rust"], check=False)
+            if result.returncode != 0:
+                warn("Could not install Rust. No other build packages are installed automatically.")
+                return
+        os.environ["PATH"] = str(Path.home() / ".cargo" / "bin") + os.pathsep + os.environ.get("PATH", "")
+        ptts = shutil.which("ptts") or str(Path.home() / ".cargo" / "bin" / "ptts")
+        installed_version = subprocess.run(
+            [ptts, "--version"], capture_output=True, text=True, check=False
+        ) if Path(ptts).is_file() else None
+        if installed_version is not None and "0.9.0" in (installed_version.stdout + installed_version.stderr):
+            info("Phonon ptts 0.9.0 is already installed; reusing it.")
+        else:
+            info("Installing only the Phonon ptts 0.9.0 Rust CLI.")
+            result = subprocess.run(
+                ["cargo", "install", "ptts", "--version", "0.9.0", "--locked", "--features", "cli"],
+                check=False,
+            )
+            if result.returncode != 0:
+                warn("Could not install Phonon 0.9. Retry: cargo install ptts --version 0.9.0 --locked --features cli")
+                return
+        ptts = shutil.which("ptts") or str(Path.home() / ".cargo" / "bin" / "ptts")
         model = (env.get("JARVIS_PHONON_MODEL", "4.5m") or "4.5m").strip().lower()
         if model not in {"4.5m", "6.8m", "31m"}:
             model = "4.5m"
@@ -1186,33 +1214,52 @@ def step_voice(env):
             voices = ["Tilly", "Reuben", "Sterling", "Russell", "Toby", "Harper", "Marlowe", "Brooklyn", "Freya"]
             default_voice = "Tilly"
         elif model == "6.8m":
-            voices = ["default"]
             configured_dir = (env.get("JARVIS_PHONON_DIR") or "").strip()
             candidate_dir = Path(configured_dir).expanduser() if configured_dir else Path.home() / "phonon-models" / "phonon-6.8m"
-            has_jarvis_voice = (candidate_dir / "voices" / "jarvis.safetensors").is_file()
+            voices = ["default"]
+            local_voice_dir = candidate_dir / "voices"
+            if local_voice_dir.is_dir():
+                voices.extend(sorted(path.stem for path in local_voice_dir.glob("*.safetensors") if path.is_file()))
             archive_path = (env.get("JARVIS_PHONON_ARCHIVE") or "").strip()
             if archive_path and Path(archive_path).expanduser().is_file():
                 try:
                     import zipfile
                     with zipfile.ZipFile(Path(archive_path).expanduser()) as archive:
-                        has_jarvis_voice = has_jarvis_voice or any(
-                            item.endswith("models/phonon-6.8m/jarvis.safetensors")
-                            for item in archive.namelist()
-                        )
+                        marker = "models/phonon-6.8m/"
+                        for item in archive.namelist():
+                            normalized = item.replace("\\", "/")
+                            marker_at = normalized.find(marker)
+                            if marker_at < 0 or not normalized.endswith(".safetensors"):
+                                continue
+                            relative = normalized[marker_at + len(marker):]
+                            if relative.count("/") <= 1 and Path(relative).name != "default-voice.safetensors":
+                                name = Path(relative).stem
+                                if name not in voices:
+                                    voices.append(name)
                 except (OSError, zipfile.BadZipFile):
                     pass
-            if has_jarvis_voice:
-                voices.append("jarvis")
-            default_voice = "default"
+            default_voice = "jarvis" if "jarvis" in {name.lower() for name in voices} else "default"
+            # Phonon 6.8M can also use any English voice from the official voice catalogue.
+            ptts = shutil.which("ptts") or str(Path.home() / ".cargo" / "bin" / "ptts")
+            if Path(ptts).is_file():
+                catalog = subprocess.run([ptts, "--list-voices"], capture_output=True, text=True, check=False)
+                if catalog.returncode == 0 and (catalog.stdout or catalog.stderr).strip():
+                    print("\n  Phonon voice catalogue (choose an English voice):")
+                    print(catalog.stdout or catalog.stderr)
         else:
             voices = ["edwin", "toby", "aldric", "trevor", "hugh", "spencer", "bramwell", "default"]
             default_voice = "edwin"
-        voice = env.get("JARVIS_PHONON_VOICE", default_voice) or default_voice
-        if voice.lower() not in {item.lower() for item in voices}:
-            voice = default_voice
-        print("  Phonon voices: " + ", ".join(voices))
-        voice = ask("Phonon voice", default=voice).strip()
-        if voice.lower() not in {item.lower() for item in voices}:
+        voice = (env.get("JARVIS_PHONON_VOICE", "") or "").strip() or default_voice
+        if model == "6.8m" and default_voice == "jarvis" and voice.lower() in {
+            "default", "tilly", "reuben", "sterling", "russell", "toby",
+            "harper", "marlowe", "brooklyn", "freya",
+        }:
+            voice = "jarvis"
+        print("  Checkpoint voices: " + ", ".join(voices))
+        if model == "6.8m":
+            print("  Enter any English catalogue voice name or a locally installed voice.")
+        voice = ask("Phonon voice", default=voice).strip() or default_voice
+        if model != "6.8m" and voice.lower() not in {item.lower() for item in voices}:
             warn(f"Unknown Phonon voice; using {default_voice}.")
             voice = default_voice
         env.set("JARVIS_PHONON_VOICE", voice)
@@ -1384,38 +1431,11 @@ def step_voice(env):
         if not yes_no("Install the Phonon 0.9 runtime and selected model now?", default=True):
             info(f"To finish later: python scripts/prepare_phonon_assets.py --model {model}")
             return
-        if not shutil.which("pkg"):
-            warn("Termux pkg was not found. Run this section inside Termux.")
-            return
-        result = subprocess.run(["pkg", "install", "-y", "rust", "clang", "make", "cmake", "curl"], check=False)
-        if result.returncode != 0:
-            warn("Could not install Rust build prerequisites.")
-            return
-        os.environ["PATH"] = str(Path.home() / ".cargo" / "bin") + os.pathsep + os.environ.get("PATH", "")
-        ptts = shutil.which("ptts") or str(Path.home() / ".cargo" / "bin" / "ptts")
-        installed_version = subprocess.run(
-            [ptts, "--version"], capture_output=True, text=True, check=False
-        ) if Path(ptts).is_file() else None
-        if installed_version is None or "0.9.0" not in (installed_version.stdout + installed_version.stderr):
-            info("Building the Phonon 0.9 CLI; the first build can take several minutes.")
-            result = subprocess.run(
-                ["cargo", "install", "ptts", "--version", "0.9.0", "--locked", "--features", "cli", "--force"],
-                check=False,
-            )
-            if result.returncode != 0:
-                warn("Could not build Phonon 0.9. Retry: cargo install ptts --version 0.9.0 --locked --features cli --force")
-                return
-        archive = (env.get("JARVIS_PHONON_ARCHIVE") or "").strip()
-        if not archive:
-            archive = ask("Path to your supplied models.zip (Enter downloads from Hugging Face)", default="").strip()
-            if archive:
-                env.set("JARVIS_PHONON_ARCHIVE", archive)
-                env.save()
-        # The supplied archive contains both compact models; import both in one pass.
-        asset_model = "all" if archive and not configured_dir else model
+        # ptts 0.9.0 was checked/installed above; no extra clang/make/cmake/curl packages.
+        # Offline-only: the asset preparer discovers the already supplied ZIP locally.
+        # No interactive archive prompt and no network/model download fallback.
+        asset_model = model
         command = [sys.executable, str(ROOT / "scripts" / "prepare_phonon_assets.py"), "--model", asset_model]
-        if archive:
-            command.extend(["--archive", archive])
         result = subprocess.run(command, cwd=ROOT, check=False)
         if result.returncode == 0:
             ok(f"Phonon {model} assets are ready.")

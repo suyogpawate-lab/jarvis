@@ -134,23 +134,23 @@ ok "Runtime and voice folders ready inside $ROOT."
 
 # ───────────────────────── Phonon TTS (optional, local/offline) ─────────────────────────
 if [ "$WITH_PHONON" -eq 1 ]; then
-    info "Setting up Phonon TTS 0.9 (4.5M + 6.8M compact q8 models)..."
-    pkg install -y rust clang make cmake curl mpv sox \
-        || warn "Some Phonon build/runtime packages could not be installed."
+    info "Setting up Phonon TTS 0.9 runtime..."
+    # Core install already provisions Rust/Cargo and audio tools; do not reinstall them here.
     export PATH="$HOME/.cargo/bin:$PATH"
     PHONON_VERSION="$(ptts --version 2>/dev/null || true)"
     if [[ "$PHONON_VERSION" == *"0.9.0"* ]]; then
         ok "Phonon 0.9 CLI already installed."
     else
         info "Building Phonon 0.9 with Cargo; the first build can take several minutes."
-        CARGO_BUILD_JOBS=1 CARGO_PROFILE_RELEASE_DEBUG=0 cargo install ptts --version 0.9.0 --locked --features cli --force \
+        CARGO_BUILD_JOBS=1 CARGO_PROFILE_RELEASE_DEBUG=0 cargo install ptts --version 0.9.0 --locked --features cli \
             || warn "Could not build Phonon 0.9. Retry: cargo install ptts --version 0.9.0 --locked --features cli"
     fi
+    # Do not fetch both checkpoints during the base install. The voice setup
+    # downloads/imports only the model the user selects.
     if [ -z "${JARVIS_PHONON_ARCHIVE:-}" ] && [ -f "$ROOT/models.zip" ]; then
         export JARVIS_PHONON_ARCHIVE="$ROOT/models.zip"
     fi
-    python "$ROOT/scripts/prepare_phonon_assets.py" --model all \
-        || warn "Compact Phonon assets were not prepared. Use: python scripts/prepare_phonon_assets.py --model all --archive /path/to/models.zip"
+    info "Phonon runtime ready; run jarvis-setup voice to install only the selected model."
     # Build the persistent worker once during installation, not on first speech.
     if command -v cargo >/dev/null 2>&1 && [ -f "$ROOT/voice/phonon_worker/Cargo.toml" ]; then
         info "Building JARVIS persistent Phonon 0.9 worker..."
