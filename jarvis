@@ -17,7 +17,19 @@ def main():
     args = sys.argv[1:]
     action = args[0] if args else "start"
 
-    if action in ("start", "stop", "status", "test"):
+    if action in ("cli", "ui", "float"):
+        runtime = ROOT / "jarvis.py"
+        if not runtime.is_file():
+            print(f"[JARVIS Error] jarvis.py not found at {runtime}")
+            sys.exit(1)
+        command = [sys.executable, str(runtime)]
+        if action == "ui":
+            command += ["--embedded-module", "jarvis_ui"]
+        env = os.environ.copy()
+        if action == "float":
+            env["JARVIS_FLOAT_MODE"] = "1"
+        os.execve(sys.executable, command, env)
+    elif action in ("start", "stop", "status", "test"):
         sh_script = ROOT / "jarvis.sh"
         if not sh_script.is_file():
             print(f"[JARVIS Error] jarvis.sh not found at {sh_script}")
@@ -25,7 +37,7 @@ def main():
         res = subprocess.run(["bash", str(sh_script), action] + args[1:])
         sys.exit(res.returncode)
     else:
-        print("Usage: ./jarvis {start|stop|status|test}")
+        print("Usage: ./jarvis {cli|ui|float|start|stop|status|test}")
         sys.exit(1)
 
 if __name__ == "__main__":
