@@ -1,7 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/bash
-
 set -euo pipefail
-
-cd "$(dirname "$0")/whatsapp"
-
-exec node bridge.js
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+cd "$ROOT"
+exec node "$ROOT/jarvis.js"
