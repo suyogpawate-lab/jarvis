@@ -1,30 +1,37 @@
 #!/data/data/com.termux/files/usr/bin/python3
-"""Master Launcher for JARVIS (Hybrid Consolidated Runtime)."""
+"""Master Controller for JARVIS (Consolidated Four-File Architecture).
+
+Manages installation checks, startup, shutdown, status, tests, and coordination
+across jarvis.py, jarvis.js, and jarvis.sh.
+"""
 from __future__ import annotations
 import sys
 import os
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "dist"))
 
 def main():
-    print("[JARVIS] Initializing hybrid consolidated runtime...")
-    from dist.jarvis_runtime import ensure_server, warmup
-    try:
-        ensure_server()
-        print("[JARVIS] Phonon TTS backend verified.")
-    except Exception as e:
-        print(f"[JARVIS Warning] Phonon backend warning: {e}")
+    args = sys.argv[1:]
+    action = args[0] if args else "start"
 
-    if len(sys.argv) > 1 and sys.argv[1] == "test":
-        print("[JARVIS] Running validation tests...")
-        import subprocess
+    if action == "test":
+        print("[JARVIS Master] Running full-duplex regression tests...")
         res = subprocess.run([sys.executable, "-m", "pytest", "tests/test_full_duplex.py"])
         sys.exit(res.returncode)
+    elif action in ("start", "stop", "status"):
+        sh_script = ROOT / "jarvis.sh"
+        if sh_script.is_file():
+            res = subprocess.run(["bash", str(sh_script), action] + args[1:])
+            sys.exit(res.returncode)
+        else:
+            print(f"[JARVIS Error] jarvis.sh not found at {sh_script}")
+            sys.exit(1)
     else:
-        print("[JARVIS] Runtime ready. Use './jarvis test' to run regression tests or invoke python3 dist/jarvis_runtime.py.")
+        print("Usage: ./jarvis {start|stop|status|test}")
+        sys.exit(1)
 
 if __name__ == "__main__":
     main()
