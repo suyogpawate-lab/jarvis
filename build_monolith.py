@@ -191,11 +191,14 @@ def build_monolith():
         "    if callable(entry):",
         "        entry()",
         "",
-        "if __name__ == '__main__':",
+        "def main():",
         "    if len(sys.argv) >= 3 and sys.argv[1] == '--embedded-module':",
         "        _run_embedded_module(sys.argv[2])",
         "    else:",
-        "        print('JARVIS Python Runtime — embedded modules ready')",
+        "        _run_embedded_module('jarvis_cli')",
+        "",
+        "if __name__ == '__main__':",
+        "    main()",
         "",
     ])
     content = "\n".join(lines)
