@@ -15,6 +15,23 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+
+_EMBEDDED_SHERPA_TOKEN_MAPS = {
+    "alan": "_ 0\n^ 1\n$ 2\n  3\n! 4\n' 5\n( 6\n) 7\n, 8\n- 9\n. 10\n: 11\n; 12\n? 13\na 14\nb 15\nc 16\nd 17\ne 18\nf 19\nh 20\ni 21\nj 22\nk 23\nl 24\nm 25\nn 26\no 27\np 28\nq 29\nr 30\ns 31\nt 32\nu 33\nv 34\nw 35\nx 36\ny 37\nz 38\næ 39\nç 40\nð 41\nø 42\nħ 43\nŋ 44\nœ 45\nǀ 46\nǁ 47\nǂ 48\nǃ 49\nɐ 50\nɑ 51\nɒ 52\nɓ 53\nɔ 54\nɕ 55\nɖ 56\nɗ 57\nɘ 58\nə 59\nɚ 60\nɛ 61\nɜ 62\nɞ 63\nɟ 64\nɠ 65\nɡ 66\nɢ 67\nɣ 68\nɤ 69\nɥ 70\nɦ 71\nɧ 72\nɨ 73\nɪ 74\nɫ 75\nɬ 76\nɭ 77\nɮ 78\nɯ 79\nɰ 80\nɱ 81\nɲ 82\nɳ 83\nɴ 84\nɵ 85\nɶ 86\nɸ 87\nɹ 88\nɺ 89\nɻ 90\nɽ 91\nɾ 92\nʀ 93\nʁ 94\nʂ 95\nʃ 96\nʄ 97\nʈ 98\nʉ 99\nʊ 100\nʋ 101\nʌ 102\nʍ 103\nʎ 104\nʏ 105\nʐ 106\nʑ 107\nʒ 108\nʔ 109\nʕ 110\nʘ 111\nʙ 112\nʛ 113\nʜ 114\nʝ 115\nʟ 116\nʡ 117\nʢ 118\nʲ 119\nˈ 120\nˌ 121\nː 122\nˑ 123\n˞ 124\nβ 125\nθ 126\nχ 127\nᵻ 128\nⱱ 129\n0 130\n1 131\n2 132\n3 133\n4 134\n5 135\n6 136\n7 137\n8 138\n9 139\ņ 140\ñ 141\n̪ 142\n̯ 143\n̩ 144\nʰ 145\nˤ 146\nε 147\n↓ 148\n# 149\n\" 150\n↑ 151\n̺ 152\n̻ 153\n",
+    "bryce": "  3\n! 4\n\" 150\n# 149\n$ 2\n' 5\n( 6\n) 7\n, 8\n- 9\n. 10\n0 130\n1 131\n2 132\n3 133\n4 134\n5 135\n6 136\n7 137\n8 138\n9 139\n: 11\n; 12\n? 13\nX 156\n^ 1\n_ 0\na 14\nb 15\nc 16\nd 17\ne 18\nf 19\ng 154\nh 20\ni 21\nj 22\nk 23\nl 24\nm 25\nn 26\no 27\np 28\nq 29\nr 30\ns 31\nt 32\nu 33\nv 34\nw 35\nx 36\ny 37\nz 38\næ 39\nç 40\nð 41\nø 42\nħ 43\nŋ 44\nœ 45\nǀ 46\nǁ 47\nǂ 48\nǃ 49\nɐ 50\nɑ 51\nɒ 52\nɓ 53\nɔ 54\nɕ 55\nɖ 56\nɗ 57\nɘ 58\nə 59\nɚ 60\nɛ 61\nɜ 62\nɞ 63\nɟ 64\nɠ 65\nɡ 66\nɢ 67\nɣ 68\nɤ 69\nɥ 70\nɦ 71\nɧ 72\nɨ 73\nɪ 74\nɫ 75\nɬ 76\nɭ 77\nɮ 78\nɯ 79\nɰ 80\nɱ 81\nɲ 82\nɳ 83\nɴ 84\nɵ 85\nɶ 86\nɸ 87\nɹ 88\nɺ 89\nɻ 90\nɽ 91\nɾ 92\nʀ 93\nʁ 94\nʂ 95\nʃ 96\nʄ 97\nʈ 98\nʉ 99\nʊ 100\nʋ 101\nʌ 102\nʍ 103\nʎ 104\nʏ 105\nʐ 106\nʑ 107\nʒ 108\nʔ 109\nʕ 110\nʘ 111\nʙ 112\nʛ 113\nʜ 114\nʝ 115\nʟ 116\nʡ 117\nʢ 118\nʦ 155\nʰ 145\nʲ 119\nˈ 120\nˌ 121\nː 122\nˑ 123\n˞ 124\nˤ 146\ñ 141\ņ 140\n̩ 144\n̪ 142\n̯ 143\n̺ 152\n̻ 153\nβ 125\nε 147\nθ 126\nχ 127\nᵻ 128\n↑ 151\n↓ 148\nⱱ 129\n",
+}
+
+def _ensure_embedded_sherpa_tokens():
+    """Restore the tiny Sherpa token maps from this file when not installed."""
+    for voice_name, token_text in _EMBEDDED_SHERPA_TOKEN_MAPS.items():
+        token_path = ROOT / "voice" / "assets" / "sherpa" / voice_name / "tokens.txt"
+        if token_path.is_file():
+            continue
+        token_path.parent.mkdir(parents=True, exist_ok=True)
+        token_path.write_text(token_text, encoding="utf-8")
+
+_ensure_embedded_sherpa_tokens()
+
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 sys.modules.setdefault('jarvis', sys.modules[__name__])
@@ -1430,7 +1447,7 @@ def load_env(*args, **kwargs):
 def _run_embedded_module(name):
     entry = _EMBEDDED_SOURCES.get(name)
     relative_path = entry[0] if entry is not None else name.replace('.', '/') + '.py'
-    arguments = sys.argv[3:]
+    arguments = (sys.argv[3:] if len(sys.argv) >= 3 and sys.argv[1] == '--embedded-module' else sys.argv[1:])
     sys.argv = [str(ROOT / relative_path), *arguments]
     module = importlib.import_module(name)
     entry = getattr(module, 'main', None)
