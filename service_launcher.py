@@ -105,11 +105,15 @@ def _ensure_knowledge_hub():
         return _say("Knowledge Hub already running.")
 
     hub = ROOT / "knowledge_hub"
-    if not (hub / "app.py").is_file():
-        return _say("Knowledge Hub skipped: knowledge_hub/app.py not found.")
+    runtime = ROOT / "jarvis.py"
+    if not runtime.is_file():
+        return _say("Knowledge Hub skipped: consolidated jarvis.py runtime not found.")
 
     try:
-        proc = _detached([sys.executable, "app.py"], hub, "knowledge_hub.log")
+        proc = _detached(
+            [sys.executable, str(runtime), "--embedded-module", "knowledge_hub.app"],
+            ROOT, "knowledge_hub.log",
+        )
         (LOG_DIR / "knowledge_hub.pid").write_text(str(proc.pid))
     except Exception as exc:
         return _say(f"Knowledge Hub failed to start: {exc}")
@@ -135,7 +139,7 @@ def _ensure_native_integrations_worker():
         pass
     try:
         proc = _detached(
-            [sys.executable, "-m", "integrations.worker"],
+            [sys.executable, str(ROOT / "jarvis.py"), "--embedded-module", "integrations.worker"],
             ROOT, "native_integrations_worker.log",
         )
         pid_file.write_text(str(proc.pid), encoding="utf-8")
