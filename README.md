@@ -107,7 +107,7 @@ jarvis-setup --status
 | `gmail` | Gmail account(s) and a Google [App Password](https://myaccount.google.com/apppasswords), not your normal account password. Enable 2-Step Verification and ensure IMAP access is available. |
 | `whatsapp` | Link WhatsApp with a pairing code or QR code. Pairing code is convenient when WhatsApp is on the same phone. |
 | `contacts` | Optionally sync Android contacts and maintain a priority-people list. Android may ask for permission. |
-| `voice` | Select Edge TTS, Piper, Phonon, Kokoro, or KittenTTS Pico (30 voices across 8 languages). Piper combines the former Local English and Piper entries into one multilingual voice manager. You can change this later with `jarvis-setup voice` or `./voice-config`. |
+| `voice` | Select Edge TTS, Piper, Phonon, Kokoro, or KittenTTS Pico (30 voices across 8 languages). Piper provides one multilingual voice manager with official and optional community voices. You can change this later with `jarvis-setup voice` or `./voice-config`. |
 
 Press Enter to keep existing values or skip optional questions. Completed sections are saved as you go.
 
@@ -397,7 +397,7 @@ The installer builds the Phonon 0.9 Rust worker and provisions both compact chec
 
 All JARVIS-owned Piper assets and generated audio remain in repository-local directories such as `lib/piper/`, `models/piper/`, and `cache/piper/`. Existing Piper asset migration copies rather than moves source files and does not replace Termux shared ONNX Runtime libraries. Sherpa model downloads and Python dependencies are installed only if you choose the Sherpa voice, rather than being downloaded during every core installation. Do not commit model files or private runtime libraries.
 
-Long answers are processed at sentence boundaries, preserving commas and phrase prosody. Local Piper, Sherpa and Phonon synthesize the next sentence while the current sentence plays. A new response interrupts playback and discards queued chunks. The provider and voice preferences are stored in the git-ignored `.env` file.
+Long answers are processed at sentence boundaries, preserving commas and phrase prosody. Local Piper and Phonon synthesize the next sentence while the current sentence plays. A new response interrupts playback and discards queued chunks. The provider and voice preferences are stored in the git-ignored `.env` file.
 
 The acoustic wake phrase is **“Hey Jarvis”**. After the first recognized command, voice input enters continuous-conversation mode: follow-up speech is captured without another wake phrase, and JARVIS plays one pre-rendered quiet sign-off after 20 seconds of inactivity, then immediately returns to wake-word standby. Say **“Goodbye Jarvis”** to end the conversation immediately. Configure the idle window with `JARVIS_CONVERSATION_TIMEOUT` (seconds; minimum 5). JARVIS's own TTS playback keeps the conversation active and is muted from input capture. The detector consumes 16 kHz mono signed 16-bit PCM frames; Whistle transcribes each utterance after a pause. Run these checks from `~/jarvis`:
 
