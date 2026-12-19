@@ -186,9 +186,17 @@ sys.modules["jarvis_env"] = sys.modules[__name__]
                         line = "# " + line
                         break
             lines.append(line)
-        body.append("\n".join(lines))
+        if rel.replace("\\\\", "/") == "voice/phonon_tts.py":
+            content = content.replace(
+                "ROOT = Path(__file__).resolve().parents[1]",
+                "ROOT = Path(__file__).resolve().parent",
+            )
+            body.append("\\n".join(lines))
+            body.append("\\n# Preserve Phonon API before later flattened modules reuse these names.\\nphonon_ensure_server = ensure_server\\nphonon_warmup = warmup\\n")
+        else:
+            body.append("\\n".join(lines))
 
-    footer = "\n\n# --- EXPLICIT ENSURE SERVER & WARMUP ---\ndef ensure_server():\n    pass\n\ndef warmup():\n    pass\n\nif __name__ == '__main__':\n    print('JARVIS Python Monolith Runtime')\n"
+    footer = "\\n\\n# --- Public Phonon bootstrap API ---\\ndef ensure_server(timeout=5.0):\\n    return phonon_ensure_server(timeout)\\n\\ndef warmup():\\n    return phonon_warmup()\\n\\nif __name__ == '__main__':\\n    print('JARVIS Python Monolith Runtime')\\n"
 
     full_content = header + "\n".join(body) + footer
 
