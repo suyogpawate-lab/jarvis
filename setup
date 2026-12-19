@@ -1225,12 +1225,16 @@ def step_voice(env):
                 try:
                     import zipfile
                     with zipfile.ZipFile(Path(archive_path).expanduser()) as archive:
-                        prefix = "models/phonon-6.8m/"
+                        marker = "models/phonon-6.8m/"
                         for item in archive.namelist():
                             normalized = item.replace("\\", "/")
-                            if normalized.startswith(prefix) and normalized.endswith(".safetensors"):
-                                name = Path(normalized).stem
-                                if name != "default-voice" and name not in voices:
+                            marker_at = normalized.find(marker)
+                            if marker_at < 0 or not normalized.endswith(".safetensors"):
+                                continue
+                            relative = normalized[marker_at + len(marker):]
+                            if relative.count("/") <= 1 and Path(relative).name != "default-voice.safetensors":
+                                name = Path(relative).stem
+                                if name not in voices:
                                     voices.append(name)
                 except (OSError, zipfile.BadZipFile):
                     pass
