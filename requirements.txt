@@ -12,3 +12,5 @@ pypdf
 
 # IANA timezone database for portable timezone support.
 tzdata
+
+email-validator
