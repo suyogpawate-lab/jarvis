@@ -73,13 +73,25 @@ def import_archive(archive: Path, model: str, destination: Path) -> None:
             if target.stat().st_size < minimum: raise RuntimeError(f"Incomplete archive asset: {member}")
             print(f"[PHONON] Imported {filename} ({target.stat().st_size:,} bytes)")
         if model == "6.8m":
-            member = archive_member(zf, spec["folder"], "jarvis.safetensors")
-            if member:
-                target = destination / "voices" / "jarvis.safetensors"
+            # Import every supplied custom voice, not just jarvis.safetensors.
+            voice_prefix = f"models/{spec['folder']}/voices/"
+            voice_members = []
+            for item in zf.namelist():
+                normalized = str(PurePosixPath(item))
+                if normalized.startswith(voice_prefix) and normalized.endswith(".safetensors"):
+                    voice_members.append((item, Path(normalized).name))
+            # Also accept the archive's older root-level jarvis.safetensors layout.
+            root_jarvis = archive_member(zf, spec["folder"], "jarvis.safetensors")
+            if root_jarvis and not any(name.lower() == "jarvis.safetensors" for _, name in voice_members):
+                voice_members.append((root_jarvis, "jarvis.safetensors"))
+            for member, filename in voice_members:
+                target = destination / "voices" / filename
                 target.parent.mkdir(parents=True, exist_ok=True)
-                with zf.open(member) as src, target.open("wb") as dst: shutil.copyfileobj(src, dst)
-                if target.stat().st_size < 1000: raise RuntimeError("Incomplete JARVIS voice embedding")
-                print(f"[PHONON] Imported custom JARVIS voice ({target.stat().st_size:,} bytes)")
+                with zf.open(member) as src, target.open("wb") as dst:
+                    shutil.copyfileobj(src, dst)
+                if target.stat().st_size < 1000:
+                    raise RuntimeError(f"Incomplete Phonon voice embedding: {member}")
+                print(f"[PHONON] Imported voice {target.stem} ({target.stat().st_size:,} bytes)")
 
 def prepare_small(model: str, archive: Path | None) -> None:
     spec = SPECS[model]
