@@ -1432,17 +1432,10 @@ def step_voice(env):
             info(f"To finish later: python scripts/prepare_phonon_assets.py --model {model}")
             return
         # ptts 0.9.0 was checked/installed above; no extra clang/make/cmake/curl packages.
-        archive = (env.get("JARVIS_PHONON_ARCHIVE") or "").strip()
-        if not archive:
-            archive = ask("Path to your supplied models.zip (Enter downloads from Hugging Face)", default="").strip()
-            if archive:
-                env.set("JARVIS_PHONON_ARCHIVE", archive)
-                env.save()
-        # The supplied archive contains both compact models; import both in one pass.
+        # Offline-only: the asset preparer discovers the already supplied ZIP locally.
+        # No interactive archive prompt and no network/model download fallback.
         asset_model = model
         command = [sys.executable, str(ROOT / "scripts" / "prepare_phonon_assets.py"), "--model", asset_model]
-        if archive:
-            command.extend(["--archive", archive])
         result = subprocess.run(command, cwd=ROOT, check=False)
         if result.returncode == 0:
             ok(f"Phonon {model} assets are ready.")
