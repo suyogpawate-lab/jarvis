@@ -77,25 +77,33 @@ def model_dir() -> Path:
 
 def _voice_and_quant(directory: Path) -> tuple[str, str]:
     model = _selected_model()
-    default_voice = "Tilly" if model == "4.5m" else ("default" if model == "6.8m" else "edwin")
-    voice = os.environ.get("JARVIS_PHONON_VOICE", default_voice).strip()
-    if not voice:
-        voice = default_voice
+    jarvis_voice = directory / "voices" / "jarvis.safetensors"
+    default_voice = "Tilly" if model == "4.5m" else (
+        "jarvis" if model == "6.8m" and jarvis_voice.is_file() else
+        "default" if model == "6.8m" else "edwin"
+    )
+    voice = os.environ.get("JARVIS_PHONON_VOICE", default_voice).strip() or default_voice
+    # Older setup versions wrote "default" even when the custom JARVIS embedding was present.
+    if model == "6.8m" and jarvis_voice.is_file() and voice.lower() == "default":
+        voice = "jarvis"
     if model == "4.5m":
         allowed = {"Tilly", "Reuben", "Sterling", "Russell", "Toby", "Harper", "Marlowe", "Brooklyn", "Freya"}
     elif model == "6.8m":
+        # Local custom voices and the official Phonon catalogue are both valid.
         allowed = {"default"}
-        if (directory / "voices" / "jarvis.safetensors").is_file():
-            allowed.add("jarvis")
+        voice_dir = directory / "voices"
+        if voice_dir.is_dir():
+            allowed.update(path.stem for path in voice_dir.glob("*.safetensors") if path.is_file())
     else:
         allowed = LEGACY_31_VOICES
-    if voice.lower() not in {item.lower() for item in allowed}:
+    if model != "6.8m" and voice.lower() not in {item.lower() for item in allowed}:
         raise RuntimeError(
             f"Phonon {_selected_model()} voice '{voice}' is unavailable. "
             f"Available voices: {', '.join(sorted(allowed))}."
         )
-    voice = next(item for item in allowed if item.lower() == voice.lower())
-    if model == "6.8m" and voice == "default" and not (directory / "default-voice.safetensors").is_file():
+    if model != "6.8m":
+        voice = next(item for item in allowed if item.lower() == voice.lower())
+    if model == "6.8m" and voice.lower() == "default" and not (directory / "default-voice.safetensors").is_file():
         raise RuntimeError(f"Phonon default voice is missing from {directory}")
     if model == "31m":
         voice_file = (
