@@ -83,6 +83,7 @@ declare -A PY_DIST=(
   [onnxruntime]=onnxruntime
   [prompt_toolkit]=prompt-toolkit
   [sounddevice]=sounddevice
+  [sherpa_onnx]=sherpa-onnx
 )
 for module in "${!PY_DIST[@]}"; do
   if "$PYTHON" -c "import importlib.util,sys; sys.exit(0 if importlib.util.find_spec(sys.argv[1]) else 1)" "$module" >/dev/null 2>&1; then
@@ -192,6 +193,25 @@ if [ "$WITH_PHONON" -eq 1 ]; then
   "$PYTHON" "$ROOT/jarvis.py" --embedded-module scripts.prepare_phonon_assets --model all 2>&1 | tee -a "$LOG"
 fi
 
+# Install the default Sherpa STT model as well, without changing the selected
+# provider or moving existing voice/model directories.
+export JARVIS_SHERPA_VOICE="$("$PYTHON" - "$ROOT/.env" <<'PY'
+import re,sys
+from pathlib import Path
+v=""
+p=Path(sys.argv[1])
+if p.is_file():
+    for line in p.read_text(errors="ignore").splitlines():
+        m=re.match(r"\\s*JARVIS_SHERPA_VOICE\\s*=\\s*(.*?)\\s*$",line)
+        if m:
+            v=m.group(1).strip().strip("'\\\"")
+            break
+print(v or "alan")
+PY
+)"
+say "Installing/checking Sherpa STT model assets for $JARVIS_SHERPA_VOICE"
+"$PYTHON" "$ROOT/jarvis.py" --embedded-module scripts.prepare_sherpa_assets 2>&1 | tee -a "$LOG"
+
 case "$provider" in
   phonon)
     if [ "$WITH_PHONON" -eq 1 ]; then
@@ -218,8 +238,7 @@ PY
     "$PYTHON" "$ROOT/jarvis.py" --embedded-module scripts.prepare_piper_assets 2>&1 | tee -a "$LOG"
     ;;
   sherpa|say)
-    say "Checking/preparing the configured Sherpa voice assets"
-    "$PYTHON" "$ROOT/jarvis.py" --embedded-module scripts.prepare_sherpa_assets 2>&1 | tee -a "$LOG"
+    skip "Sherpa STT assets were prepared above"
     ;;
   edge)
     skip "Edge TTS is online; it has no local model binary"
