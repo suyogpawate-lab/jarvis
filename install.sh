@@ -7,6 +7,22 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 PYTHON="${PYTHON:-python3}"
 LOG="${ROOT}/data/install.log"
+WITH_PHONON=0
+WITH_VOICE=0
+for arg in "$@"; do
+  case "$arg" in
+    --with-phonon) WITH_PHONON=1 ;;
+    --with-voice) WITH_VOICE=1 ;;
+    --help|-h)
+      echo "Usage: ./jarvis install [--with-phonon] [--with-voice]"
+      echo "Default: install/check core dependencies and the configured TTS assets."
+      echo "--with-phonon: download and validate all supported Phonon model packs."
+      echo "--with-voice: validate the bundled Needle/Whistle speech-recognition runtime."
+      exit 0
+      ;;
+    *) fail "Unknown installer option: $arg" ;;
+  esac
+done
 mkdir -p "${ROOT}/data"
 touch "$LOG"
 
@@ -29,7 +45,7 @@ done
 say "Checking Termux system packages"
 SYSTEM_PACKAGES=(
   python nodejs rust clang cmake pkg-config make git curl wget
-  ffmpeg espeak-ng libsndfile openssl tmux mpv unzip
+  ffmpeg espeak-ng libsndfile openssl tmux mpv unzip libjpeg-turbo
 )
 missing=()
 for package in "${SYSTEM_PACKAGES[@]}"; do
@@ -134,6 +150,12 @@ for path in \
   fi
 done
 if [ -f "$ROOT/android-arm64/needle" ]; then chmod u+x "$ROOT/android-arm64/needle" 2>/dev/null || true; fi
+if [ "$WITH_VOICE" -eq 1 ]; then
+  [ -x "$ROOT/android-arm64/needle" ] || fail "Needle runner is missing or not executable"
+  [ -s "$ROOT/voice/assets/whistle.cact" ] || fail "Whistle STT model is missing"
+  [ -s "$ROOT/android-arm64/needle3.cact" ] || warn "needle3.cact is missing; optional voice pipeline features may be unavailable"
+  ok "Bundled Needle/Whistle runtime files are present"
+fi
 
 # Reuse the repository's embedded asset preparers for the configured backend.
 # Do not switch providers, overwrite a selected model, or delete existing models.
@@ -150,6 +172,11 @@ if p.is_file():
 print(value or "edge")
 PY
 )"
+if [ "$WITH_PHONON" -eq 1 ]; then
+  say "Installing/checking all supported Phonon model packs (4.5m, 6.8m, 31m)"
+  "$PYTHON" "$ROOT/jarvis.py" --embedded-module scripts.prepare_phonon_assets --model all 2>&1 | tee -a "$LOG"
+fi
+
 case "$provider" in
   phonon)
     model="$("$PYTHON" - "$ROOT/.env" <<'PY'
@@ -175,13 +202,47 @@ PY
     say "Checking/preparing the configured Sherpa voice assets"
     "$PYTHON" "$ROOT/jarvis.py" --embedded-module scripts.prepare_sherpa_assets 2>&1 | tee -a "$LOG"
     ;;
-  edge|kokoro|kitten|"")
-    skip "No standalone model preparer is required for selected $provider provider at this stage"
+  edge)
+    skip "Edge TTS is online; it has no local model binary"
     ;;
+  kitten)
+    cache_dir="$ROOT/cache/huggingface"
+    if [ -d "$cache_dir" ] && find "$cache_dir" -type f -size +1M -print -quit | grep -q .; then
+      skip "KittenTTS Hugging Face model cache already contains model files"
+    else
+      warn "KittenTTS model cache is not populated. The optional install_kitten_tts.sh is absent from this consolidated repository; no unverified installer was executed."
+    fi
+    ;;
+  kokoro)
+    model_dir="$ROOT/models/kokoro82m"
+    required=(kokoro-v1.0.fp16.onnx voices-v1.0.bin kokoro-v1.1-zh.fp16.onnx voices-v1.1-zh.bin)
+    missing=0
+    for asset in "${required[@]}"; do
+      if [ -s "$model_dir/$asset" ]; then skip "Kokoro asset $asset present"; else warn "Kokoro asset missing: $model_dir/$asset"; missing=1; fi
+    done
+    if [ "$missing" -eq 1 ]; then
+      warn "The checksum-verified install_kokoro82m_termux.sh is absent from the consolidated repository; Kokoro assets were not fetched from an unverified source."
+    fi
+    ;;
+  "") skip "No TTS provider is configured; run ./jarvis setup voice" ;;
+
   *)
     warn "Unknown JARVIS_TTS_PROVIDER '$provider'; leaving model files unchanged"
     ;;
 esac
+
+say "Checking optional vision/STT model locations without moving or deleting them"
+for candidate in \
+  "$ROOT/models/vision/mobileclip_s0_image.onnx" \
+  "$ROOT/models/vision/text_vectors.json" \
+  "$HOME/jarvis-microvision/cactus-runtime/mirage_worker" \
+  "$HOME/jarvis-microvision/cactus-runtime/mirage.cact"; do
+  if [ -s "$candidate" ] || [ -x "$candidate" ]; then
+    skip "Optional model/runtime present: $candidate"
+  else
+    warn "Optional model/runtime not found: $candidate"
+  fi
+done
 
 say "Running final runtime checks"
 "$PYTHON" -m py_compile "$ROOT/jarvis.py"
@@ -198,6 +259,9 @@ Next:
   ./jarvis setup voice # choose/install a voice model if one is not configured
   ./jarvis setup wake  # generate missing wake acknowledgements
   ./jarvis ui          # start JARVIS
+
+For every supported Phonon model pack: ./jarvis install --with-phonon
+For Needle/Whistle STT validation: ./jarvis install --with-voice
 
 Existing .env, WhatsApp auth/session, contacts, app data, and model directories were not deleted.
 EOF
