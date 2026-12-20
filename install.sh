@@ -202,9 +202,9 @@ v=""
 p=Path(sys.argv[1])
 if p.is_file():
     for line in p.read_text(errors="ignore").splitlines():
-        m=re.match(r"\\s*JARVIS_SHERPA_VOICE\\s*=\\s*(.*?)\\s*$",line)
+        m=re.match(r"\s*JARVIS_SHERPA_VOICE\s*=\s*(.*?)\s*$",line)
         if m:
-            v=m.group(1).strip().strip("'\\\"")
+            v=m.group(1).strip().strip("'\"")
             break
 print(v or "alan")
 PY
