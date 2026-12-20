@@ -38,7 +38,7 @@ Jarvis
 | Command | Purpose |
 |---|---|
 | `Jarvis` | Start the normal JARVIS interface |
-| `Jarvis cli` | Start the terminal chat interface |
+| `Jarvis cli` | Start the plain terminal chat interface (without the orb/web UI) |
 | `Jarvis float` | Start floating mode |
 | `Jarvis setup` | Open setup options |
 | `Jarvis setup --status` | Inspect setup status |
@@ -47,7 +47,9 @@ Jarvis
 | `Jarvis stop` | Stop JARVIS background services |
 | `Jarvis test` | Run the test suite |
 
-Use `Jarvis install --help` to view installer options. The repository-local launcher `./jarvis` remains available if the shell alias has not yet been loaded.
+The normal `Jarvis` command opens the standard JARVIS interface. `Jarvis cli` starts the independent plain terminal chat interface; it does not start the orb/web UI. The repository-local launcher supports the same modes, so `./jarvis cli` works from the repository directory even if the shell alias has not been loaded. You can also launch the CLI directly with `python3 jarvis.py cli`.
+
+Use `Jarvis install --help` to view installer options.
 
 ## Data and logs
 
