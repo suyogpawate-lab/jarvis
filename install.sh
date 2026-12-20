@@ -47,7 +47,7 @@ done
 say "Checking Termux system packages"
 SYSTEM_PACKAGES=(
   python nodejs rust clang cmake pkg-config make git curl wget
-  ffmpeg espeak-ng libsndfile openssl tmux mpv unzip libjpeg-turbo portaudio coreutils
+  ffmpeg espeak-ng libsndfile openssl tmux mpv unzip libjpeg-turbo portaudio coreutils termux-api aapt
 )
 missing=()
 for package in "${SYSTEM_PACKAGES[@]}"; do
