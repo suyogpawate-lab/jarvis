@@ -46,6 +46,11 @@ reports/
 *.pre-*
 *.pre.*
 
+# ───────── Consolidated runtime data / models / binaries ─────────
+/data/
+/models/
+/binaries/
+
 # ───────── Downloads / large binaries / models / local voice assets ─────────
 /lib/piper/
 /voice/data/espeak-ng-data/

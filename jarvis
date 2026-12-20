@@ -1,9 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# Single JARVIS command entrypoint; Python owns application and service dispatch.
+# Single JARVIS shell entrypoint; Python owns all dispatch and installation.
 set -e
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [ "${1:-}" = "install" ]; then
-  shift
-  exec bash "$ROOT/install.sh" "$@"
-fi
 exec python3 "$ROOT/jarvis.py" "$@"
