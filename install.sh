@@ -14,17 +14,18 @@ skip() { printf '[ SKIP ] %s\n' "$*"; }
 warn() { printf '[ WARN ] %s\n' "$*" >&2; }
 fail() { printf '[ FAIL ] %s\n' "$*" >&2; exit 1; }
 
-WITH_PHONON=0
-WITH_VOICE=0
+WITH_PHONON=1
+WITH_VOICE=1
 for arg in "$@"; do
   case "$arg" in
     --with-phonon) WITH_PHONON=1 ;;
+    --skip-phonon) WITH_PHONON=0 ;;
     --with-voice) WITH_VOICE=1 ;;
     --help|-h)
-      echo "Usage: ./jarvis install [--with-phonon] [--with-voice]"
+      echo "Usage: ./jarvis install [--skip-phonon]"
       echo "Default: install/check core dependencies and the configured TTS assets."
-      echo "--with-phonon: download and validate all supported Phonon model packs."
-      echo "--with-voice: validate the bundled Needle/Whistle speech-recognition runtime."
+      echo "--skip-phonon: skip the three Phonon model packs (installed by default)."
+      echo "The bundled Needle/Whistle speech-recognition runtime is validated by default."
       exit 0
       ;;
     *) fail "Unknown installer option: $arg" ;;
@@ -46,7 +47,7 @@ done
 say "Checking Termux system packages"
 SYSTEM_PACKAGES=(
   python nodejs rust clang cmake pkg-config make git curl wget
-  ffmpeg espeak-ng libsndfile openssl tmux mpv unzip libjpeg-turbo portaudio
+  ffmpeg espeak-ng libsndfile openssl tmux mpv unzip libjpeg-turbo portaudio coreutils
 )
 missing=()
 for package in "${SYSTEM_PACKAGES[@]}"; do
@@ -97,6 +98,12 @@ else
   ok "Core Python libraries already satisfy import checks"
 fi
 "$PYTHON" -m pip check 2>&1 | tee -a "$LOG" || warn "pip reports an existing dependency conflict; review data/install.log"
+
+say "Installing/verifying the complete KittenTTS Pico runtime and configured model"
+bash "$ROOT/scripts/install_kitten_tts.sh" 2>&1 | tee -a "$LOG"
+
+say "Installing/verifying both Kokoro ONNX model families and all 157 voices"
+bash "$ROOT/scripts/install_kokoro82m_termux.sh" 2>&1 | tee -a "$LOG"
 
 say "Checking WhatsApp Node.js dependencies"
 WA_DIR="$ROOT/whatsapp"
