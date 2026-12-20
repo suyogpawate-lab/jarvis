@@ -46,7 +46,7 @@ done
 say "Checking Termux system packages"
 SYSTEM_PACKAGES=(
   python nodejs rust clang cmake pkg-config make git curl wget
-  ffmpeg espeak-ng libsndfile openssl tmux mpv unzip libjpeg-turbo
+  ffmpeg espeak-ng libsndfile openssl tmux mpv unzip libjpeg-turbo portaudio
 )
 missing=()
 for package in "${SYSTEM_PACKAGES[@]}"; do
@@ -80,6 +80,8 @@ declare -A PY_DIST=(
   [misaki]=misaki
   [nltk]=nltk
   [onnxruntime]=onnxruntime
+  [prompt_toolkit]=prompt-toolkit
+  [sounddevice]=sounddevice
 )
 for module in "${!PY_DIST[@]}"; do
   if "$PYTHON" -c "import importlib.util,sys; sys.exit(0 if importlib.util.find_spec(sys.argv[1]) else 1)" "$module" >/dev/null 2>&1; then
