@@ -3,6 +3,8 @@ package lab.suyog.jarvisbrowser;
 import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.Intent;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
@@ -48,6 +50,8 @@ public final class MainActivity extends Activity {
     private TextView status;
     private String token;
     private volatile boolean loading = false;
+    private volatile String currentUrl = "about:blank";
+    private volatile String currentTitle = "JARVIS Browser";
     private volatile boolean serverRunning = false;
     private ValueCallback<Uri[]> fileCallback;
 
@@ -65,7 +69,7 @@ public final class MainActivity extends Activity {
         }
         buildUi();
         startBridge();
-        openUrl(getIntent() != null ? getIntent().getDataString() : null);
+        openUrl(getIntent() != null && getIntent().getDataString() != null ? getIntent().getDataString() : "https://www.google.com");
     }
 
     private void buildUi() {
@@ -102,6 +106,20 @@ public final class MainActivity extends Activity {
         status.setPadding(10, 5, 10, 5);
         status.setText("JARVIS Browser • local bridge starting");
         root.addView(status);
+        TextView tokenLabel = new TextView(this);
+        tokenLabel.setTextColor(0xffaebbd0);
+        tokenLabel.setTextSize(10);
+        tokenLabel.setPadding(10, 2, 10, 2);
+        tokenLabel.setText("Private bridge token — copy into ~/jarvis/data/browser/token");
+        root.addView(tokenLabel);
+        Button copyToken = new Button(this);
+        copyToken.setText("Copy JARVIS bridge token");
+        copyToken.setOnClickListener(v -> {
+            ClipboardManager clipboard = (ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+            clipboard.setPrimaryClip(ClipData.newPlainText("JARVIS Browser token", token));
+            updateStatus("Bridge token copied. Keep it private.");
+        });
+        root.addView(copyToken);
 
         web = new WebView(this);
         web.setBackgroundColor(0xffffffff);
@@ -124,7 +142,10 @@ public final class MainActivity extends Activity {
                 loading = true; updateStatus("Loading " + url); syncAddress(url);
             }
             @Override public void onPageFinished(WebView view, String url) {
-                loading = false; syncAddress(url); updateStatus("Ready • " + url);
+                loading = false;
+                currentUrl = url == null ? "" : url;
+                currentTitle = view.getTitle() == null ? "" : view.getTitle();
+                syncAddress(url); updateStatus("Ready • " + url);
             }
             @Override public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
                 handler.cancel();
@@ -252,7 +273,7 @@ public final class MainActivity extends Activity {
 
     private JSONObject route(String method, String path, JSONObject a) throws Exception {
         if ("GET".equals(method) && "/v1/status".equals(path)) {
-            return new JSONObject().put("ok", true).put("url", web.getUrl()).put("title", web.getTitle())
+            return new JSONObject().put("ok", true).put("url", currentUrl).put("title", currentTitle)
                     .put("loading", loading).put("bridge", "127.0.0.1:" + PORT);
         }
         if ("POST".equals(method) && "/v1/navigate".equals(path)) {
@@ -261,6 +282,7 @@ public final class MainActivity extends Activity {
             if (uri.getHost() == null || !("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme())))
                 return new JSONObject().put("ok", false).put("error", "Only HTTP(S) URLs are allowed.");
             runUi(() -> web.loadUrl(uri.toString()), 3000);
+            currentUrl = uri.toString();
             return new JSONObject().put("ok", true).put("navigating", url);
         }
         if ("POST".equals(method) && "/v1/back".equals(path)) {
