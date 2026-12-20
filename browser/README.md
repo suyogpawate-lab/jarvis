@@ -13,7 +13,9 @@ cd ~/jarvis || exit 1
 mkdir -p data/browser
 chmod 700 data/browser
 umask 077
-termux-clipboard-get > data/browser/token
+cat > data/browser/token <<'TOKEN'
+PASTE_THE_COPIED_TOKEN_HERE
+TOKEN
 chmod 600 data/browser/token
 ```
 
