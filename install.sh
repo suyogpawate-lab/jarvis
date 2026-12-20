@@ -7,6 +7,13 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 PYTHON="${PYTHON:-python3}"
 LOG="${ROOT}/data/install.log"
+
+say()  { printf '\\n[JARVIS INSTALL] %s\\n' "$*"; }
+ok()   { printf '[  OK  ] %s\\n' "$*"; }
+skip() { printf '[ SKIP ] %s\\n' "$*"; }
+warn() { printf '[ WARN ] %s\\n' "$*" >&2; }
+fail() { printf '[ FAIL ] %s\\n' "$*" >&2; exit 1; }
+
 WITH_PHONON=0
 WITH_VOICE=0
 for arg in "$@"; do
