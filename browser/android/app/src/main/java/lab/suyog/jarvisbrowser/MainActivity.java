@@ -238,15 +238,19 @@ public final class MainActivity extends Activity {
     }
 
     private void handle(Socket socket) {
-        try (Socket client = socket) {
+        Socket client = socket;
+        try {
             client.setSoTimeout(15000);
             InputStream in = new BufferedInputStream(client.getInputStream());
             String requestLine = readLine(in);
             if (requestLine == null) return;
             String[] parts = requestLine.split(" ");
-            if (parts.length < 2) { respond(client, 400, new JSONObject().put("error", "bad_request")); return; }
+            if (parts.length < 2) {
+                respond(client, 400, new JSONObject().put("error", "bad_request"));
+                return;
+            }
             String method = parts[0];
-            String path = parts[1].split("\\?", 2)[0];
+            String path = parts[1].split("\\\\?", 2)[0];
             int contentLength = 0;
             String auth = "";
             String line;
@@ -259,15 +263,20 @@ public final class MainActivity extends Activity {
                 if (key.equals("authorization")) auth = val;
             }
             if (!("Bearer " + token).equals(auth)) {
-                respond(client, 401, new JSONObject().put("ok", false).put("error", "unauthorized")); return;
+                respond(client, 401, new JSONObject().put("ok", false).put("error", "unauthorized"));
+                return;
             }
             byte[] body = readBytes(in, contentLength);
             JSONObject args = body.length == 0 ? new JSONObject() : new JSONObject(new String(body, StandardCharsets.UTF_8));
             JSONObject result = route(method, path, args);
             respond(client, 200, result);
         } catch (Exception error) {
-            try { respond(client, 500, new JSONObject().put("ok", false).put("error", String.valueOf(error.getMessage()))); }
-            catch (Exception ignored) {}
+            try {
+                respond(client, 500, new JSONObject().put("ok", false)
+                        .put("error", String.valueOf(error.getMessage())));
+            } catch (Exception ignored) {}
+        } finally {
+            try { client.close(); } catch (Exception ignored) {}
         }
     }
 
