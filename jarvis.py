@@ -1729,7 +1729,7 @@ def _install_runtime(arguments=()):
     begin = "# >>> JARVIS command alias (managed by JARVIS installer) >>>"
     end = "# <<< JARVIS command alias (managed by JARVIS installer) <<<"
     alias_command = "python3 " + shlex.quote(str(root / "jarvis.py"))
-    managed = begin + "\\n" + "alias Jarvis=" + shlex.quote(alias_command) + "\\n" + end
+    managed = begin + "\n" + "alias Jarvis=" + shlex.quote(alias_command) + "\n" + end
     existing = bashrc.read_text(encoding="utf-8") if bashrc.is_file() else ""
     start = existing.find(begin)
     finish = existing.find(end, start + len(begin)) if start >= 0 else -1
@@ -1737,8 +1737,8 @@ def _install_runtime(arguments=()):
         finish += len(end)
         updated = existing[:start] + managed + existing[finish:]
     else:
-        separator = "" if not existing or existing.endswith("\\n") else "\\n"
-        updated = existing + separator + managed + "\\n"
+        separator = "" if not existing or existing.endswith("\n") else "\n"
+        updated = existing + separator + managed + "\n"
     if updated != existing:
         bashrc.parent.mkdir(parents=True, exist_ok=True)
         bashrc.write_text(updated, encoding="utf-8")
