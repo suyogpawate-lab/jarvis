@@ -187,12 +187,16 @@ print(value or "edge")
 PY
 )"
 if [ "$WITH_PHONON" -eq 1 ]; then
+  export JARVIS_PHONON_ROOT="${JARVIS_PHONON_ROOT:-$HOME/phonon-models}"
   say "Installing/checking all supported Phonon model packs (4.5m, 6.8m, 31m)"
   "$PYTHON" "$ROOT/jarvis.py" --embedded-module scripts.prepare_phonon_assets --model all 2>&1 | tee -a "$LOG"
 fi
 
 case "$provider" in
   phonon)
+    if [ "$WITH_PHONON" -eq 1 ]; then
+      skip "All Phonon model packs were already processed above"
+    else
     model="$("$PYTHON" - "$ROOT/.env" <<'PY'
 import re,sys
 from pathlib import Path
@@ -207,6 +211,7 @@ PY
 )"
     say "Checking configured Phonon $model model assets"
     "$PYTHON" "$ROOT/jarvis.py" --embedded-module scripts.prepare_phonon_assets --model "$model" 2>&1 | tee -a "$LOG"
+    fi
     ;;
   piper)
     say "Checking/preparing the configured Piper runtime assets"
