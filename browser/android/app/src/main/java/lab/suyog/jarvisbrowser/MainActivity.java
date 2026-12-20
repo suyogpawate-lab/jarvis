@@ -250,7 +250,7 @@ public final class MainActivity extends Activity {
                 return;
             }
             String method = parts[0];
-            String path = parts[1].split("\\\\?", 2)[0];
+            String path = parts[1].split("\\?", 2)[0];
             int contentLength = 0;
             String auth = "";
             String line;
