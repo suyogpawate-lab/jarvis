@@ -1,44 +1,5 @@
-#!/data/data/com.termux/files/usr/bin/python3
-"""Master Controller for JARVIS (Consolidated Four-File Architecture).
-
-Manages installation checks, startup, shutdown, status, tests, and coordination
-across jarvis.py, jarvis.js, and jarvis.sh.
-"""
-from __future__ import annotations
-import sys
-import os
-import subprocess
-from pathlib import Path
-
-ROOT = Path(__file__).resolve().parent
-sys.path.insert(0, str(ROOT))
-
-def main():
-    args = sys.argv[1:]
-    action = args[0] if args else "ui"
-
-    if action in ("cli", "ui", "float"):
-        runtime = ROOT / "jarvis.py"
-        if not runtime.is_file():
-            print(f"[JARVIS Error] jarvis.py not found at {runtime}")
-            sys.exit(1)
-        command = [sys.executable, str(runtime)]
-        if action == "ui":
-            command += ["--embedded-module", "jarvis_ui"]
-        env = os.environ.copy()
-        if action == "float":
-            env["JARVIS_FLOAT_MODE"] = "1"
-        os.execve(sys.executable, command, env)
-    elif action in ("start", "stop", "status", "test"):
-        sh_script = ROOT / "jarvis.sh"
-        if not sh_script.is_file():
-            print(f"[JARVIS Error] jarvis.sh not found at {sh_script}")
-            sys.exit(1)
-        res = subprocess.run(["bash", str(sh_script), action] + args[1:])
-        sys.exit(res.returncode)
-    else:
-        print("Usage: ./jarvis {cli|ui|float|start|stop|status|test}")
-        sys.exit(1)
-
-if __name__ == "__main__":
-    main()
+#!/data/data/com.termux/files/usr/bin/bash
+# Single JARVIS command entrypoint; Python owns application and service dispatch.
+set -e
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec python3 "$ROOT/jarvis.py" "$@"

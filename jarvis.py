@@ -1437,11 +1437,121 @@ def _run_embedded_module(name):
     if callable(entry):
         entry()
 
+def _process_running(pattern):
+    import subprocess
+    return subprocess.run(
+        ["pgrep", "-f", pattern],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    ).returncode == 0
+
+
+def _service_action(action, arguments):
+    import shutil
+    import subprocess
+
+    logs = ROOT / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
+
+    if action == "start":
+        print("[JARVIS] Starting services...", flush=True)
+        if not _process_running("phonon_server"):
+            try:
+                warmup()
+                print("[JARVIS] Phonon service is ready.", flush=True)
+            except Exception as exc:
+                print(f"[JARVIS] Phonon startup failed: {exc}", file=sys.stderr, flush=True)
+                return 1
+        else:
+            print("[JARVIS] Phonon service already running.", flush=True)
+
+        if not _process_running("jarvis.js"):
+            log = (logs / "whatsapp_bridge.log").open("a", encoding="utf-8")
+            try:
+                subprocess.Popen(
+                    ["node", str(ROOT / "jarvis.js")],
+                    cwd=str(ROOT), stdin=subprocess.DEVNULL,
+                    stdout=log, stderr=subprocess.STDOUT,
+                    start_new_session=True, close_fds=True,
+                )
+            finally:
+                log.close()
+            print("[JARVIS] WhatsApp bridge started.", flush=True)
+        else:
+            print("[JARVIS] WhatsApp bridge already running.", flush=True)
+
+        if shutil.which("omniroute") and not _process_running("omniroute"):
+            log = (logs / "omniroute.log").open("a", encoding="utf-8")
+            try:
+                subprocess.Popen(
+                    ["omniroute", "--no-open"],
+                    cwd=str(ROOT), stdin=subprocess.DEVNULL,
+                    stdout=log, stderr=subprocess.STDOUT,
+                    start_new_session=True, close_fds=True,
+                )
+            finally:
+                log.close()
+            print("[JARVIS] OmniRoute daemon started.", flush=True)
+
+        print("[JARVIS] Background services initiated.", flush=True)
+        return 0
+
+    if action == "stop":
+        print("[JARVIS] Stopping services...", flush=True)
+        for pattern in ("phonon_server", "jarvis.js", "omniroute"):
+            subprocess.run(
+                ["pkill", "-f", pattern],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                check=False,
+            )
+        print("[JARVIS] Stop signals sent.", flush=True)
+        return 0
+
+    if action == "status":
+        print("[JARVIS] Service status:")
+        for label, pattern in (
+            ("Phonon TTS", "phonon_server"),
+            ("WhatsApp bridge", "jarvis.js"),
+            ("OmniRoute", "omniroute"),
+        ):
+            state = "RUNNING" if _process_running(pattern) else "STOPPED"
+            print(f" - {label}: {state}")
+        return 0
+
+    if action == "test":
+        os.execvp(sys.executable, [sys.executable, "-m", "pytest", *arguments])
+
+    print("Usage: ./jarvis {ui|cli|float|start|stop|status|test}", file=sys.stderr)
+    return 2
+
+
 def main():
-    if len(sys.argv) >= 3 and sys.argv[1] == '--embedded-module':
-        _run_embedded_module(sys.argv[2])
-    else:
-        _run_embedded_module('jarvis_cli')
+    args = sys.argv[1:]
+    action = args[0] if args else "ui"
+
+    if action == "--embedded-module" and len(args) >= 2:
+        _run_embedded_module(args[1])
+        return
+
+    if action in ("start", "stop", "status", "test"):
+        raise SystemExit(_service_action(action, args[1:]))
+
+    if action in ("ui", "cli", "float"):
+        if action == "float":
+            os.environ["JARVIS_FLOAT_MODE"] = "1"
+            module = "jarvis_float"
+        elif action == "cli":
+            module = "jarvis_cli"
+        else:
+            module = "jarvis_ui"
+        sys.argv = [sys.argv[0], "--embedded-module", module, *args[1:]]
+        _run_embedded_module(module)
+        return
+
+    print("Usage: ./jarvis {ui|cli|float|start|stop|status|test}", file=sys.stderr)
+    raise SystemExit(2)
+
 
 if __name__ == '__main__':
     main()
