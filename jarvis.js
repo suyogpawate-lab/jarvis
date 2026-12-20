@@ -2,7 +2,7 @@ const http = require("http");
 const path = require("path");
 const fs = require("fs");
 const { createRequire } = require("module");
-const whatsappRequire = createRequire(path.join(__dirname, "whatsapp", "package.json"));
+const whatsappRequire = createRequire(path.join(__dirname, "data", "whatsapp", "package.json"));
 // Vision-only OCRia mode must not load Baileys or the WebSocket stack.
 // These are the largest unrelated JS dependencies in the bridge process.
 const OCRIA_MODE = process.argv.includes("--ocria-worker");
@@ -18,7 +18,7 @@ const {
 const PORT = 23841;
 const HOST = "127.0.0.1";
 // Preserve the active consolidated runtime paths; never reset or move WhatsApp credentials.
-const AUTH_DIR = path.join(__dirname, "whatsapp", "auth");
+const AUTH_DIR = path.join(__dirname, "data", "whatsapp", "auth");
 const MESSAGE_STORE = path.join(__dirname, "data", "incoming_messages.json");
 
 let sock = null;
@@ -798,7 +798,7 @@ if (webSocketServer) {
 async function runOcriaWorker() {
   const readline = require("readline");
   const { pathToFileURL } = require("url");
-  const ocriaRequire = createRequire(path.join(__dirname, "knowledge_hub", "package.json"));
+  const ocriaRequire = createRequire(path.join(__dirname, "data", "knowledge_hub", "package.json"));
   const packageJsonPath = ocriaRequire.resolve("@llamaindex/liteparse-wasm/package.json");
   const packageRoot = path.dirname(packageJsonPath);
   const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, "utf8"));
