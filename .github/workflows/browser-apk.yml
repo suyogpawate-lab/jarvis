@@ -23,7 +23,7 @@ jobs:
         run: |
           python -m py_compile jarvis.py
           python -m pip install requests
-          python -c "import jarvis; from browser import tools; from tools.registry import registry; assert tools.register() == 12; assert registry.has('browser_navigate'); print('JARVIS browser tools registered')"
+          python -c "import jarvis; compile(jarvis._EMBEDDED_SOURCES['agents.fast_agent'][2], 'agents/fast_agent.py', 'exec'); compile(jarvis._EMBEDDED_SOURCES['browser.tools'][2], 'browser/tools.py', 'exec'); from browser import tools; from tools.registry import registry; assert tools.register() == 12; assert registry.has('browser_navigate') and registry.has('browser_search'); print('JARVIS browser tools registered')"
       - name: Build debug APK
         working-directory: browser/android
         run: gradle --no-daemon assembleDebug
