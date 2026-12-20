@@ -312,7 +312,7 @@ public final class MainActivity extends Activity {
         }
         if ("POST".equals(method) && "/v1/click".equals(path)) {
             String selector = a.optString("selector", "");
-            String js = "(function(){const e=document.querySelector(" + JSONObject.quote(selector) + ");if(!e)return {ok:false,error:'selector_not_found'};const s=[e.innerText,e.getAttribute('aria-label'),e.getAttribute('title'),e.getAttribute('href'),e.value].filter(Boolean).join(' ');const risky=/(?:delete|close|terminate|remove)\\s+(?:my\\s+)?account|account.{0,24}(?:delete|close|terminate)/i.test(s);if(risky&&!" + a.optBoolean("confirm_account_deletion", false) + ")return {ok:false,requires_confirmation:true,reason:'Possible account deletion action.'};e.click();return {ok:true,text:(s||'').slice(0,300)}})()";
+            String js = "(function(){const e=document.querySelector(" + JSONObject.quote(selector) + ");if(!e)return {ok:false,error:'selector_not_found'};const s=[e.innerText,e.getAttribute('aria-label'),e.getAttribute('title'),e.getAttribute('href'),e.value].filter(Boolean).join(' ');const c=[s,e.parentElement&&e.parentElement.innerText,e.closest('form')&&e.closest('form').innerText,document.title,location.href].filter(Boolean).join(' ').toLowerCase();const label=s.toLowerCase();const risky=((label.includes('delete')||label.includes('close')||label.includes('terminate')||label.includes('remove'))&&c.includes('account'))||c.includes('delete account')||c.includes('close account')||c.includes('terminate account');if(risky&&!" + a.optBoolean("confirm_account_deletion", false) + ")return {ok:false,requires_confirmation:true,reason:'Possible account deletion action.'};e.click();return {ok:true,text:(s||'').slice(0,300)}})()";
             return new JSONObject(eval(js, 10000));
         }
         if ("POST".equals(method) && "/v1/type".equals(path)) {
@@ -338,11 +338,6 @@ public final class MainActivity extends Activity {
             int y = Math.max(-5000, Math.min(5000, a.optInt("y", 600)));
             String js = "(()=>{window.scrollBy(" + x + "," + y + ");return {ok:true,x:scrollX,y:scrollY}})()";
             return new JSONObject(eval(js, 10000));
-        }
-        if ("POST".equals(method) && "/v1/evaluate".equals(path)) {
-            String script = a.optString("script", "");
-            if (script.isEmpty() || script.length() > 20000) return new JSONObject().put("ok", false).put("error", "Script must be 1–20000 characters.");
-            return new JSONObject().put("ok", true).put("value", eval(script, 10000));
         }
         return new JSONObject().put("ok", false).put("error", "Unknown browser endpoint.");
     }
