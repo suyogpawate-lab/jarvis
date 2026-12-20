@@ -76,6 +76,10 @@ declare -A PY_DIST=(
   [numpy]=numpy
   [soundfile]=soundfile
   [PIL]=Pillow
+  [kittenml]=kittenml
+  [misaki]=misaki
+  [nltk]=nltk
+  [onnxruntime]=onnxruntime
 )
 for module in "${!PY_DIST[@]}"; do
   if "$PYTHON" -c "import importlib.util,sys; sys.exit(0 if importlib.util.find_spec(sys.argv[1]) else 1)" "$module" >/dev/null 2>&1; then
