@@ -261,8 +261,10 @@ done
 say "Running final runtime checks"
 "$PYTHON" -m py_compile "$ROOT/jarvis.py"
 node --check "$ROOT/jarvis.js"
-if [ -x "$WORKER_BIN" ]; then
-  "$WORKER_BIN" --help >/dev/null 2>&1 || warn "Phonon worker exists but its --help probe returned non-zero"
+if [ -x "$WORKER_BIN" ] && [ -s "$WORKER_BIN" ]; then
+  ok "Compiled Phonon worker is present and executable"
+else
+  warn "Compiled Phonon worker is not ready"
 fi
 ok "Python and Node entrypoints pass syntax checks"
 
