@@ -303,7 +303,7 @@ public final class MainActivity extends Activity {
         }
         if ("POST".equals(method) && "/v1/click".equals(path)) {
             String selector = a.optString("selector", "");
-            String js = "(function(){const e=document.querySelector(" + JSONObject.quote(selector) + ");if(!e)return {ok:false,error:'selector_not_found'};const s=[e.innerText,e.getAttribute('aria-label'),e.getAttribute('title'),e.getAttribute('href'),e.value].filter(Boolean).join(' ');if(/(?:delete|close|terminate|remove)\\s+(?:my\\s+)?account|account.{0,24}(?:delete|close|terminate)/i.test(s))return {ok:false,requires_confirmation:true,reason:'Possible account deletion action.'};e.click();return {ok:true,text:(s||'').slice(0,300)}})()";
+            String js = "(function(){const e=document.querySelector(" + JSONObject.quote(selector) + ");if(!e)return {ok:false,error:'selector_not_found'};const s=[e.innerText,e.getAttribute('aria-label'),e.getAttribute('title'),e.getAttribute('href'),e.value].filter(Boolean).join(' ');const risky=/(?:delete|close|terminate|remove)\\s+(?:my\\s+)?account|account.{0,24}(?:delete|close|terminate)/i.test(s);if(risky&&!" + a.optBoolean("confirm_account_deletion", false) + ")return {ok:false,requires_confirmation:true,reason:'Possible account deletion action.'};e.click();return {ok:true,text:(s||'').slice(0,300)}})()";
             return new JSONObject(eval(js, 10000));
         }
         if ("POST".equals(method) && "/v1/type".equals(path)) {
@@ -321,7 +321,7 @@ public final class MainActivity extends Activity {
         if ("POST".equals(method) && "/v1/press".equals(path)) {
             String key = a.optString("key", "");
             if (key.length() > 24) return new JSONObject().put("ok", false).put("error", "Invalid key.");
-            String js = "(function(){const t=document.activeElement||document.body;const k=" + JSONObject.quote(key) + ";if(k==='Enter'&&/delete.{0,30}account|account.{0,30}delete/i.test(document.body.innerText||''))return {ok:false,requires_confirmation:true,reason:'Possible account deletion flow.'};t.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true}));t.dispatchEvent(new KeyboardEvent('keyup',{key:k,bubbles:true}));return {ok:true}})()";
+            String js = "(function(){const t=document.activeElement||document.body;const k=" + JSONObject.quote(key) + ";const risky=k==='Enter'&&/delete.{0,30}account|account.{0,30}delete/i.test(document.body.innerText||'');if(risky&&!" + a.optBoolean("confirm_account_deletion", false) + ")return {ok:false,requires_confirmation:true,reason:'Possible account deletion flow.'};t.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true}));t.dispatchEvent(new KeyboardEvent('keyup',{key:k,bubbles:true}));return {ok:true}})()";
             return new JSONObject(eval(js, 10000));
         }
         if ("POST".equals(method) && "/v1/scroll".equals(path)) {
