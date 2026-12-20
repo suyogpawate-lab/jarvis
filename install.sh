@@ -8,11 +8,11 @@ PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 PYTHON="${PYTHON:-python3}"
 LOG="${ROOT}/data/install.log"
 
-say()  { printf '\\n[JARVIS INSTALL] %s\\n' "$*"; }
-ok()   { printf '[  OK  ] %s\\n' "$*"; }
-skip() { printf '[ SKIP ] %s\\n' "$*"; }
-warn() { printf '[ WARN ] %s\\n' "$*" >&2; }
-fail() { printf '[ FAIL ] %s\\n' "$*" >&2; exit 1; }
+say()  { printf '\n[JARVIS INSTALL] %s\n' "$*"; }
+ok()   { printf '[  OK  ] %s\n' "$*"; }
+skip() { printf '[ SKIP ] %s\n' "$*"; }
+warn() { printf '[ WARN ] %s\n' "$*" >&2; }
+fail() { printf '[ FAIL ] %s\n' "$*" >&2; exit 1; }
 
 WITH_PHONON=0
 WITH_VOICE=0
@@ -32,12 +32,6 @@ for arg in "$@"; do
 done
 mkdir -p "${ROOT}/data"
 touch "$LOG"
-
-say()  { printf '\n[JARVIS INSTALL] %s\n' "$*"; }
-ok()   { printf '[  OK  ] %s\n' "$*"; }
-skip() { printf '[ SKIP ] %s\n' "$*"; }
-warn() { printf '[ WARN ] %s\n' "$*" >&2; }
-fail() { printf '[ FAIL ] %s\n' "$*" >&2; exit 1; }
 
 command -v pkg >/dev/null 2>&1 || fail "Termux pkg was not found. Run this installer inside Termux."
 command -v "$PYTHON" >/dev/null 2>&1 || fail "Python 3 is required to bootstrap JARVIS."
