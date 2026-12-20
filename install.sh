@@ -225,12 +225,7 @@ PY
     skip "Edge TTS is online; it has no local model binary"
     ;;
   kitten)
-    cache_dir="$ROOT/cache/huggingface"
-    if [ -d "$cache_dir" ] && find "$cache_dir" -type f -size +1M -print -quit | grep -q .; then
-      skip "KittenTTS Hugging Face model cache already contains model files"
-    else
-      warn "KittenTTS model cache is not populated. The optional install_kitten_tts.sh is absent from this consolidated repository; no unverified installer was executed."
-    fi
+    skip "KittenTTS package, NLTK resources, and configured Pico model were checked/preloaded above"
     ;;
   kokoro)
     model_dir="$ROOT/models/kokoro82m"
@@ -240,7 +235,7 @@ PY
       if [ -s "$model_dir/$asset" ]; then skip "Kokoro asset $asset present"; else warn "Kokoro asset missing: $model_dir/$asset"; missing=1; fi
     done
     if [ "$missing" -eq 1 ]; then
-      warn "The checksum-verified install_kokoro82m_termux.sh is absent from the consolidated repository; Kokoro assets were not fetched from an unverified source."
+      fail "Kokoro assets are still missing after the checksum-verified installer ran"
     fi
     ;;
   "") skip "No TTS provider is configured; run ./jarvis setup voice" ;;
