@@ -52,7 +52,10 @@ function mediaFor(item,body,snapshot){
   else if(kind==="audio"||/\.(mp3|m4a|ogg|wav)(\?|#|$)/i.test(url)){node=el("audio");node.src=url;node.controls=true;node.autoplay=true;node.style.width="100%"}
   else if(kind==="pdf"||/\.pdf(\?|#|$)/i.test(url)){node=el("iframe");node.src=url}
   else {node=el("iframe");node.src=kind==="youtube"?(youtubeEmbed(url)||url):url;node.allow="autoplay; encrypted-media; picture-in-picture; fullscreen";node.referrerPolicy="strict-origin-when-cross-origin"}
-  const open=el("a","external","OPEN IN BROWSER ↗");open.href=url;open.target="_blank";open.rel="noopener noreferrer";open.title="Open this website in a normal browser tab; some sites block embedded viewing.";\n  body.append(open,node);return;
+  const open=el("a","external","OPEN IN BROWSER ↗");
+  open.href=url;open.target="_blank";open.rel="noopener noreferrer";
+  open.title="Open this website in a normal browser tab; some sites block embedded viewing.";
+  body.append(open,node);return;
  }
  if(kind==="task"){
   const tasks=snapshot.tasks||[],p=el("div","placeholder");p.style.display="block";p.style.textAlign="left";p.append(el("strong","","JARVIS TASK STREAM"));
