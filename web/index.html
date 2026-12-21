@@ -384,72 +384,11 @@ setTheme('emerald');loadHist();connect();requestAnimationFrame(frame);
    n.textContent=message;
    n.style.color=tone==="error"?"#ffb4a8":"#a9c2cf";
  };
- const addExternal=(body,url)=>{\n   const open=el("a","ws-external","OPEN IN BROWSER ↗");\n   open.href=url;open.target="_blank";open.rel="noopener noreferrer";\n   open.title="Open this website in a normal browser tab; some sites block embedded viewing.";\n   body.prepend(open);\n };
- const renderContent=(item,w,body)=>{
-   const key=[item.kind||"",item.url||"",item.title||""].join("|");
-   if(w.dataset.contentKey===key)return;
-   w.dataset.contentKey=key;
-   body.replaceChildren();
-   const url=item.url||"",kind=item.kind||"";
-   if((kind==="web"||kind==="browser")&&!url){
-     const nav=el("div","ws-address"),field=el("input"),go=el("button","","GO");
-     field.placeholder="https://example.com";field.autocomplete="url";field.inputMode="url";
-     const navigate=async()=>{
-       const raw=field.value.trim();if(!raw)return;
-       let parsed;
-       try{parsed=new URL(/^https?:\/\//i.test(raw)?raw:"https://"+raw);if(!["http:","https:"].includes(parsed.protocol)||!parsed.hostname)throw Error("Enter a valid HTTP(S) address.");}
-       catch(err){showState(body,err.message||"Invalid address.","error");return}
-       go.disabled=true;showState(body,"Connecting to "+parsed.hostname+"…");
-       try{
-         await api("/api/workspace/update",{id:item.id,url:parsed.href,title:parsed.hostname});
-         const next={...item,url:parsed.href,title:parsed.hostname};
-         const titleNode=w.querySelector(".ws-title"),kindNode=w.querySelector(".ws-kind");
-         if(titleNode)titleNode.textContent=next.title;
-         if(kindNode)kindNode.textContent=String(next.kind).replace("_"," ");
-         w.dataset.title=next.title;
-         renderContent(next,w,body);
-       }catch(err){showState(body,"Could not open address: "+(err.message||"workspace update failed"),"error")}
-       finally{go.disabled=false}
-     };
-     go.onclick=navigate;field.addEventListener("keydown",e=>{if(e.key==="Enter")navigate()});
-     nav.append(field,go);body.append(nav);
-     showState(body,"Enter a website address and select GO.");
-     return;
-   }
-   if(url&&["web","browser","youtube","document","pdf","audio","video","image"].includes(kind)){
-     let node=null,mediaWarning="";
-     const path=(()=>{try{return new URL(url).pathname.toLowerCase()}catch{return ""}})();
-     if(kind==="image"||/\.(png|jpe?g|gif|webp|svg|avif|bmp)(?:$)/i.test(path)){
-       node=el("img");node.alt=item.title||"JARVIS media";node.onload=()=>showState(body,"Image loaded.");node.onerror=()=>showState(body,"Image could not be loaded. The URL may be unavailable or block access.","error");
-     }else if(kind==="video"||/\.(mp4|webm|mov|m4v)(?:$)/i.test(path)){
-       node=el("video");node.controls=true;node.playsInline=true;node.onloadeddata=()=>showState(body,"Video ready.");node.onerror=()=>showState(body,"Video could not be decoded or reached.","error");
-     }else if(kind==="audio"||/\.(mp3|m4a|ogg|wav|aac|flac)(?:$)/i.test(path)){
-       node=el("audio");node.controls=true;node.style.cssText="width:100%;margin-top:8px";node.onloadeddata=()=>showState(body,"Audio ready.");node.onerror=()=>showState(body,"Audio could not be decoded or reached.","error");
-     }else{
-       node=el("iframe");node.title=item.title||"Embedded webpage";node.allow="autoplay; encrypted-media; picture-in-picture; fullscreen";node.referrerPolicy="strict-origin-when-cross-origin";
-       let loaded=false,timer=setTimeout(()=>{if(!loaded)showState(body,"The embedded page has not confirmed loading. It may block iframe viewing; use Open in Browser.","error")},12000);
-       node.onload=()=>{loaded=true;clearTimeout(timer);showState(body,"The embedded frame responded. If its content is blank, the site may block embedding; use Open in Browser.")};
-       node.onerror=()=>{loaded=true;clearTimeout(timer);showState(body,"The site refused or failed to load inside this window.","error")};
-       node.src=kind==="youtube"?(youtubeEmbed(url)||url):url;
-       if(kind==="youtube"&&!youtubeEmbed(url))mediaWarning="This YouTube URL format could not be converted to an embed. Open it in the browser.";
-     }
-     if(node&&!node.src)node.src=url;
-     if(node)body.append(node);
-     showState(body,"Loading "+(item.title||kind)+"…");
-     if(mediaWarning)showState(body,mediaWarning,"error");
-     addExternal(body,url);
-     return;
-   }
-   const p=el("div","ws-placeholder");
-   const descriptions={
-     live_screen:"Live screen stream is not connected to this surface yet.",
-     terminal:"Execution output will appear when a redacted task stream is connected.",
-     task:"JARVIS task activity surface.",
-     telemetry:"Live telemetry values are shown when reported by the runtime.",
-     tools:"Connector and tool details are shown when reported by the runtime."
-   };
-   p.append(el("strong","",item.title||String(kind).toUpperCase()),el("span","",descriptions[kind]||"Workspace surface ready."));
-   body.append(p);
+ const addExternal=(body,url)=>{
+   const open=el("a","ws-external","OPEN IN BROWSER ↗");
+   open.href=url;open.target="_blank";open.rel="noopener noreferrer";
+   open.title="Open this website in a normal browser tab; some sites block embedded viewing.";
+   body.prepend(open);
  };
  function makeWindow(item,i){
    let w=desk.querySelector('[data-id="'+CSS.escape(item.id)+'"]');if(w){w.dataset.title=item.title||"JARVIS window";const t=w.querySelector(".ws-title"),k=w.querySelector(".ws-kind"),b=w.querySelector(".ws-body");if(t)t.textContent=item.title||"JARVIS window";if(k)k.textContent=String(item.kind).replace("_"," ");if(b)renderContent(item,w,b);if(item.status!=="minimized"&&w.classList.contains("min"))restore(item.id);return w}
