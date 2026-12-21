@@ -17,7 +17,7 @@ git pull --ff-only origin main
 ./jarvis install
 ```
 
-The installer checks existing Termux packages, Python imports, Node modules, and model assets before installing missing requirements. It also preserves existing environment and WhatsApp authentication data.
+The installer checks existing Termux packages, Python imports, Node modules, and model assets before installing missing requirements. Run `./jarvis setup browser` to check the Android companion, securely save its bridge token, and test the connection. It also preserves existing environment and WhatsApp authentication data.
 
 At the end of installation, it adds or updates a managed `Jarvis` alias in `~/.bashrc`. It does not replace the rest of that file.
 
@@ -74,7 +74,7 @@ chmod 600 data/browser/token
 
 The token is stored locally at `~/jarvis/data/browser/token`. The directory and file permissions above restrict access to your Termux app user. Do not share the token, commit it to Git, paste it into a website, or include it in screenshots or chat messages.
 
-Keep the JARVIS Browser app open while JARVIS is controlling it. The companion listens on `127.0.0.1:8767` (device loopback only), and every control request must include the token as an HTTP Bearer token.
+The JARVIS Browser companion runs its bridge through an Android foreground service. After launching it once, you can switch to Termux or another app; keep the persistent **JARVIS Browser is running** notification visible. The service uses a partial wake lock so local requests remain responsive with the screen off, which increases battery use. Android force-stop or manually stopping the service disconnects the bridge. The companion listens on `127.0.0.1:8767` (device loopback only), and every control request must include the token as an HTTP Bearer token.
 
 ### Verify the connection manually
 
