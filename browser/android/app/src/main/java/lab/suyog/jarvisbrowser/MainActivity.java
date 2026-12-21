@@ -79,6 +79,11 @@ public final class MainActivity extends Activity {
             getPreferences(MODE_PRIVATE).edit().putString("bridge_token", token).apply();
         }
         buildUi();
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            startForegroundService(new Intent(this, BrowserBridgeService.class));
+        } else {
+            startService(new Intent(this, BrowserBridgeService.class));
+        }
         startBridge();
         openUrl(getIntent() != null && getIntent().getDataString() != null ? getIntent().getDataString() : "https://www.google.com");
     }
@@ -115,7 +120,7 @@ public final class MainActivity extends Activity {
         status.setTextColor(0xffd3dbea);
         status.setTextSize(11);
         status.setPadding(10, 5, 10, 5);
-        status.setText("JARVIS Browser • local bridge starting");
+        status.setText("JARVIS Browser • background bridge starting");
         root.addView(status);
         TextView tokenLabel = new TextView(this);
         tokenLabel.setTextColor(0xffaebbd0);
@@ -507,8 +512,9 @@ public final class MainActivity extends Activity {
         else super.onBackPressed();
     }
     @Override protected void onDestroy() {
-        serverRunning = false;
-        if (web != null) web.destroy();
+        // The foreground BrowserBridgeService owns the process lifetime. Keep the
+        // WebView/controller and its loopback listener alive when the UI is backgrounded.
+        // The foreground service keeps this process important to Android.
         super.onDestroy();
     }
 }
