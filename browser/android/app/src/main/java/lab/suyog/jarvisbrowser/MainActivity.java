@@ -1,6 +1,7 @@
 package lab.suyog.jarvisbrowser;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.content.Intent;
 import android.content.ClipData;
@@ -9,6 +10,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
 import android.view.View;
+import android.text.InputType;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.webkit.CookieManager;
@@ -37,6 +39,13 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.security.KeyStore;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -45,6 +54,8 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class MainActivity extends Activity {
     private static final int PORT = 8767;
     private static final int FILE_PICKER = 7301;
+    private static final String GOOGLE_KEY_ALIAS = "jarvis_google_vault_v1";
+    private static final String GOOGLE_PREF = "google_vault_ciphertext";
     private WebView web;
     private EditText address;
     private TextView status;
@@ -120,6 +131,10 @@ public final class MainActivity extends Activity {
             updateStatus("Bridge token copied. Keep it private.");
         });
         root.addView(copyToken);
+        Button googleAccount = new Button(this);
+        googleAccount.setText("Set JARVIS Google account");
+        googleAccount.setOnClickListener(v -> openGoogleAccountDialog());
+        root.addView(googleAccount);
 
         web = new WebView(this);
         web.setBackgroundColor(0xffffffff);
@@ -191,6 +206,108 @@ public final class MainActivity extends Activity {
         back.setOnClickListener(v -> { if (web.canGoBack()) web.goBack(); });
         forward.setOnClickListener(v -> { if (web.canGoForward()) web.goForward(); });
         reload.setOnClickListener(v -> web.reload());
+    }
+
+    private void openGoogleAccountDialog() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(32, 12, 32, 4);
+        EditText email = new EditText(this);
+        email.setSingleLine(true);
+        email.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        email.setHint("JARVIS Google account email");
+        EditText password = new EditText(this);
+        password.setSingleLine(true);
+        password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        password.setHint("Google account password");
+        form.addView(email);
+        form.addView(password);
+        new AlertDialog.Builder(this)
+                .setTitle("Private JARVIS account vault")
+                .setMessage("Credentials are encrypted with Android Keystore on this device. They are never sent to Termux, Groq, or browser tools.")
+                .setView(form)
+                .setNegativeButton("Cancel", (d, w) -> d.dismiss())
+                .setPositiveButton("Encrypt and save", (d, w) -> {
+                    try {
+                        String e = email.getText().toString().trim();
+                        String p = password.getText().toString();
+                        if (!e.matches("(?i)^[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}$") || p.isEmpty()) {
+                            updateStatus("Enter a valid email and password in the private account dialog.");
+                            return;
+                        }
+                        saveGoogleCredentials(e, p);
+                        password.setText("");
+                        updateStatus("JARVIS Google account encrypted in Android Keystore vault.");
+                    } catch (Exception error) {
+                        updateStatus("Could not save Google account: " + error.getClass().getSimpleName());
+                    }
+                })
+                .show();
+    }
+
+    private SecretKey googleVaultKey() throws Exception {
+        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        java.security.Key existing = store.getKey(GOOGLE_KEY_ALIAS, null);
+        if (existing instanceof SecretKey) return (SecretKey) existing;
+        KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        generator.init(new KeyGenParameterSpec.Builder(GOOGLE_KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build());
+        return generator.generateKey();
+    }
+
+    private void saveGoogleCredentials(String email, String password) throws Exception {
+        JSONObject secret = new JSONObject().put("email", email).put("password", password);
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, googleVaultKey());
+        byte[] encrypted = cipher.doFinal(secret.toString().getBytes(StandardCharsets.UTF_8));
+        byte[] iv = cipher.getIV();
+        byte[] packed = new byte[iv.length + encrypted.length];
+        System.arraycopy(iv, 0, packed, 0, iv.length);
+        System.arraycopy(encrypted, 0, packed, iv.length, encrypted.length);
+        String encoded = android.util.Base64.encodeToString(packed, android.util.Base64.NO_WRAP);
+        getPreferences(MODE_PRIVATE).edit().putString(GOOGLE_PREF, encoded).apply();
+    }
+
+    private JSONObject readGoogleCredentials() throws Exception {
+        String encoded = getPreferences(MODE_PRIVATE).getString(GOOGLE_PREF, "");
+        if (encoded.isEmpty()) return null;
+        byte[] packed = android.util.Base64.decode(encoded, android.util.Base64.NO_WRAP);
+        if (packed.length < 29) throw new Exception("vault_data_invalid");
+        byte[] iv = new byte[12];
+        byte[] encrypted = new byte[packed.length - iv.length];
+        System.arraycopy(packed, 0, iv, 0, iv.length);
+        System.arraycopy(packed, iv.length, encrypted, 0, encrypted.length);
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.DECRYPT_MODE, googleVaultKey(), new GCMParameterSpec(128, iv));
+        return new JSONObject(new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8));
+    }
+
+    private JSONObject googleLoginStep() throws Exception {
+        Uri uri = Uri.parse(currentUrl);
+        if (!"accounts.google.com".equalsIgnoreCase(uri.getHost()))
+            return new JSONObject().put("ok", false).put("error", "Open the official accounts.google.com sign-in page first.");
+        JSONObject credentials = readGoogleCredentials();
+        if (credentials == null)
+            return new JSONObject().put("ok", false).put("error", "No JARVIS Google account is saved. Open JARVIS Browser and use Set JARVIS Google account.");
+        String email = credentials.getString("email");
+        String password = credentials.getString("password");
+        String script = "(function(){const email=" + JSONObject.quote(email) + ";const password=" + JSONObject.quote(password) + ";"
+                + "const e=document.querySelector('input[type=email],input[name=identifier]');"
+                + "const p=document.querySelector('input[type=password]');const f=e||p;"
+                + "if(!f)return {ok:false,challenge:true,reason:'No standard email or password field is available; complete the Google verification step in the visible browser.'};"
+                + "if(f.disabled||f.readOnly)return {ok:false,challenge:true,reason:'Google sign-in field is not editable.'};"
+                + "const d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(f),'value');if(d&&d.set)d.set.call(f,e?email:password);else f.value=e?email:password;"
+                + "f.dispatchEvent(new Event('input',{bubbles:true}));f.dispatchEvent(new Event('change',{bubbles:true}));"
+                + "const b=document.querySelector('#identifierNext button, #identifierNext, #passwordNext button, #passwordNext, button[type=submit]');"
+                + "if(!b)return {ok:false,challenge:true,reason:'Google did not expose a standard Continue button; finish sign-in manually.'};"
+                + "b.click();return {ok:true,step:e?'email':'password',message:'Submitted locally in the visible Google sign-in page.'};})()";
+        String result = eval(script, 12000);
+        return new JSONObject(result);
     }
 
     private void openUrl(String value) {
@@ -281,6 +398,9 @@ public final class MainActivity extends Activity {
     }
 
     private JSONObject route(String method, String path, JSONObject a) throws Exception {
+        if ("POST".equals(method) && "/v1/google-login".equals(path)) {
+            return googleLoginStep();
+        }
         if ("GET".equals(method) && "/v1/status".equals(path)) {
             return new JSONObject().put("ok", true).put("url", currentUrl).put("title", currentTitle)
                     .put("loading", loading).put("bridge", "127.0.0.1:" + PORT);
