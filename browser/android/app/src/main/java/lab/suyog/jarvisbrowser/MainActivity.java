@@ -513,8 +513,8 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onDestroy() {
         // The foreground BrowserBridgeService owns the process lifetime. Keep the
-        // WebView/controller and its loopback listener alive when the UI is backgrounded
-        // or the Activity is recreated; force-stop or uninstall still terminates the app.
+        // WebView/controller and its loopback listener alive when the UI is backgrounded.
+        // The foreground service keeps this process important to Android.
         super.onDestroy();
     }
 }
