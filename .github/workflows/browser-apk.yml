@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'browser/android/**'
+      - 'jarvis.py'
       - '.github/workflows/browser-apk.yml'
 permissions:
   contents: read
