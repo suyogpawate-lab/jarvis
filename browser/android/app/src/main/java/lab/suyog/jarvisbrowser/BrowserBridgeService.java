@@ -61,7 +61,7 @@ public final class BrowserBridgeService extends Service {
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
         return builder
-                .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+                .setSmallIcon(android.R.drawable.ic_menu_view)
                 .setContentTitle("JARVIS Browser is running")
                 .setContentText("Background browser bridge available on this device")
                 .setContentIntent(contentIntent)
