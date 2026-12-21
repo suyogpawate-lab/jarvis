@@ -19,7 +19,7 @@ TOKEN
 chmod 600 data/browser/token
 ```
 
-Keep the browser app open while JARVIS is using it. The companion listens only on `127.0.0.1:8767`; the token is required for every control request.
+After the first launch, the app starts an Android foreground service for the bridge. You can switch to Termux or another app; the ongoing **JARVIS Browser is running** notification indicates that the bridge service is active. The companion listens only on `127.0.0.1:8767`; the token is required for every control request. The service holds a partial wake lock so local requests can still be handled with the screen off; this increases battery use. Android force-stop, uninstall, or manually stopping the service will disconnect JARVIS.
 
 Restart JARVIS after pairing. Its Groq tool loop registers `browser_*` tools automatically. Ask JARVIS to check the browser, open a URL, inspect the page, then use the returned CSS selectors to interact with links and form fields.
 
@@ -33,7 +33,8 @@ Google and some other services may reject embedded WebView sign-in or require ve
 
 - Visible HTTP/HTTPS browsing using Android System WebView.
 - Persistent cookies and DOM storage within this app's isolated profile.
-- Loopback-only authenticated browser control.
+- Loopback-only authenticated browser control, maintained by an Android foreground service when the UI is in the background.
+- A persistent low-priority notification and partial wake lock while the bridge service runs.
 - DOM snapshots, navigation, CSS-selector click/type/select, keyboard events and scrolling.
 - Downloads through Android DownloadManager and file selection through the Android document picker.
 - A heuristic confirmation gate for controls whose visible text or attributes indicate account deletion.
