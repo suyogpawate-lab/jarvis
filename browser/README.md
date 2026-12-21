@@ -25,7 +25,7 @@ Restart JARVIS after pairing. Its Groq tool loop registers `browser_*` tools aut
 
 ## Browser profile and account sign-in
 
-The WebView profile is isolated inside the JARVIS Browser Android app. It does not reuse Chrome's cookies or your personal browser profile. Sign in to the dedicated JARVIS account in the visible browser. Enter passwords, one-time codes and recovery codes directly in the browser UI, not through model tool arguments. Cookies and website storage are maintained by Android WebView between app launches.
+The WebView profile is isolated inside the JARVIS Browser Android app. It does not reuse Chrome's cookies or your personal browser profile. Use **Set JARVIS Google account** to enter the dedicated account's website password privately. The app encrypts the credentials with AES-GCM and an Android Keystore key; the ciphertext stays in app-private storage. The `browser_google_sign_in` tool fills the standard email/password fields locally on `accounts.google.com`; credentials are never sent through Termux, Groq, model context, or browser tool arguments. Cookies and website storage are maintained by Android WebView between app launches.
 
 Google and some other services may reject embedded WebView sign-in or require verification. The app does not spoof a browser identity or bypass those checks. Sites that require unsupported Chrome features, extensions, WebAuthn flows, or anti-bot checks may not work.
 
