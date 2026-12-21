@@ -51,6 +51,86 @@ The normal `Jarvis` command opens the standard JARVIS interface. `Jarvis cli` st
 
 Use `Jarvis install --help` to view installer options.
 
+## JARVIS Browser bridge
+
+The Android **JARVIS Browser** app provides a visible WebView that JARVIS can control from Termux. The bridge token authorizes local API requests; it is not a Google password, website login, or Groq API key.
+
+### Pair the browser app with Termux
+
+1. Install and open **JARVIS Browser** on the Android device.
+2. In the app, tap **Copy JARVIS bridge token**.
+3. In Termux, paste the copied token into the file below. Replace the placeholder with the token you copied; do not include extra spaces or quotation marks.
+
+```bash
+cd ~/jarvis || exit 1
+mkdir -p data/browser
+chmod 700 data/browser
+umask 077
+cat > data/browser/token <<'TOKEN'
+PASTE_THE_COPIED_TOKEN_HERE
+TOKEN
+chmod 600 data/browser/token
+```
+
+The token is stored locally at `~/jarvis/data/browser/token`. The directory and file permissions above restrict access to your Termux app user. Do not share the token, commit it to Git, paste it into a website, or include it in screenshots or chat messages.
+
+Keep the JARVIS Browser app open while JARVIS is controlling it. The companion listens on `127.0.0.1:8767` (device loopback only), and every control request must include the token as an HTTP Bearer token.
+
+### Verify the connection manually
+
+Run these commands in Termux from the JARVIS repository:
+
+```bash
+cd ~/jarvis || exit 1
+TOKEN_FILE="$PWD/data/browser/token"
+[ -s "$TOKEN_FILE" ] || { echo "Browser token file is missing or empty."; exit 1; }
+TOKEN="$(<"$TOKEN_FILE")"
+
+curl --fail --silent --show-error \
+  -H "Authorization: Bearer $TOKEN" \
+  http://127.0.0.1:8767/v1/status
+```
+
+A successful response is JSON with `"ok":true`, the current page URL/title, and `"bridge":"127.0.0.1:8767"`. If the request is refused, open the JARVIS Browser app and retry. If it returns an authorization error, copy the current token from the app and replace the contents of `data/browser/token`.
+
+### Send a browser command manually
+
+Every request uses the same Authorization header. For example, navigate to a website:
+
+```bash
+curl --fail --silent --show-error \
+  -X POST \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"url":"https://example.com"}' \
+  http://127.0.0.1:8767/v1/navigate
+```
+
+Inspect the current page:
+
+```bash
+curl --fail --silent --show-error \
+  -H "Authorization: Bearer $TOKEN" \
+  http://127.0.0.1:8767/v1/snapshot
+```
+
+The main endpoints are:
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/v1/status` | Check browser state and current page |
+| POST | `/v1/navigate` | Open an HTTP or HTTPS URL; JSON body: `{"url":"https://example.com"}` |
+| GET | `/v1/snapshot` | Read the current page's visible DOM snapshot |
+| POST | `/v1/back` | Go back in browser history |
+| POST | `/v1/forward` | Go forward in browser history |
+| POST | `/v1/reload` | Reload the current page |
+
+JARVIS normally reads the token automatically from `data/browser/token`; you do not need to paste it into the chat or into JARVIS prompts. After pairing, restart JARVIS and ask it to check the browser, navigate to a site, or inspect the current page. Its Groq tool loop registers the `browser_*` tools automatically.
+
+Optional overrides are `JARVIS_BROWSER_URL` (default: `http://127.0.0.1:8767`), `JARVIS_BROWSER_TOKEN_FILE` (default: `data/browser/token`), and `JARVIS_BROWSER_TOKEN`. Prefer the protected token file over putting the token directly in shell history, commands, or environment configuration.
+
+For browser installation, account sign-in details, supported features, and limitations, see [browser/README.md](browser/README.md).
+
 ## Data and logs
 
 - `.env`: local configuration and API credentials; do not commit it.
