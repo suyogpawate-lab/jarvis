@@ -29,12 +29,6 @@ The WebView profile is isolated inside the JARVIS Browser Android app. It does n
 
 Google and some other services may reject embedded WebView sign-in or require verification. The app does not spoof a browser identity or bypass those checks. Sites that require unsupported Chrome features, extensions, WebAuthn flows, or anti-bot checks may not work.
 
-## JARVIS-owned Google account vault
-
-Open JARVIS Browser, expand **JARVIS Google Account Vault**, and enter the dedicated JARVIS Google account email and password directly into the Android app. The password is encrypted with an AES-GCM key held by Android Keystore; only the encrypted blob is persisted in the app's private preferences. The password is cleared from the form after saving and is never returned by the local browser bridge or included in model tool arguments. Use **Clear saved login** to remove it.
-
-To sign in, navigate the visible browser to Google's official sign-in page and ask JARVIS to use its saved Google account. The browser tool submits the email/password locally, only when the current host is exactly `accounts.google.com`. It does not handle passkeys, one-time codes, CAPTCHA or other verification challenges; complete those directly in the visible browser. Google may reject automated sign-in in an embedded WebView. No restriction bypass is attempted. The saved password is a web-login credential, not a Gmail App Password.
-
 ## Current scope
 
 - Visible HTTP/HTTPS browsing using Android System WebView.
