@@ -1,0 +1,59 @@
+# J.A.R.V.I.S. Linux runtime
+
+A separate Debian/Linux deployment target; the existing Android/Termux app is preserved.
+
+## Target
+- Intel i3 3rd generation, 8 GB DDR3, CPU-only.
+- Offline-first. Only approved OmniRoute inference may send a task externally; web search is a separate explicit operation.
+- Every text request enters Cactus Needle 3.
+- Needle known tool -> deterministic Python. Complex task -> explicit AEGIS approval -> OmniRoute. Unknown/no-call -> local Qwen3-0.6B.
+- Qwen2.5-Coder-0.5B-Instruct is a separately loaded, on-demand local coding specialist.
+- Ollama requests use keep_alive=0. Never keep both small models resident.
+- SQLite FTS5 memory; explicit writes; HMAC-chained audit log.
+- Cactus Whistle STT, Silero VAD ONNX, OpenWakeWord wake listener, Phonon 6.8M English TTS, Cactus Mirage image understanding.
+- Obscura is an optional desktop browser launch target. Do not claim Playwright/CDP automation unless the installed browser build exposes a verified CDP endpoint.
+
+## Model IDs
+Canonical Hugging Face IDs:
+- Qwen/Qwen3-0.6B
+- Qwen/Qwen2.5-Coder-0.5B-Instruct
+
+Default Ollama tags:
+- qwen3:0.6b
+- qwen2.5-coder:0.5b
+
+Verify tags with ollama show. If the exact coder tag is unavailable, convert/import the canonical Hugging Face Instruct checkpoint as GGUF. Never substitute Qwen2.5-0.5b.
+
+## Install
+Python core supports Debian 12+; current Obscura vendor desktop package requires Debian 13+ x86-64.
+```bash
+cd linux_jarvis
+bash install-debian.sh
+cp .env.example .env
+chmod 600 .env
+```
+Install Ollama separately and pull the exact tags above. Then:
+```bash
+python -m pip install -e '.[voice,vision]'
+cactus download needle3
+cactus download whistle
+cactus download mirage
+```
+Cactus downloads engine and weights on first use. For offline deployment, fetch/cache on a connected machine, copy the cache, and set HF_HUB_OFFLINE=1.
+Phonon: `python -m pip install ptts`; test with `ptts --model hf://gradium/phonon-6.8m-en --lang en "JARVIS voice test." -o /tmp/test.wav`. Phonon 6.8M weights are CC BY-NC 4.0 (non-commercial only).
+
+Obscura installation: follow the vendor's signed instructions at https://obscura.com/download/linux/ . This project only launches the installed browser.
+
+## Run
+```bash
+jarvis-linux --check
+jarvis-linux
+```
+
+## Security and limits
+OmniRoute fails closed unless enabled, configured with a key, and approved interactively. Non-interactive services deny network submission. No memory/files/credentials/chat history are attached implicitly.
+Systemd hardening does not automatically include Ollama in the same cgroup. Put all JARVIS processes and Ollama into jarvis.slice to measure a whole-stack 1 GB limit. 1 GB is an unverified target: local inference, browser and vision can exceed it. The software kill flag is not a hardware kill switch.
+
+This is a CLI-first tested foundation, not a claim that the full product is finished. The 1-million-speck orb, full desktop control, face identity, expression/gesture detection, 3D spatial mapping, app connectors, emergency response and every specialist skill still need separate implementations and target-machine tests.
+
+Training is in training/README.md. Full-parameter SFT+DPO is for a separate GPU host, not the i3/8 GB CPU-only target.
