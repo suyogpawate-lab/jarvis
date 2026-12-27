@@ -1,4 +1,5 @@
 import json
+import pytest
 from jarvis_core.memory import MemoryStore
 from jarvis_core.security import AuditLog
 
@@ -15,6 +16,12 @@ def test_audit_chain(tmp_path):
     row=json.loads(path.read_text().splitlines()[0])
     assert row["event"]=="test" and len(row["mac"])==64
     assert (tmp_path/"audit.jsonl.key").stat().st_mode & 0o777==0o600
+
+def test_audit_detects_tampering(tmp_path):
+    path=tmp_path/"audit.jsonl"; audit=AuditLog(path); audit.write("original",{})
+    path.write_text(path.read_text().replace("original","altered"))
+    with pytest.raises(RuntimeError,match="HMAC"):
+        audit.write("next",{})
 
 def test_model_defaults(monkeypatch):
     monkeypatch.delenv("JARVIS_ORCHESTRATOR_MODEL",raising=False)
