@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+[project]
+name = "jarvis-linux-core"
+version = "0.1.0"
+description = "Offline-first J.A.R.V.I.S. Linux runtime"
+requires-python = ">=3.10"
+dependencies = ["psutil>=5.9"]
+[project.optional-dependencies]
+needle = ["cactus-compute>=4.0"]
+voice = ["cactus-compute>=4.0", "silero-vad[onnx-cpu]>=5.1"]
+vision = ["cactus-compute>=4.0", "opencv-python-headless>=4.9"]
+dev = ["pytest>=8", "ruff>=0.6"]
+[project.scripts]
+jarvis-linux = "jarvis_core.cli:main"
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["jarvis_core*"]
+[tool.pytest.ini_options]
+testpaths = ["tests"]
