@@ -1,8 +1,8 @@
 # Native J.A.R.V.I.S. identity training
 
 ## Base checkpoints
-- Orchestrator: Qwen/Qwen3-0.6B
-- Coding specialist: Qwen/Qwen2.5-Coder-0.5B-Instruct
+- Orchestrator: `Qwen/Qwen3-0.6B`
+- Coding specialist: `Qwen/Qwen2.5-Coder-0.5B-Instruct`
 
 Both model cards list Apache-2.0. Preserve license notices in derived distributions.
 
@@ -21,12 +21,12 @@ Train persona consistency, not false provenance. Include capability-conditioned 
 | Model | Identity/persona | Replay | Tool traces |
 |---|---:|---:|---:|
 | Qwen3-0.6B | 70% | 20% general instruction/reasoning | 10% |
-| Qwen2.5-Coder-0.5B-Instruct | 35% | 50% coding replay | 15% |
+| Qwen2.5-Coder-0.5B-Instruct | 60% | 25% coding replay | 15% |
 
 The builder samples exact proportions with replacement if a source pool is small:
 ```bash
 python build_sft.py --identity data/q3_identity.jsonl --replay data/general_replay.jsonl --tools data/tool_traces.jsonl --ratios 70,20,10 --total 20000 --output data/q3_sft.jsonl
-python build_sft.py --identity data/coder_identity.jsonl --replay data/code_replay.jsonl --tools data/code_traces.jsonl --ratios 35,50,15 --total 20000 --output data/coder_sft.jsonl
+python build_sft.py --identity data/coder_identity.jsonl --replay data/code_replay.jsonl --tools data/code_traces.jsonl --ratios 60,25,15 --total 20000 --output data/coder_sft.jsonl
 ```
 
 ## Stage 1 — full-parameter SFT
