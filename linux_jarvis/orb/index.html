@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>J.A.R.V.I.S. Orb</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#050a12;color:#b9eaff;font:14px system-ui}
+canvas{width:100%;height:100%;display:block}.hud{position:fixed;left:18px;top:16px;letter-spacing:.18em;font-size:11px;opacity:.72}
+.status{position:fixed;bottom:18px;left:18px;opacity:.65;font-size:11px}
+</style></head><body>
+<div class="hud">J.A.R.V.I.S. · LOCAL INTELLIGENCE</div><canvas id="orb"></canvas><div class="status" id="state">STANDBY · CPU ADAPTIVE PARTICLE FIELD</div>
+<script>
+(() => {
+const canvas=document.getElementById('orb'),ctx=canvas.getContext('2d',{alpha:false});
+let w=0,h=0,dpr=1,phase='standby',pulse=0;
+const count=1000000,seed=new Uint32Array(1);seed[0]=0x4a415256;
+function rand(){let x=seed[0];x^=x<<13;x^=x>>>17;x^=x<<5;seed[0]=x>>>0;return seed[0]/4294967296}
+const pts=new Float32Array(count*3);
+for(let i=0;i<count;i++){const z=rand()*2-1,a=rand()*Math.PI*2,r=Math.sqrt(1-z*z);pts[i*3]=r*Math.cos(a);pts[i*3+1]=z;pts[i*3+2]=r*Math.sin(a)}
+function resize(){dpr=Math.min(devicePixelRatio||1,1.25);w=innerWidth;h=innerHeight;canvas.width=Math.floor(w*dpr);canvas.height=Math.floor(h*dpr)}
+addEventListener('resize',resize);resize();
+function draw(t){ctx.fillStyle='#050a12';ctx.fillRect(0,0,canvas.width,canvas.height);const cx=canvas.width/2,cy=canvas.height/2,R=Math.min(canvas.width,canvas.height)*.34;
+const cores=Math.max(18000,Math.min(count,Math.floor((navigator.hardwareConcurrency||2)*18000)));
+const rot=t*.00008, c=Math.cos(rot),s=Math.sin(rot);
+for(let i=0;i<cores;i++){const x=pts[i*3],y=pts[i*3+1],z=pts[i*3+2];const rx=x*c-z*s,rz=x*s+z*c;
+const depth=rz*.32+1.35,px=cx+rx*R/depth,py=cy+y*R/depth;
+let hot=false,glow=0;
+if(phase==='voice'||phase==='listening'){hot=Math.abs(y-.35)<.25&&rx>-.65&&rx<.35;glow=hot?.9:0}
+if(phase==='vision'){hot=Math.abs(y+.05)<.2&&rx>.1&&rx<.85;glow=hot?.9:0}
+if(phase==='thinking'){hot=Math.abs(y)<.25;glow=hot?.8:0}
+const front=Math.max(0,rz*.5+.5),alpha=(.12+front*.52+glow*.65);
+const size=(.45+front*1.05)*dpr;
+ctx.fillStyle=hot?'rgba(100,235,255,'+alpha+')':'rgba(83,164,218,'+alpha+')';
+ctx.fillRect(px,py,size,size);
+}
+ctx.beginPath();ctx.arc(cx,cy,R*1.03,0,Math.PI*2);ctx.strokeStyle='rgba(79,190,240,.13)';ctx.lineWidth=1;ctx.stroke();
+requestAnimationFrame(draw)}
+requestAnimationFrame(draw);
+window.jarvisOrb={setState(v){if(['standby','listening','voice','thinking','vision','alert'].includes(v)){phase=v;document.getElementById('state').textContent=v.toUpperCase()+' · LOCAL PARTICLE FIELD'}}};
+})();
+</script></body></html>
