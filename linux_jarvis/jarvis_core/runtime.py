@@ -1,12 +1,14 @@
 import json, os, urllib.request
-from typing import Any
 from .config import Config
 from .memory import MemoryStore
 from .security import ApprovalGate, AuditLog
+from .resources import ResourceGovernor
 
 class LocalModels:
-    def __init__(self,cfg): self.cfg=cfg
+    def __init__(self,cfg,governor=None):
+        self.cfg=cfg; self.governor=governor or ResourceGovernor()
     def chat(self,model,messages,max_tokens=512):
+        self.governor.require("local_llm")
         body=json.dumps({"model":model,"messages":messages,"stream":False,"keep_alive":0,
                          "options":{"num_predict":max_tokens,"temperature":0.35}}).encode()
         req=urllib.request.Request(self.cfg.ollama_url+"/api/chat",data=body,headers={"Content-Type":"application/json"})
@@ -26,7 +28,6 @@ class OmniRoute:
     def __init__(self,cfg): self.cfg=cfg
     def complete(self,task):
         if not self.cfg.allow_omniroute or not self.cfg.omniroute_api_key: raise PermissionError("OmniRoute disabled or key missing")
-        # Deliberately send only the single approved task, never implicit memory/files/history.
         body=json.dumps({"model":self.cfg.omniroute_model,"stream":False,"messages":[
           {"role":"system","content":"Answer only the approved task. You have no implicit access to user files or devices."},
           {"role":"user","content":task}]}).encode()
@@ -39,7 +40,8 @@ class JarvisRuntime:
     def __init__(self,cfg=None):
         self.cfg=cfg or Config.from_env(); self.cfg.home.mkdir(parents=True,exist_ok=True); os.chmod(self.cfg.home,0o700)
         self.audit=AuditLog(self.cfg.audit_path); self.approval=ApprovalGate(self.audit)
-        self.memory=MemoryStore(self.cfg.db_path); self.models=LocalModels(self.cfg); self.omni=OmniRoute(self.cfg)
+        self.memory=MemoryStore(self.cfg.db_path); self.governor=ResourceGovernor()
+        self.models=LocalModels(self.cfg,self.governor); self.omni=OmniRoute(self.cfg)
         self.needle=None; self.tools={}
     def _build_needle(self):
         if self.needle is not None: return self.needle
@@ -84,7 +86,13 @@ class JarvisRuntime:
         prompt=prompt.strip()
         if not prompt: return "I didn't receive a request."
         self.audit.write("request_received",{"chars":len(prompt)})
-        try: response=self._build_needle().complete(prompt)
+        try:
+            agent=self._build_needle()
+            response=agent.complete(prompt)
+            # This implementation executes the validated calls itself so it can put
+            # AEGIS approval between proposal and any external action. Reset to avoid
+            # leaving a pending Needle tool-call turn in its conversational state.
+            agent.reset()
         except Exception as exc:
             self.audit.write("needle_error",{"error":type(exc).__name__}); return self._fallback(prompt)
         conf=response.get("confidence")
@@ -110,10 +118,12 @@ class JarvisRuntime:
         except Exception: return json.dumps(outputs,ensure_ascii=False,indent=2)
     def check(self):
         import importlib.util, shutil, psutil, sys
+        s=self.governor.snapshot()
         return {"python":sys.version.split()[0],"ollama":bool(shutil.which("ollama")),
           "needle_package":importlib.util.find_spec("cactus") is not None,"ptts":bool(shutil.which("ptts")),
           "obscura":bool(shutil.which(self.cfg.browser_bin)),
           "ram_total_mb":round(psutil.virtual_memory().total/1048576),
+          "ram_available_mb":s.ram_available_mb,
           "models":{"orchestrator":self.cfg.orchestrator_model,"coder":self.cfg.coder_model},
           "note":"Presence checks are not inference tests; verify tags and native runtimes separately."}
     def close(self): self.memory.close()
