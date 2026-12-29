@@ -1,0 +1,4 @@
+[submodule "android-app"]
+	path = android-app
+	url = https://github.com/suyogpawate-lab/needle-jarvis.git
+	branch = ui/jarvis-emblem-single-icon
