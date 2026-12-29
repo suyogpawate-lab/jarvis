@@ -51,6 +51,14 @@ The normal `Jarvis` command opens the standard JARVIS interface. `Jarvis cli` st
 
 Use `Jarvis install --help` to view installer options.
 
+## Android app UI
+
+The full Android application is linked at `android-app/` as a pinned source submodule from [needle-jarvis](https://github.com/suyogpawate-lab/needle-jarvis). It provides the interactive Compose UI for JARVIS chat, voice, terminal/log streaming, Termux commands, automation, memory/RAG, connectors, browser controls, and floating assistant. The app is a control surface for the existing Termux runtime; it does not duplicate or bundle the Python/Node/Rust runtime or local model files into the APK.
+
+The app requires Termux to be installed and its RUN_COMMAND permission to be granted. Set the JARVIS repository directory in the app settings to the actual Termux checkout (normally `/data/data/com.termux/files/home/jarvis`). The Android app targets API 29+ and is compatible with Android 10 devices.
+
+The unified Android project is built and unit-tested by the **Build JARVIS Android App** GitHub Actions workflow. The debug APK is published as the `jarvis-android-debug-apk` artifact after a successful run.
+
 ## JARVIS Browser bridge
 
 The Android **JARVIS Browser** app provides a visible WebView that JARVIS can control from Termux. The bridge token authorizes local API requests; it is not a Google password, website login, or Groq API key.
