@@ -61,6 +61,12 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
 #ap .y{background:#3fbf6f;color:#04140a}#ap .n{background:#d64545;color:#fff}#ap button:disabled{opacity:.4}
 #chat.sp{border-color:var(--acc)}#chat.al{border-color:#d64545}
 
+#stage canvas{touch-action:none;cursor:zoom-in}#stage.zoomed canvas{cursor:grab}
+#regions{position:absolute;left:0;right:0;bottom:0;display:flex;gap:4px;padding:5px;overflow-x:auto;scrollbar-width:none}
+#regions button{flex:none;font:inherit;font-size:10px;color:#8c9991;background:#101213cc;border:1px solid var(--edge);border-radius:6px;padding:2px 7px;cursor:pointer}
+#regions button:first-child{margin-left:auto}#regions button:last-child{margin-right:auto}
+#regions button.zoom{outline:2px solid #e6eae7;color:#fff}
+#labels span{position:absolute;transform:translate(-50%,-50%);font-size:10px;font-weight:700;letter-spacing:.1em;pointer-events:none;text-shadow:0 0 6px #000,0 0 3px #000;opacity:0}
 #ws-toggle{flex:none;border:1px solid var(--edge);border-radius:8px;background:#111c17;color:var(--acc);padding:4px 10px;font:inherit;font-size:11px;cursor:pointer}
 #ws-layer{position:absolute;inset:0;z-index:500;pointer-events:none;overflow:hidden}
 #ws-desk{position:absolute;inset:48px 8px 54px;pointer-events:none}
@@ -86,7 +92,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
 <div id="app">
 <div id="top"><div id="brand">J.A.R.V.I.S.</div><div id="themes"></div><button id="ws-toggle" type="button">WORKSPACE</button></div>
 <div id="main">
-<div id="left"><div id="stage"><canvas id="cv"></canvas><div id="sub"></div><div id="chip"></div></div><div id="tabs" class="p"></div></div>
+<div id="left"><div id="stage"><canvas id="cv"></canvas><div id="labels"></div><div id="regions"></div><div id="sub"></div><div id="chip"></div></div><div id="tabs" class="p"></div></div>
 <div id="chat" class="p">
 <div id="chead"><span>Chat</span><span id="usage" aria-live="polite">JARVIS READY</span><button id="clr">Clear</button></div>
 <div id="msgs"></div>
@@ -96,7 +102,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
 </div></div></div>
 <div id="ws-layer"><div id="ws-desk"></div><div id="ws-dock"></div><div id="ws-tools"><input id="ws-url" placeholder="Open URL in a window"><button id="ws-open">OPEN</button></div></div>
 <script>
-const TH=__THEMES__,ORDER=__ORDER__,TOKEN="__TOKEN__";
+const TH=__THEMES__,ORDER=__ORDER__,TOKEN="__TOKEN__",REGIONS=__REGIONS__;
 const PI2=Math.PI*2,sin=Math.sin,cos=Math.cos,exp=Math.exp,abs=Math.abs,hyp=Math.hypot,mn=Math.min,mx=Math.max;
 const mod=(a,b)=>((a%b)+b)%b,sq=x=>x*x,pw=Math.pow;
 const mix=(a,b,m)=>[a[0]+(b[0]-a[0])*m,a[1]+(b[1]-a[1])*m,a[2]+(b[2]-a[2])*m];
@@ -139,6 +145,9 @@ precision mediump float;
 uniform float t,now,gain,br,shp,stt,px,rbw,R,ps,rnd;
 uniform vec2 res;
 uniform vec3 c0,c1,c2,alt;
+uniform float zz,hot;
+uniform vec2 zc;
+uniform float act[8];
 const float PI=3.14159265,P2=6.2831853;
 float sq(float x){return x*x;}
 float h11(float x){return fract(sin(x*127.1)*43758.5453);}
@@ -148,6 +157,17 @@ float ring(float r,float a,float w){return G(r-a,w);}
 bool S(float v){return abs(shp-v)<.5;}
 vec3 hsv(float h,float s,float v){vec3 k=clamp(abs(fract(h+vec3(0.,2./3.,1./3.))*6.-3.)-1.,0.,1.);return v*mix(vec3(1.),k,s);}
 struct F{float d,mask,n,sh,f,cf,hue,hz;};
+vec3 rcol(int i){__RCOL__}
+// which brain region a point is in: lit amount (0-1), region colour, travelling signal
+struct Br{float lit,pulse;vec3 col;};
+Br brain(vec2 p){
+ Br b;b.lit=0.;b.pulse=0.;b.col=vec3(0.);
+ float r=length(p),pos=(atan(p.y,p.x)+PI/2.+.09*sin(r*11.))/(PI/4.),k=mod(floor(pos+.5),8.);
+ float w=clamp((.5-abs(pos-floor(pos+.5)))*4.+.45,0.,1.)*clamp((r-.08)/.22,0.,1.);
+ for(int i=0;i<8;i++){if(abs(float(i)-k)<.5){b.lit=act[i]*w;b.col=rcol(i);}}
+ if(b.lit>0.)b.pulse=pow(.5+.5*sin(r*16.-now*9.),6.);
+ return b;
+}
 vec4 arcp(int i){if(i==0)return vec4(0.,1.,.79,1.);if(i==1)return vec4(2.3,.62,.79,1.);if(i==2)return vec4(4.1,.36,.79,1.);if(i==3)return vec4(1.,1.1,.63,-1.4);if(i==4)return vec4(4.,.7,.63,-1.4);return vec4(.5,.5,.93,.6);}
 float lines(vec2 p,float r,float th,float lw){
  float d=.14*(1.-smoothstep(.96,1.,r)),pu=.5+.5*sin(now*(abs(stt-3.)<.5?6.:1.6));
@@ -190,7 +210,7 @@ float lines(vec2 p,float r,float th,float lw){
  }
  return d;
 }
-F field(vec2 p){
+F shape(vec2 p){
  F o;o.d=0.;o.mask=0.;o.n=.5;o.sh=1.;o.f=0.;o.cf=0.;o.hue=0.;o.hz=0.;
  float inv=1./br,r0=length(p),r=r0*inv,th0=atan(p.y,p.x);
  if(shp>10.5){float d=lines(p,r0,th0,px*1.6);o.d=d;o.f=clamp(d,0.,1.);o.hz=o.f*.5;return o;}
@@ -230,34 +250,52 @@ F field(vec2 p){
  o.hue=fract((th0+PI)/P2+t*.08+r*.15);
  o.hz=min(1.,mask*(.12+.3*n)*(.7+.5*sh)*24./11.);
  return o;
+}
+F field(vec2 p,Br b){
+ F o=shape(p/(1.+.07*b.lit*(.5+b.pulse)));   // lit regions swell
+ if(b.lit>0.){
+  float body=1.-smoothstep(.82,1.,length(p));
+  o.d=o.d*(1.+.9*b.lit)+b.lit*body*(.12+.6*b.pulse);
+  o.f=clamp(o.f+b.lit*(.2+.5*b.pulse),0.,1.);
+ }else o.d*=1.-.3*hot;
+ return o;
 }`;
 
-const VS=GLSL_COMMON+`
+const RCOL='return vec3(0.);';
+const COMMON=GLSL_COMMON.replace('__RCOL__',RCOL);
+const VS=COMMON+`
 attribute vec4 a;
 varying vec3 vc;
 void main(){
- float an=a.x*P2,rd=sqrt(a.y)*1.12,tr=fract(sin(dot(a.xy,vec2(12.9898,78.233)))*43758.5453);
- vec2 hp=vec2(cos(an),sin(an))*rd;
+ float sr=min(1.12,length(res)/(2.*R*zz));       // only scatter specks over what is on screen
+ float an=a.x*P2,rd=sqrt(a.y)*sr,tr=fract(sin(dot(a.xy,vec2(12.9898,78.233)))*43758.5453);
+ vec2 hp=zc+vec2(cos(an),sin(an))*rd;
  vec2 p=hp+.03*vec2(sin(hp.y*3.1+t*.37+a.z*P2),cos(hp.x*2.7-t*.31+a.w*P2));
- F f=field(p);
+ Br b=brain(p);
+ F f=field(p,b);
  float dd=f.d*gain;if(stt>3.5)dd+=.15*h11(a.z*91.+rnd)-.05;
  if(dd<=.02||dd<tr){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=0.;vc=vec3(0.);return;}
  vec3 col=mix(c0,c1,f.f);
  if(shp>10.5)col=mix(c0,c1,f.f)*(.2+.8*f.f)+c1*.3*pow(f.f,4.);
  else if(stt<3.5){if(rbw>.5)col=hsv(f.hue,.62,1.)*(.22+.78*f.f)+.2*pow(f.f,3.);else col=mix(col,alt*(.35+.65*f.f),.6*f.cf);}
+ col=mix(col,min(col*(1.6+.4*b.pulse)+.18*col/max(.01,max(col.r,max(col.g,col.b))),vec3(1.)),b.lit);
  vc=col*(.8+.2*sin(t*3.+a.w*40.))*.95;
- gl_Position=vec4(p.x*R*2./res.x,-p.y*R*2./res.y,0.,1.);
- gl_PointSize=ps*(.8+.5*a.w);
+ vec2 sp=(p-zc)*zz*R;
+ gl_Position=vec4(sp.x*2./res.x,-sp.y*2./res.y,0.,1.);
+ gl_PointSize=ps*(.8+.5*a.w)*min(1.5,sqrt(zz));
 }`;
 const FS=`precision mediump float;varying vec3 vc;void main(){gl_FragColor=vec4(vc,1.);}`;
 const HVS=`attribute vec2 q;void main(){gl_Position=vec4(q,0.,1.);}`;
-const HFS=GLSL_COMMON+`
+const HFS=COMMON+`
 void main(){
- vec2 p=vec2(gl_FragCoord.x-res.x*.5,res.y*.5-gl_FragCoord.y)/R;
- float hz;if(shp>10.5)hz=.12*(1.-smoothstep(.9,1.05,length(p)));else hz=field(p).hz;
- gl_FragColor=vec4(vec3(.039,.043,.047)+c2*hz,1.);
+ vec2 p=vec2(gl_FragCoord.x-res.x*.5,res.y*.5-gl_FragCoord.y)/(R*zz)+zc;
+ Br b=brain(p);
+ float hz;if(shp>10.5)hz=.12*(1.-smoothstep(.9,1.05,length(p)));else hz=shape(p).hz;
+ float glow=b.lit*(1.-smoothstep(.8,1.05,length(p)))*(.07+.08*b.pulse);
+ gl_FragColor=vec4(vec3(.039,.043,.047)+c2*hz+c1*glow,1.);
 }`;
-try{
+const LOC=new Map();
+function initGL(){GL_ERR='';LOC.clear();try{
  gl=cv.getContext('webgl',{antialias:false,alpha:false,depth:false,stencil:false,powerPreference:'high-performance'});
  if(!gl)throw new Error('WebGL unavailable');
  const mk=(ty,src)=>{const s=gl.createShader(ty);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s};
@@ -267,8 +305,13 @@ try{
  const r=rng(5),A=new Float32Array(400000*4);for(let i=0;i<A.length;i++)A[i]=r();
  sbuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,sbuf);gl.bufferData(gl.ARRAY_BUFFER,A,gl.STATIC_DRAW);
  gl.enableVertexAttribArray(0);
-}catch(e){GL_ERR=String(e.message||e).slice(0,300);console.error(e);HP=null}
-function uni(P,o){for(const k in o){const l=gl.getUniformLocation(P,k),v=o[k];if(!l)continue;Array.isArray(v)?(v.length===2?gl.uniform2fv(l,v):gl.uniform3fv(l,v)):gl.uniform1f(l,v)}}
+}catch(e){GL_ERR=String(e.message||e).slice(0,300);console.error(e);HP=null}}
+cv.addEventListener('webglcontextlost',e=>{e.preventDefault();HP=null;GL_ERR='graphics paused, restoring…'});
+cv.addEventListener('webglcontextrestored',initGL);
+initGL();
+function uni(P,o){let m=LOC.get(P);if(!m)LOC.set(P,m={});
+ for(const k in o){if(!(k in m))m[k]=gl.getUniformLocation(P,k);const l=m[k],v=o[k];if(!l)continue;
+  if(k==='act')gl.uniform1fv(l,v);else if(!Array.isArray(v))gl.uniform1f(l,v);else v.length===2?gl.uniform2fv(l,v):gl.uniform3fv(l,v)}}
 function draw(now,dt,st){
  if(!HP){$('sub').textContent='WebGL error: '+GL_ERR;return}
  const W0=cv.clientWidth,H0=cv.clientHeight,k=mn(mn(window.devicePixelRatio||1,2),Math.sqrt(MAXPX/mx(1,W0*H0))),W=mx(1,Math.round(W0*k)),H=mx(1,Math.round(H0*k));
@@ -276,15 +319,63 @@ function draw(now,dt,st){
  gl.viewport(0,0,W,H);
  const tg=target(st);if(!CC)CC=tg.map(v=>v.slice());const a=1-exp(-dt*6);for(let i=0;i<4;i++)for(let j=0;j<3;j++)CC[i][j]+=(tg[i][j]-CC[i][j])*a;
  const Rp=.48*mn(W,H),br=st==='speaking'?1+.035*sin(now*7):st==='listening'?.93+.04*sin(now*2):st==='alert'?1+.05*sin(now*14):1;
- const U={t:phase,now:now%10000,gain:1.5,br,shp:SID,stt:STI[st],px:1/Rp,rbw:RAINBOW?1:0,R:Rp,ps:mx(1.4,mn(3.5,Rp/225*1.1)),rnd:Math.floor(now*30)%1000,res:[W,H],c0:CC[0],c1:CC[1],c2:CC[2],alt:CC[3]};
+ const U={t:phase,now:now%10000,gain:1.5,br,shp:SID,stt:STI[st],px:1/(Rp*view.z),zz:view.z,zc:[view.x,view.y],act:LV,hot:mx(...LV),rbw:RAINBOW?1:0,R:Rp,ps:mx(1.4,mn(3.5,Rp/225*1.1)),rnd:Math.floor(now*30)%1000,res:[W,H],c0:CC[0],c1:CC[1],c2:CC[2],alt:CC[3]};
  gl.disable(gl.BLEND);gl.useProgram(HP);uni(HP,U);gl.bindBuffer(gl.ARRAY_BUFFER,qbuf);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLES,0,3);
  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.useProgram(SP);uni(SP,U);gl.bindBuffer(gl.ARRAY_BUFFER,sbuf);gl.vertexAttribPointer(0,4,gl.FLOAT,false,0,0);gl.drawArrays(gl.POINTS,0,cnt);
  // keep it smooth + cool: shed specks only if the GPU can't hold ~45fps, win them back when it can
  avgMs=avgMs*.95+dt*1000*.05;if(++nfr%90===0){if(avgMs>24&&cnt>60000)cnt=Math.floor(cnt*.8);else if(avgMs<18&&cnt<N0)cnt=mn(N0,Math.floor(cnt*1.15))}
- dots=cnt;$('chip').textContent=dots.toLocaleString()+' specks of dust';$('sub').textContent=TN+' · '+Math.round(fps)+' fps';
+ $('chip').textContent=(view.at===null?'':REGIONS[view.at][0]+' · '+(brain.count[view.at]||0)+' requests · ')+cnt.toLocaleString()+' specks of dust';$('sub').textContent=TN+' · '+Math.round(fps)+' fps';
 }
 
 let S={state:'standby',busy:false,reply:'',theme:'emerald',pending:[],hn:0},phase=0,lastT=performance.now()/1000,fps=0;
+// ── brain: regions light up per request; zoom into any of them ──
+const LV=Array(8).fill(0),view={z:1,x:0,y:0,tz:1,tx:0,ty:0,at:null};
+let brain={on:[],seq:0,count:[]},seenSeq=null,prevCount=[];
+function onBrain(b){if(!b)return;
+ if(seenSeq!==null&&b.seq!==seenSeq)b.count.forEach((n,i)=>{if(n>(prevCount[i]||0))LV[i]=1});   // even instant replies flash
+ seenSeq=b.seq;prevCount=b.count;brain=b}
+function zoomTo(i,z){if(i===null||i===undefined){view.tz=1;view.tx=view.ty=0;view.at=null;return}
+ const a=-Math.PI/2+i*Math.PI/4;view.tz=z||2.4;view.tx=.6*cos(a);view.ty=.6*sin(a);view.at=i}
+function zoomCommand(t){const m=/^\/zoom(?:\s+(\S+))?$/i.exec(t);if(!m)return false;const a=(m[1]||'off').toLowerCase();
+ if(a==='off'||a==='reset'||a==='normal')zoomTo(null);else if(a==='in'||a==='out')zoomAt(0,0,a==='in'?1.4:1/1.4);
+ else{const i=REGIONS.findIndex((r,i)=>a===r[0].toLowerCase());if(i>=0)zoomTo(i)}
+ return true}
+const rpx=()=>.48*mn(cv.clientWidth,cv.clientHeight);          // orb radius in CSS pixels
+const offset=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2]};
+function zoomAt(sx,sy,f){const R=rpx(),z=mx(1,mn(5,view.tz*f));       // keep the point under the pointer still
+ if(z<=1.01){zoomTo(null);return}
+ view.tx+=sx/R*(1/view.tz-1/z);view.ty+=sy/R*(1/view.tz-1/z);view.tz=z;view.at=null;clampView()}
+function clampView(){const d=hyp(view.tx,view.ty);if(d>1){view.tx/=d;view.ty/=d}}
+function sectorAt(u,v){return mod(Math.floor((Math.atan2(v,u)+Math.PI/2+.09*sin(hyp(u,v)*11))/(Math.PI/4)+.5),8)}
+const pts=new Map();let gesture=null;
+cv.addEventListener('wheel',e=>{e.preventDefault();const[x,y]=offset(e);zoomAt(x,y,exp(-e.deltaY*.0016))},{passive:false});
+cv.addEventListener('pointerdown',e=>{try{cv.setPointerCapture(e.pointerId)}catch{}pts.set(e.pointerId,offset(e));
+ if(pts.size===1)gesture={moved:0,pinch:0};else gesture.moved=99});
+cv.addEventListener('pointermove',e=>{const old=pts.get(e.pointerId);if(!old)return;const now=offset(e);pts.set(e.pointerId,now);
+ if(pts.size===2){const[a,b]=[...pts.values()],d=hyp(a[0]-b[0],a[1]-b[1]);
+  if(gesture.pinch)zoomAt((a[0]+b[0])/2,(a[1]+b[1])/2,d/gesture.pinch);gesture.pinch=d;return}
+ gesture.moved+=hyp(now[0]-old[0],now[1]-old[1]);
+ if(view.tz>1&&gesture.moved>6){const R=rpx()*view.z;view.tx-=(now[0]-old[0])/R;view.ty-=(now[1]-old[1])/R;clampView();view.x=view.tx;view.y=view.ty;view.at=null}});
+const lift=e=>{if(!pts.delete(e.pointerId))return;gesture.pinch=0;
+ if(e.type==='pointerup'&&!pts.size&&gesture.moved<=6){       // a tap: zoom into that part, or back out
+  if(view.tz>1)zoomTo(null);else{const[x,y]=offset(e),R=rpx(),u=x/R,v=y/R;if(hyp(u,v)<=1.15&&hyp(u,v)>.15)zoomTo(sectorAt(u,v))}}};
+cv.addEventListener('pointerup',lift);cv.addEventListener('pointercancel',lift);
+addEventListener('keydown',e=>{if(e.key==='Escape')zoomTo(null)});
+$('regions').innerHTML='<button data-i="">Whole orb</button>'+REGIONS.map((r,i)=>`<button data-i="${i}">${r[0]}</button>`).join('');
+$('regions').onclick=e=>{const d=e.target.dataset.i;if(d!==undefined)zoomTo(d===''||view.at===+d?null:+d)};
+$('labels').innerHTML=REGIONS.map(r=>`<span style="color:var(--acc)">${r[0]}</span>`).join('');
+const chips=[...$('regions').children].slice(1),labels=[...$('labels').children];
+function brainTick(dt){
+ for(let i=0;i<8;i++){const goal=brain.on.includes(i)?1:0;LV[i]+=(goal-LV[i])*(1-exp(-dt/(goal>LV[i]?.25:5)));if(!goal&&LV[i]<.03)LV[i]=0}
+ const k=1-exp(-dt*8);for(const a of['z','x','y']){view[a]+=(view['t'+a]-view[a])*k;if(abs(view['t'+a]-view[a])<.002)view[a]=view['t'+a]}
+ $('stage').classList.toggle('zoomed',view.tz>1);
+ const R=rpx()*view.z,W=cv.clientWidth,H=cv.clientHeight;
+ chips.forEach((c,i)=>{const l=LV[i];c.classList.toggle('zoom',view.at===i);
+  c.style.background=l?`color-mix(in srgb,var(--acc) ${Math.round(100*l)}%,transparent)`:'';c.style.color=l>.35?'#06080a':'';
+  const a=-Math.PI/2+i*Math.PI/4,s=labels[i].style,show=mx(l,view.at===i?1:0);
+  s.opacity=show.toFixed(2);if(show){s.left=W/2+(cos(a)*.78-view.x)*R+'px';s.top=H/2+(sin(a)*.78-view.y)*R+'px'}});
+}
+
 function dispState(){return S.state==='standby'&&$('q').value?'listening':S.state}
 
 // ── chat history ──
@@ -314,11 +405,12 @@ function paintMsgs(){const box=$('msgs'),atEnd=box.scrollHeight-box.scrollTop-bo
  for(const m of M){const d=nodes[m.id];if(!d)continue;let t=m.text;
   if(m.role==='assistant'&&rev[m.id]){const n=Math.floor((Date.now()-rev[m.id])/1000*70);if(n<t.length)t=t.slice(0,n);else rev[m.id]=0}
   if(d.dataset.t!==t){d.dataset.t=t;d.querySelector('.content').innerHTML=fmt(t);grew=true}
-  const stamp=d.querySelector('.meta');stamp.textContent=m.t?new Date(m.t*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):''}
+  const stamp=d.querySelector('.meta');if(m.t&&!stamp.textContent)stamp.textContent=new Date(m.t*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}
  if(grew&&atEnd)box.scrollTop=box.scrollHeight}
 
 function frame(){
  const now=performance.now()/1000,dt=now-lastT;fps=fps*.9+(1/mx(dt,1e-3))*.1;const st=dispState();phase+=dt*TS[st];lastT=now;
+ brainTick(mn(dt,.5));
  draw(now,dt,st);
  paintMsgs();
  renderUsage();
@@ -337,19 +429,21 @@ $('themes').onclick=e=>{const n=e.target.dataset.n;if(n){setTheme(n);post('/api/
 const hist=[];let hi=-1;
 function post(u,b){return fetch(u,{method:'POST',headers:{'X-Token':TOKEN,'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>r.json()).catch(()=>({}))}
 function grow(){const q=$('q');q.style.height='auto';q.style.height=mn(140,q.scrollHeight)+'px'}
-async function send(){const q=$('q'),t=q.value.trim();if(!t||S.busy)return;hist.push(t);hi=-1;q.value='';grow();
- const r=await post('/api/chat',{text:t});if(r.result==='busy'){q.value=t;grow()}loadHist()}
+async function send(){const q=$('q'),t=q.value.trim();if(!t)return;
+ if(zoomCommand(t)){q.value='';grow();return}
+ if(S.busy)return;hist.push(t);hi=-1;q.value='';grow();
+ const r=await post('/api/chat',{text:t});if(r.result!=='ok'&&!q.value){q.value=t;grow()}loadHist()}
 $('go').onclick=send;
 $('clr').onclick=async()=>{await post('/api/clear',{});loadHist()};
 for(const[id,a]of[['apy','approve'],['apn','deny']])$(id).onclick=async()=>{const p=(S.pending||[])[0];if(!p)return;$('apy').disabled=$('apn').disabled=true;
- const r=await post('/api/decide',{kind:p.kind,code:p.code,action:a});if(r.result==='busy'||r.result==='not pending')$('ap').dataset.k=''};
+ const r=await post('/api/decide',{kind:p.kind,code:p.code,action:a});if(r.result!=='ok')$('ap').dataset.k=''};
 $('q').oninput=grow;
 $('q').onkeydown=e=>{const q=$('q');
  if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}
  else if(e.key==='ArrowUp'&&hist.length&&(!q.value||hi>=0)){hi=hi<0?hist.length-1:mx(0,hi-1);q.value=hist[hi];grow();e.preventDefault()}
  else if(e.key==='ArrowDown'&&hi>=0){hi++;q.value=hi>=hist.length?'':hist[hi];if(hi>=hist.length)hi=-1;grow();e.preventDefault()}};
 function connect(){const es=new EventSource('/events');
- es.onmessage=m=>{const d=JSON.parse(m.data);S=d;if(d.theme!==TN)setTheme(d.theme);if(d.hn!==hn)loadHist();syncMsgs()};
+ es.onmessage=m=>{const d=JSON.parse(m.data);S=d;onBrain(d.brain);if(d.theme!==TN)setTheme(d.theme);if(d.hn!==hn)loadHist();syncMsgs()};
  es.onerror=()=>{es.close();setTimeout(connect,1500)}}
 setTheme('emerald');loadHist();connect();requestAnimationFrame(frame);
 
@@ -457,7 +551,7 @@ setTheme('emerald');loadHist();connect();requestAnimationFrame(frame);
    body.append(p);
  };
  function makeWindow(item,i){
-   let w=desk.querySelector('[data-id="'+CSS.escape(item.id)+'"]');if(w){w.dataset.title=item.title||"JARVIS window";const t=w.querySelector(".ws-title"),k=w.querySelector(".ws-kind"),b=w.querySelector(".ws-body");if(t)t.textContent=item.title||"JARVIS window";if(k)k.textContent=String(item.kind).replace("_"," ");if(b)renderContent(item,w,b);if(item.status!=="minimized"&&w.classList.contains("min"))restore(item.id);return w}
+   let w=desk.querySelector('[data-id="'+CSS.escape(item.id)+'"]');if(w){w.dataset.title=item.title||"JARVIS window";const t=w.querySelector(".ws-title"),k=w.querySelector(".ws-kind"),b=w.querySelector(".ws-body");if(t)t.textContent=item.title||"JARVIS window";if(k)k.textContent=String(item.kind).replace("_"," ");if(b)renderContent(item,w,b);return w}
    w=el("section","ws-win");w.dataset.id=item.id;w.dataset.title=item.title||"JARVIS window";w.style.zIndex=++z;
    const width=Math.min(460,Math.max(270,desk.clientWidth*.38)),height=Math.min(340,Math.max(210,desk.clientHeight*.45));
    w.style.width=width+"px";w.style.height=height+"px";w.style.left=Math.max(8,Math.min(desk.clientWidth-width-8,desk.clientWidth*.08+(i%3)*65))+"px";w.style.top=Math.max(8,Math.min(desk.clientHeight-height-8,desk.clientHeight*.08+(i%3)*48))+"px";
@@ -499,7 +593,7 @@ setTheme('emerald');loadHist();connect();requestAnimationFrame(frame);
    });
    const stop=e=>{if(e&&touches.has(e.pointerId))touches.delete(e.pointerId);if(touches.size<2)pinch=null;if(!touches.size)drag=null};
    bar.addEventListener("pointerup",stop);bar.addEventListener("pointercancel",stop);bar.addEventListener("lostpointercapture",stop);
-   if(item.status==="minimized")minimize(item.id,w);return w;
+   return w;
  }
  function render(s){
    const incoming=new Set((s.surfaces||[]).map(x=>x.id));
