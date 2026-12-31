@@ -52,7 +52,7 @@ function mediaFor(item,body,snapshot){
   else if(kind==="video"||/\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(url)){node=el("video");node.src=url;node.controls=true;node.autoplay=true;node.playsInline=true;node.onended=()=>close(item.id)}
   else if(kind==="audio"||/\.(mp3|m4a|ogg|wav)(\?|#|$)/i.test(url)){node=el("audio");node.src=url;node.controls=true;node.autoplay=true;node.style.width="100%"}
   else if(kind==="pdf"||/\.pdf(\?|#|$)/i.test(url)){node=el("iframe");node.src=url}
-  else {node=el("iframe");const embed=youtubeEmbed(url);if(embed){node.src=embed;node.allow="autoplay; encrypted-media; picture-in-picture; fullscreen";node.referrerPolicy="strict-origin-when-cross-origin"}else{node.setAttribute("sandbox","allow-scripts allow-forms");node.src=viewURL(url)}}
+  else {node=el("iframe");const embed=youtubeEmbed(url);if(embed){node.src=embed;node.allow="autoplay; encrypted-media; picture-in-picture; fullscreen";node.referrerPolicy="strict-origin-when-cross-origin"}else if(isLocal(url)){node.src=url}else{node.setAttribute("sandbox","allow-scripts allow-forms");node.src=viewURL(url)}}
   const open=el("a","external","OPEN IN BROWSER ↗");
   open.href=url;open.target="_blank";open.rel="noopener noreferrer";
   open.title="Open this website in a normal browser tab; some sites block embedded viewing.";
@@ -73,6 +73,11 @@ function mediaFor(item,body,snapshot){
  const descriptions={live_screen:["LIVE PERCEPTION","Waiting for the authenticated screen-cast frame stream."],terminal:["LIVE EXECUTION","A redacted task-output stream will appear here when connected."]};
  const d=descriptions[kind]||["VISUAL SURFACE","JARVIS can place supported visual content in this window."],p=el("div","placeholder");p.append(el("strong","",d[0]),el("span","",item.detail||d[1]),el("small","",item.status||"CONNECTED"));body.append(p);
 }
+const isLocal=u=>/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])([:\/?#]|$)/i.test(u);
+// Sites that need their own scripts and your login go to the real browser.
+const APPS=/(^|\.)(google\.[a-z.]+|youtube\.com|instagram\.com|facebook\.com|x\.com|twitter\.com|github\.com|whatsapp\.com|linkedin\.com|reddit\.com|amazon\.[a-z.]+|netflix\.com|chatgpt\.com|claude\.ai)$/i;
+function toBrowser(u){try{const x=new URL(u),video=/youtube\.com$/i.test(x.hostname)&&/^\/(watch|shorts|live|embed)/.test(x.pathname);if(APPS.test(x.hostname)&&!video)window.open(u,"_blank","noopener")}catch{}}
+const addr=v=>/^https?:\/\//i.test(v)?v:/^(localhost|127\.0\.0\.1)(:|\/|$)/i.test(v)?"http://"+v:/\s|^[^.]+$/.test(v)?"https://html.duckduckgo.com/html/?q="+encodeURIComponent(v):"https://"+v;
 const viewURL=u=>"/view?t="+encodeURIComponent(TOKEN)+"&url="+encodeURIComponent(u);
 addEventListener("message",e=>{const u=e.data&&e.data.jarvisGo;if(typeof u!=="string"||!/^https?:/i.test(u))return;
  const f=[...document.querySelectorAll(".wbody iframe")].find(x=>x.contentWindow===e.source);if(!f)return;
@@ -100,7 +105,7 @@ function render(s){
  dock.replaceChildren();s.surfaces.forEach((item,i)=>{const w=createWindow(item,i);w.classList.toggle("minimized",item.status==="minimized");w.classList.toggle("maximized",item.status==="maximized");if(item.status==="minimized"){const b=el("button","dockitem",item.title);b.dataset.restore=item.id;b.onclick=()=>restore(item.id);dock.append(b)}});
 }
 async function refresh(){try{const s=await(await fetch("/api/snapshot")).json();render(s)}catch(e){document.querySelector("#conn").textContent="OFFLINE"}}
-document.querySelector("#open").onclick=async()=>{const input=document.querySelector("#url"),value=input.value.trim();if(!value)return;try{let url=value;if(!/^https?:\/\//i.test(url))url=/\s|^[^.]+$/.test(url)?"https://html.duckduckgo.com/html/?q="+encodeURIComponent(url):"https://"+url;const host=new URL(url).hostname.toLowerCase(),path=new URL(url).pathname.toLowerCase();let kind="web";if(host==="youtu.be"||host.endsWith("youtube.com"))kind="youtube";else if(/\.(png|jpe?g|gif|webp|svg)$/.test(path))kind="image";else if(/\.(mp4|webm|mov|m4v)$/.test(path))kind="video";else if(/\.pdf$/.test(path))kind="pdf";else if(/\.(mp3|m4a|ogg|wav)$/.test(path))kind="audio";await post("/api/surfaces/open",{kind,title:host,url});input.value="";await refresh()}catch(e){notice(e.message)}};
+document.querySelector("#open").onclick=async()=>{const input=document.querySelector("#url"),value=input.value.trim();if(!value)return;try{const url=addr(value);toBrowser(url);const host=new URL(url).hostname.toLowerCase(),path=new URL(url).pathname.toLowerCase();let kind="web";if(host==="youtu.be"||host.endsWith("youtube.com"))kind="youtube";else if(/\.(png|jpe?g|gif|webp|svg)$/.test(path))kind="image";else if(/\.(mp4|webm|mov|m4v)$/.test(path))kind="video";else if(/\.pdf$/.test(path))kind="pdf";else if(/\.(mp3|m4a|ogg|wav)$/.test(path))kind="audio";await post("/api/surfaces/open",{kind,title:host,url});input.value="";await refresh()}catch(e){notice(e.message)}};
 document.querySelector("#url").addEventListener("keydown",e=>{if(e.key==="Enter")document.querySelector("#open").click()});
 const HUE={emerald:-50,arc:0,solar:-155,nebula:80,ghost:0,plasma:125,eclipse:30,pearl:135,magma:-170,crystal:15,prism:0,reactor:-35,radar:-95,atom:170,hex:-165,warp:-175,storm:-140};
 function pickTheme(n){if(!(n in HUE))return;document.querySelectorAll(".theme").forEach(x=>x.classList.toggle("active",x.textContent===n));document.querySelector("#orb").style.filter="blur(1px) hue-rotate("+HUE[n]+"deg)"+(n==="ghost"?" saturate(.15)":"");try{localStorage.setItem("jarvis.workspace.theme",n)}catch{}}

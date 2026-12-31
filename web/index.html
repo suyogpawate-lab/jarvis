@@ -103,6 +103,11 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
 <div id="ws-layer"><div id="ws-desk"></div><div id="ws-dock"></div><div id="ws-tools"><input id="ws-url" placeholder="Open URL in a window"><button id="ws-open">OPEN</button></div></div>
 <script>
 const TH=__THEMES__,ORDER=__ORDER__,TOKEN="__TOKEN__",REGIONS=__REGIONS__;
+const isLocal=u=>/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])([:\/?#]|$)/i.test(u);
+// Sites that need their own scripts and your login go to the real browser.
+const APPS=/(^|\.)(google\.[a-z.]+|youtube\.com|instagram\.com|facebook\.com|x\.com|twitter\.com|github\.com|whatsapp\.com|linkedin\.com|reddit\.com|amazon\.[a-z.]+|netflix\.com|chatgpt\.com|claude\.ai)$/i;
+function toBrowser(u){try{const x=new URL(u),video=/youtube\.com$/i.test(x.hostname)&&/^\/(watch|shorts|live|embed)/.test(x.pathname);if(APPS.test(x.hostname)&&!video)window.open(u,"_blank","noopener")}catch{}}
+const addr=v=>/^https?:\/\//i.test(v)?v:/^(localhost|127\.0\.0\.1)(:|\/|$)/i.test(v)?"http://"+v:/\s|^[^.]+$/.test(v)?"https://html.duckduckgo.com/html/?q="+encodeURIComponent(v):"https://"+v;
 const viewURL=u=>"/view?t="+encodeURIComponent(TOKEN)+"&url="+encodeURIComponent(u);
 addEventListener("message",e=>{const u=e.data&&e.data.jarvisGo;if(typeof u!=="string"||!/^https?:/i.test(u))return;
  const f=[...document.querySelectorAll(".ws-body iframe")].find(x=>x.contentWindow===e.source);if(!f)return;
@@ -534,7 +539,7 @@ setTheme('emerald');loadHist();connect();requestAnimationFrame(frame);
        node.onload=()=>{loaded=true;clearTimeout(timer);showState(body,"The embedded frame responded. If its content is blank, the site may block embedding; use Open in Browser.")};
        node.onerror=()=>{loaded=true;clearTimeout(timer);showState(body,"The site refused or failed to load inside this window.","error")};
        const embed=youtubeEmbed(url);
-       if(embed)node.src=embed;else{node.setAttribute("sandbox","allow-scripts allow-forms");node.src=viewURL(url)}
+       if(embed)node.src=embed;else if(isLocal(url))node.src=url;else{node.setAttribute("sandbox","allow-scripts allow-forms");node.src=viewURL(url)}
        if(kind==="youtube"&&!youtubeEmbed(url))mediaWarning="This YouTube URL format could not be converted to an embed. Open it in the browser.";
      }
      if(node&&!node.src)node.src=url;
@@ -608,7 +613,7 @@ setTheme('emerald');loadHist();connect();requestAnimationFrame(frame);
  }
  const refresh=async()=>{try{render(await api("/api/workspace/snapshot"))}catch(e){console.warn("[JARVIS workspace]",e)}};
  document.getElementById("ws-toggle").onclick=()=>{enabled=!enabled;layer.classList.toggle("enabled",enabled)};
- document.getElementById("ws-open").onclick=async()=>{const input=document.getElementById("ws-url"),v=input.value.trim();if(!v)return;try{const url=/^https?:\/\//i.test(v)?v:/\s|^[^.]+$/.test(v)?"https://html.duckduckgo.com/html/?q="+encodeURIComponent(v):"https://"+v,u=new URL(url),host=u.hostname.toLowerCase(),path=u.pathname.toLowerCase();let kind="web";if(host==="youtu.be"||host.endsWith("youtube.com"))kind="youtube";else if(/\.(png|jpe?g|gif|webp|svg)$/.test(path))kind="image";else if(/\.(mp4|webm|mov|m4v)$/.test(path))kind="video";else if(/\.pdf$/.test(path))kind="pdf";else if(/\.(mp3|m4a|ogg|wav)$/.test(path))kind="audio";await api("/api/workspace/open",{kind,title:host,url});input.value="";enabled=true;layer.classList.add("enabled");await refresh()}catch(e){console.warn(e)}};
+ document.getElementById("ws-open").onclick=async()=>{const input=document.getElementById("ws-url"),v=input.value.trim();if(!v)return;try{const url=addr(v);toBrowser(url);const u=new URL(url),host=u.hostname.toLowerCase(),path=u.pathname.toLowerCase();let kind="web";if(host==="youtu.be"||host.endsWith("youtube.com"))kind="youtube";else if(/\.(png|jpe?g|gif|webp|svg)$/.test(path))kind="image";else if(/\.(mp4|webm|mov|m4v)$/.test(path))kind="video";else if(/\.pdf$/.test(path))kind="pdf";else if(/\.(mp3|m4a|ogg|wav)$/.test(path))kind="audio";await api("/api/workspace/open",{kind,title:host,url});input.value="";enabled=true;layer.classList.add("enabled");await refresh()}catch(e){console.warn(e)}};
  document.getElementById("ws-url").addEventListener("keydown",e=>{if(e.key==="Enter")document.getElementById("ws-open").click()});
  refresh();setInterval(refresh,900);
 })();
